@@ -635,6 +635,7 @@ function renderAnalysisPanels() {
                     <div class="SHO">
                         <option value="BMS">BMS</option>
                         <option value="2-shifted OCF">2-shifted OCF</option>
+                        <option value="Massive 2-shifted OCF">Massive 2-shifted OCF</option>
                         <option value="cOCF">cOCF</option>
                         <option value="EcOCF">Extended cOCF</option>
                         <option value="BcOCF">Bufed cOCF</option>

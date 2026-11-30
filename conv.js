@@ -1568,6 +1568,270 @@ function Conv_BMS_OCF(matrix) {
 }
 
 /*
+Massive custom extension of 2-shifted OCF ("Massive 2-shifted OCF").
+
+Below Y = 1,2,4,8,13 (BMS [[0,0,0],[1,1,1],[2,2,0]]), the original
+2-shifted OCF printer (Conv_BMS_OCF) climbs through
+psi(Omega_omega) -> psi(I_omega) -> psi(M_omega) -> psi(K_omega) ->
+psi(U_omega) -> psi(psi(T^{T^{T^{...}}}omega)), and caps at 1,2,4,8,13
+because its 2-shifted cardinal T has no higher stability/reflection tiers.
+
+This extension preserves Conv_BMS_OCF verbatim below 1,2,4,8,13 (and for
+any lower-order additive roots such as +1, +omega, +psi(Omega), ...), and
+recursively translates the full 3-row BMS forest across [1,2,4,8,13, 1,2,4,8,16)
+into the same OCF style (psi, subscripts, powers, products, and multi-argument
+cardinal/collapsing brackets), continuing M/N/K/U/T into custom higher
+stability, dropping, reflection, superstrong, and Trio cardinal letters and
+symbols (Pi, Xi, S, Y, Z, J, X, R, Theta, Lambda, W, D, Delta, Sigma, Phi,
+Gamma, Psi, nabla, mho, Upsilon, Chi, Digamma, Stigma, Koppa, Sampi, San,
+Sho, lozenge/operator symbols, '@', and angle-bracketed hyper-ranks) up to
+1,2,4,8,16 = [[0,0,0,0],[1,1,1,1]], where 4-row BMS / cOCF begins.
+*/
+function Conv_BMS_Massive2ShiftedOCF(matrix) {
+    var BOUND = [[0, 0, 0], [1, 1, 1], [2, 2, 0]];
+    var M = matrix.map(function (row) {
+        var r = row.slice(0, 3);
+        while (r.length < 3) r.push(0);
+        return r;
+    });
+    if (M.length === 0) return '0';
+    if (BMS.cmp(M, BOUND) === -1) return Conv_BMS_OCF(M);
+
+    var CHAIN_TABLE = [
+        ['Π', 'Ξ', 'S', 'Y', 'Z', 'J'],
+        ['X', 'R', 'Θ', 'Λ', 'W', 'D'],
+        ['Δ', 'Σ', 'Φ', 'Γ', 'Ψ', '∇'],
+        ['℧', 'Υ', 'Χ', 'Q', 'V', 'H'],
+        ['Ϝ', 'Ϛ', 'Ϙ', 'Ϡ', 'Ϻ', 'Ϸ'],
+        ['⟐', '❖', '✦', '⊛', '⊠', '⊞'],
+        ['ϐ', 'ϰ', 'ϱ', 'ϖ', 'ϑ', 'ϕ'],
+        ['⦰', '⧠', '⧇', '⧅', '⧄', '⦽']
+    ];
+    function chainSymbol(c, m) {
+        if (c < CHAIN_TABLE.length) {
+            if (m < CHAIN_TABLE[c].length) return CHAIN_TABLE[c][m];
+            return CHAIN_TABLE[c][0] + '⟨' + (m - CHAIN_TABLE[c].length + 1) + '⟩';
+        }
+        return '℧⟨' + c + ':' + m + '⟩';
+    }
+
+    var NODE_EXACT = {
+        '1,0': 'Ω', '1,1': 'T',
+        '2,0': 'Π', '2,1': 'D', '2,2': 'Δ',
+        '3,0': 'Ξ', '3,1': 'W', '3,2': 'Σ', '3,3': '℧',
+        '4,0': 'S', '4,1': 'R', '4,2': 'Φ', '4,3': 'Υ', '4,4': 'Ϝ',
+        '5,0': 'Y', '5,1': 'Θ', '5,2': 'Γ', '5,3': 'Χ', '5,4': 'Ϛ', '5,5': '⟐',
+        '6,0': 'Z', '6,1': 'Λ', '6,2': 'Ψ', '6,3': 'Ϙ', '6,4': 'Ϻ', '6,5': '❖', '6,6': 'ϐ',
+        '7,0': 'J', '7,1': 'Q', '7,2': '∇', '7,3': 'V', '7,4': 'Ϡ', '7,5': '✦', '7,6': 'ϰ', '7,7': '⦰',
+        '8,0': 'H', '8,1': 'Ϸ', '8,2': '⊛', '8,3': '⊠', '8,4': '⊞', '8,5': 'ϱ', '8,6': 'ϖ', '8,7': 'ϑ', '8,8': '⧠'
+    };
+    var TIER_HEAD = ['Π', 'Θ', '∇', '℧', 'Ϝ', '⟐', 'ϐ', '⦰'];
+    function nodeSymbol(r1, r2) {
+        var k = r1 + ',' + r2;
+        if (NODE_EXACT[k]) return NODE_EXACT[k];
+        if (r2 < TIER_HEAD.length && r1 > 8) return TIER_HEAD[r2] + '⟨' + (r1 - 8) + '⟩';
+        return '℧⟨' + r1 + ':' + r2 + '⟩';
+    }
+
+    function isCountableTerm(t) {
+        return t === 'ω' || t.startsWith('ω<sup>') || /^\d+$/.test(t);
+    }
+
+    function multTerm(t, c) {
+        if (t === '1') return String(c);
+        if (c === 1) return t;
+        if (/(\d|<\/sup>)$/.test(t)) return t + '&sdot;' + c;
+        return t + c;
+    }
+
+    function sumTerms(terms) {
+        var groups = [];
+        for (var i = 0; i < terms.length; i++) {
+            var t = terms[i];
+            if (groups.length && groups[groups.length - 1][0] === t) {
+                groups[groups.length - 1][1]++;
+            } else {
+                groups.push([t, 1]);
+            }
+        }
+        return groups.map(function (g) { return multTerm(g[0], g[1]); }).join('+');
+    }
+
+    function buildTree(R) {
+        var children = R.map(function () { return []; });
+        for (var i = 0; i < R.length; i++) {
+            var p = i - 1;
+            while (p >= 0 && R[p][0] >= R[i][0]) p--;
+            if (p >= 0) children[p].push(i);
+        }
+        return children;
+    }
+
+    function renderNode(R, children, u) {
+        var r1 = R[u][1], r2 = R[u][2];
+        var ch = children[u].map(function (v) { return renderNode(R, children, v); });
+        if (r1 === 0 && r2 === 0) {
+            if (ch.length === 0) return '1';
+            var S = sumTerms(ch);
+            if (ch.every(isCountableTerm)) {
+                return S === '1' ? 'ω' : 'ω<sup>' + S + '</sup>';
+            }
+            return 'ψ(' + S + ')';
+        }
+        var B = nodeSymbol(r1, r2);
+        if (ch.length === 0) return B;
+        if (ch.every(isCountableTerm)) {
+            var sub = sumTerms(ch);
+            if (/^\d+$/.test(sub)) sub = String(Number(sub) + 1);
+            return B + '<sub>' + sub + '</sub>';
+        }
+        if (ch.length === 1) {
+            return B + '<sup>' + ch[0] + '</sup>';
+        }
+        return B + '(' + ch[0] + '@' + sumTerms(ch.slice(1)) + ')';
+    }
+
+    function eqCol(a, b) {
+        return a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
+    }
+
+    function renderChainChild(R, children, v) {
+        var c = R[v][2];
+        var m = 0;
+        var tip = v;
+        var d = 2;
+        var sides = [];
+        while (children[tip].length >= 1) {
+            var nxt = children[tip][0];
+            var nr0 = R[nxt][0], nr1 = R[nxt][1], nr2 = R[nxt][2];
+            if (nr0 !== d + 1 || nr1 !== d + 1) break;
+            if (c >= 2 && m === 0 && nr2 === c + 1) {
+                sides.push(children[tip].slice(1));
+                c++;
+                tip = nxt;
+                d++;
+            } else if (nr2 === c) {
+                sides.push(children[tip].slice(1));
+                m++;
+                tip = nxt;
+                d++;
+            } else {
+                break;
+            }
+        }
+        var Sym = chainSymbol(c, m);
+        var tipCh = children[tip].map(function (w) { return renderNode(R, children, w); });
+        var L = sides.length;
+        var nonEmptySideIdx = [];
+        for (var t = 0; t < L; t++) {
+            if (sides[t].length > 0) nonEmptySideIdx.push(t);
+        }
+
+        var core;
+        var consumedLastSide = false;
+        if (tipCh.length === 0) {
+            if (nonEmptySideIdx.length === 0) {
+                core = Sym + '<sub>ω</sub>';
+            } else if (nonEmptySideIdx.length === 1 && nonEmptySideIdx[0] === L - 1) {
+                var lastRaw = sides[L - 1];
+                consumedLastSide = true;
+                var kLead = 0;
+                while (kLead < lastRaw.length && children[lastRaw[kLead]].length === 0 && eqCol(R[lastRaw[kLead]], R[tip])) {
+                    kLead++;
+                }
+                var rem = lastRaw.slice(kLead).map(function (s) { return renderNode(R, children, s); });
+                var baseSub = kLead === 0 ? 'ω' : 'ω<sup>' + (kLead + 1) + '</sup>';
+                core = Sym + '<sub>' + (rem.length === 0 ? baseSub : baseSub + '+' + sumTerms(rem)) + '</sub>';
+            } else {
+                core = Sym + '<sub>ω</sub>';
+            }
+        } else if (tipCh.every(isCountableTerm)) {
+            var Sc = sumTerms(tipCh);
+            var expPart = Sc === '1' ? 'ω' : 'ω&sdot;(' + Sc + ')';
+            core = Sym + '<sub>ω<sup>' + expPart + '</sup></sub>';
+        } else if (tipCh.length === 1) {
+            core = Sym + '(' + tipCh[0] + ',0)';
+        } else {
+            core = Sym + '(' + tipCh[0] + ',' + sumTerms(tipCh.slice(1)) + ')';
+        }
+
+        var suffix = '';
+        for (var idx = L - 1; idx >= 0; idx--) {
+            if (idx === L - 1 && consumedLastSide) continue;
+            if (sides[idx].length > 0) {
+                var renderedSide = sides[idx].map(function (s) { return renderNode(R, children, s); });
+                suffix += 'ψ<sub>' + (idx + 1) + '</sub>(' + sumTerms(renderedSide) + ')';
+            }
+        }
+        return core + suffix;
+    }
+
+    function renderTrunkChild(R, children, v) {
+        var r1 = R[v][1], r2 = R[v][2];
+        if (r1 === 2 && r2 <= 2) return renderChainChild(R, children, v);
+        if (r1 === 0 && r2 === 0) {
+            var ch = children[v].map(function (w) { return renderNode(R, children, w); });
+            return 'ψ<sub>0</sub>(' + (ch.length ? sumTerms(ch) : '0') + ')';
+        }
+        if (r1 > 2 || r2 > 2) {
+            return 'ψ<sub>0</sub>(' + renderNode(R, children, v) + ')';
+        }
+        return renderNode(R, children, v);
+    }
+
+    function renderRootChild(R, children, u) {
+        var r1 = R[u][1], r2 = R[u][2];
+        if (r1 === 1 && r2 === 1 && children[u].length > 0 && R[children[u][0]][1] === 2) {
+            var factors = children[u].map(function (v) { return renderTrunkChild(R, children, v); });
+            var groups = [];
+            for (var i = 0; i < factors.length; i++) {
+                var f = factors[i];
+                if (groups.length && groups[groups.length - 1][0] === f) groups[groups.length - 1][1]++;
+                else groups.push([f, 1]);
+            }
+            return groups.map(function (g) { return g[1] === 1 ? g[0] : g[0] + '<sup>' + g[1] + '</sup>'; }).join('');
+        }
+        return renderNode(R, children, u);
+    }
+
+    function renderMassiveRoot(R) {
+        var children = buildTree(R);
+        var rootTerms = children[0].map(function (u) { return renderRootChild(R, children, u); });
+        return 'ψ(' + sumTerms(rootTerms) + ')';
+    }
+
+    var roots = [];
+    for (var i = 0; i < M.length; i++) {
+        if (M[i][0] === 0) roots.push([M[i]]);
+        else roots[roots.length - 1].push(M[i]);
+    }
+
+    var outParts = [];
+    var rIdx = 0;
+    while (rIdx < roots.length) {
+        if (BMS.cmp(roots[rIdx], BOUND) === -1) {
+            var smallSlice = [];
+            while (rIdx < roots.length && BMS.cmp(roots[rIdx], BOUND) === -1) {
+                for (var cIdx = 0; cIdx < roots[rIdx].length; cIdx++) smallSlice.push(roots[rIdx][cIdx]);
+                rIdx++;
+            }
+            outParts.push(Conv_BMS_OCF(smallSlice));
+        } else {
+            var baseRoot = roots[rIdx];
+            var rendered = renderMassiveRoot(baseRoot);
+            var cnt = 1;
+            rIdx++;
+            while (rIdx < roots.length && BMS.cmp(roots[rIdx], baseRoot) === 0) {
+                cnt++;
+                rIdx++;
+            }
+            outParts.push(multTerm(rendered, cnt));
+        }
+    }
+    return outParts.join('+');
+}
+
+/*
 For pretty printing use cOCF.convert
 */
 
@@ -9166,6 +9430,19 @@ function convert_from_wY_uncached(ord, mode) {
         if (Y_Sequence.cmp(ord, '1,2,4,8,13') == -1) {
             return Conv_BMS_OCF(trimArrayList(Y_to_DBMS(ord), BMS_Terms.valueAsNumber));
         }
+        return ord;
+    }
+
+    if (mode == "Massive 2-shifted OCF") {
+        // Connection: identical to the original 2-shifted OCF below 1,2,4,8,13.
+        if (Y_Sequence.cmp(ord, '1,2,4,8,13') == -1) {
+            return Conv_BMS_OCF(trimArrayList(Y_to_DBMS(ord), BMS_Terms.valueAsNumber));
+        }
+        // Massive extension: 1,2,4,8,13 <= ord < 1,2,4,8,16.
+        if (Y_Sequence.cmp(ord, '1,2,4,8,16') == -1) {
+            return Conv_BMS_Massive2ShiftedOCF(trimArrayList(Conv_Y_sequence_BMS(ord), BMS_Terms.valueAsNumber));
+        }
+        // At/above 1,2,4,8,16 hand off to cOCF (raw Y here, like the other modes).
         return ord;
     }
 
