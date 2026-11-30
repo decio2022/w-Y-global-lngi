@@ -3,7 +3,11 @@
 // - below 1,2,4,8,13 it is identical to the original 2-shifted OCF (connection)
 // - in [1,2,4,8,13, 1,2,4,8,16) it continues the OCF cardinal/collapsing style
 //   (no DBMS/BMS matrix subscripts, no raw Y-sequence dumps) with custom
-//   higher letters and symbols (Π, Ξ, X, R, Θ, Λ, Δ, Σ, Φ, ℧, Ϝ, ⟐, @, ⟨...⟩, ...)
+//   higher letters and symbols (Π, Ξ, X, R, Θ, Λ, Δ, Σ, Φ, ℧, Ϝ, ⟐, ...)
+//   formatted like the original: subscript cardinals (Letter<sub>ω</sub>),
+//   comma collapsing brackets (Letter(a,b), like I(a,b)), plain ψ(...),
+//   and overflow ranks folded into the subscript (Letter<sub>rank,ω</sub>)
+//   instead of '@' or angle brackets
 // - lower-order additive tails (+1, +ω, +ψ(Ω), ...) connect directly to Conv_BMS_OCF
 // - distinct untrimmed 3-row BMS ordinals in the gap produce distinct OCF strings
 // - at/above 1,2,4,8,16 it falls back to the raw Y-sequence (handoff to cOCF)
@@ -66,7 +70,7 @@ const expectedMilestones = [
     ['1,2,4,8,14,22,32,44', 'ψ(Λ<sub>ω</sub>)'],
     ['1,2,4,8,15', 'ψ(Δ<sub>ω</sub>)'],
     ['1,2,4,8,15,22,23', 'ψ(Δ(Δ<sub>2</sub>,0))'],
-    ['1,2,4,8,15,22,29,29', 'ψ(Δ(Δ(Δ@Δ),0))'],
+    ['1,2,4,8,15,22,29,29', 'ψ(Δ(Δ(Δ,Δ),0))'],
     ['1,2,4,8,15,25', 'ψ(Σ<sub>ω</sub>)'],
     ['1,2,4,8,15,25,38', 'ψ(Φ<sub>ω</sub>)'],
     ['1,2,4,8,15,26', 'ψ(℧<sub>ω</sub>)'],
@@ -79,7 +83,18 @@ for (const [ord, expected] of expectedMilestones) {
     const actual = conv(ord, MASSIVE);
     assert.equal(actual, expected, `unexpected massive OCF output for ${ord}`);
     assert.ok(!actual.includes('(0)(1'), `massive output for ${ord} must not use matrix subscripts`);
+    // Original-style formatting: comma brackets, subscript ranks, plain psi.
+    assert.ok(!actual.includes('@'), `massive output for ${ord} must not use '@'`);
+    assert.ok(!actual.includes('⟨') && !actual.includes('⟩'), `massive output for ${ord} must not use angle brackets`);
+    assert.ok(!actual.includes('ψ<sub>0</sub>'), `massive output for ${ord} must not use psi<sub>0</sub>`);
 }
+
+// Overflow ranks fold into the subscript like the original (Letter<sub>rank,ω</sub>),
+// e.g. the 6th fundamental-sequence step past 1,2,4,8,15 is X<sub>1,ω</sub>.
+assert.equal(
+    conv(vm.runInContext('Y_Sequence.fs("1,2,4,8,15", 6)', worker), MASSIVE),
+    'ψ(X<sub>1,ω</sub>)'
+);
 
 // 3. Lower-order additive roots and inner terms match Conv_BMS_OCF conventions.
 assert.equal(conv('1,2,4,8,13,1', MASSIVE), 'ψ(Π<sub>ω</sub>)+1');

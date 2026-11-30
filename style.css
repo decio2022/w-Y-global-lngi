@@ -107,6 +107,44 @@ h2 {
     cursor: pointer;
 }
 
+/* Time-speed card: display + typed value + Apply button. */
+#milestoneMulti {
+    background: #ffe9a8;
+    flex: 1;
+    min-width: 260px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+#milestoneMulti .time-speed-label {
+    font-weight: bold;
+    white-space: nowrap;
+}
+
+#timeSpeedInput {
+    width: 80px;
+    padding: 4px 6px;
+    border: 1px solid #bbb;
+    border-radius: 4px;
+}
+
+#applyTimeSpeedBtn,
+#applyTimeSpeedBtnPanel {
+    padding: 4px 10px;
+    border: 1px solid #bbb;
+    border-radius: 4px;
+    background: #fff;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+#applyTimeSpeedBtn:hover,
+#applyTimeSpeedBtnPanel:hover {
+    background: #f0f0f0;
+}
+
 /* Bars */
 .bar-flexbox {
     display: flex;

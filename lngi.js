@@ -2,11 +2,46 @@ var tt = 0
 const analysisContainer = document.getElementById("analysis_container");
 let st = (1782316800000 + 23 * 3600000) + 864 * 1000
 var timeSpeed = 1.0;
-var timeOffset = 0;       
-var virtualElapsed = 1; 
+var timeOffset = 0;
+var virtualElapsed = 1;
 var milestoneMulti = 1;
 var pause = 2;
 var lastRealTime = Date.now();
+
+// Canonical time-speed multiplier. `milestoneMulti` is the historical name
+// used by the update loop, save/load and the +1/-1 buttons; `timeSpeed` is
+// kept as an alias so older code reading it sees the same value. The update
+// loop advances the clock by `milestoneMulti`, so both must stay in sync.
+function setTimeSpeed(value) {
+    var num = typeof value === "string" ? parseFloat(value) : Number(value);
+    if (!isFinite(num)) return false;
+    if (num < 0) num = 0;
+    milestoneMulti = num;
+    timeSpeed = num;
+    syncTimeSpeedUI();
+    return true;
+}
+
+function syncTimeSpeedUI() {
+    var display = document.getElementById("timeSpeedDisplay");
+    if (display) display.textContent = String(milestoneMulti);
+    // Don't overwrite an input the user is currently typing in.
+    var topInput = document.getElementById("timeSpeedInput");
+    if (topInput && document.activeElement !== topInput) topInput.value = String(milestoneMulti);
+    var panelInput = document.getElementById("input_timeSpeed");
+    if (panelInput && document.activeElement !== panelInput) panelInput.value = String(milestoneMulti);
+}
+
+function applyTimeSpeedFrom(inputId) {
+    var el = document.getElementById(inputId);
+    if (!el) return false;
+    var ok = setTimeSpeed(el.value);
+    if (!ok) {
+        // Invalid input: restore the last good speed instead of zeroing it.
+        el.value = String(milestoneMulti);
+    }
+    return ok;
+}
 
 function loadMisc() {
     try {
@@ -29,6 +64,8 @@ function loadMisc() {
         // Restore the rest of the time related state.
         if (typeof misc.timeOffset === "number" && isFinite(misc.timeOffset)) timeOffset = misc.timeOffset;
         if (typeof misc.milestoneMulti === "number" && isFinite(misc.milestoneMulti)) milestoneMulti = misc.milestoneMulti;
+        else if (typeof misc.timeSpeed === "number" && isFinite(misc.timeSpeed)) milestoneMulti = misc.timeSpeed;
+        timeSpeed = milestoneMulti;
         if (typeof misc.pause === "number" && isFinite(misc.pause)) pause = misc.pause;
 
         if (restored !== null) {
@@ -41,6 +78,7 @@ function loadMisc() {
         player_time = virtualElapsed;
         const offsetEl = document.getElementById("input_timeOffset");
         if (offsetEl) offsetEl.value = String(Math.round(timeOffset / 1000));
+        syncTimeSpeedUI();
     } catch (e) {
         console.error("Failed to load saved progress:", e);
     }
@@ -56,20 +94,56 @@ const offsetInput = document.getElementById("input_timeOffset");
 function resettime() {
     virtualElapsed = Date.now() - st
     timeOffset = 0
-    timeSpeed = 1
-    speedInput.value = "1";
-    offsetInput.value = "0";
+    setTimeSpeed(1);
+    if (offsetInput) offsetInput.value = "0";
 }
 
 if (speedInput && offsetInput) {
     speedInput.addEventListener("input", function () {
-        let val = parseFloat(speedInput.value);
-        timeSpeed = isNaN(val) ? 0 : val;
+        // Live-update while typing, but ignore empty/invalid text instead of
+        // zeroing the clock (the old behaviour paused the game on clear).
+        var val = parseFloat(speedInput.value);
+        if (isFinite(val)) setTimeSpeed(val);
+    });
+    speedInput.addEventListener("change", function () {
+        applyTimeSpeedFrom("input_timeSpeed");
+    });
+    speedInput.addEventListener("keydown", function (e) {
+        if (e.key === "Enter") applyTimeSpeedFrom("input_timeSpeed");
     });
 
     offsetInput.addEventListener("input", function () {
         let val = parseFloat(offsetInput.value);
         timeOffset = isNaN(val) ? 0 : val * 1000;
+    });
+}
+
+// Top-row time-speed control: type a speed and press Apply (or Enter).
+var topSpeedInput = document.getElementById("timeSpeedInput");
+if (topSpeedInput) {
+    topSpeedInput.addEventListener("input", function () {
+        var val = parseFloat(topSpeedInput.value);
+        if (isFinite(val)) setTimeSpeed(val);
+    });
+    topSpeedInput.addEventListener("change", function () {
+        applyTimeSpeedFrom("timeSpeedInput");
+    });
+    topSpeedInput.addEventListener("keydown", function (e) {
+        if (e.key === "Enter") applyTimeSpeedFrom("timeSpeedInput");
+    });
+}
+
+var applySpeedBtn = document.getElementById("applyTimeSpeedBtn");
+if (applySpeedBtn) {
+    applySpeedBtn.addEventListener("click", function () {
+        applyTimeSpeedFrom("timeSpeedInput");
+    });
+}
+
+var applySpeedBtnPanel = document.getElementById("applyTimeSpeedBtnPanel");
+if (applySpeedBtnPanel) {
+    applySpeedBtnPanel.addEventListener("click", function () {
+        applyTimeSpeedFrom("input_timeSpeed");
     });
 }
 function formatSeconds(totalSeconds) {
@@ -867,7 +941,10 @@ function update() {
     setHTML($("main_lngi_bar"), `${u[0]} to next ordinal (${u[1]} left)`)
     updatePauseIndicator();
     setHTML($("tps"), isPaused() ? `⏸ Paused — click the sequence to resume` : `${tpsAvg.toFixed(1)} tps`)
-    setHTML($("milestoneMulti"), `Time speed: ${milestoneMulti}`)
+    // Only the display span is refreshed here; the card also holds the speed
+    // input + Apply button, so rewriting its innerHTML would destroy them.
+    setText($("timeSpeedDisplay"), String(milestoneMulti))
+    syncTimeSpeedUI()
     if (page == 3 && sync_mountain.checked) { setValue($("input"), trimStringList(u[2], MaxYTerms.valueAsNumber)) }
     if (page == 2) {
         analysisPanels.forEach(panel => {

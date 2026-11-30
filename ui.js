@@ -252,6 +252,7 @@ function saveMisc() {
             virtualElapsed: virtualElapsed,
             timeOffset: timeOffset,
             milestoneMulti: milestoneMulti,
+            timeSpeed: timeSpeed,
             pause: pause
         }
         localStorage.setItem("lngi_app_misc", JSON.stringify(misc))
