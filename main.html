@@ -38,7 +38,11 @@
     <div class="top-row" id="top/row">
         <div class="card" id="time">Time elapsed: Loading...</div>
         <div class="card" id="tps">Running at 0 tps</div>
-        <div class="card" id="milestoneMulti">Time Speed</div>
+        <div class="card" id="milestoneMulti">
+            <span class="time-speed-label">Time speed: <span id="timeSpeedDisplay">1</span>×</span>
+            <input type="number" id="timeSpeedInput" value="1" step="0.5" min="0" aria-label="Time speed multiplier">
+            <button type="button" id="applyTimeSpeedBtn">Apply</button>
+        </div>
     </div>
 
     <div class="bar-flexbox" id="bar/flexbox">
@@ -194,9 +198,10 @@
         <div class="time-control-panel" style="visibility: visible">
             <span bold>Time Control</span>
             <div style="display: flex">
-                <div style="flex:1" hidden>
+                <div style="flex:1">
                     <label for="input_timeSpeed"><b>Time Speed multiplier:</b> </label>
-                    <input type="number" id="input_timeSpeed" value="1" step="0.1" min="0" style="width: 80px;">
+                    <input type="number" id="input_timeSpeed" value="1" step="0.5" min="0" style="width: 80px;">
+                    <button type="button" id="applyTimeSpeedBtnPanel">Apply</button>
                 </div>
                 <div style="flex: 1" hidden>
                     <label for="input_timeOffset"><b>Time Offset (seconds):</b> </label>
@@ -212,8 +217,8 @@
             <button style="padding: 4px 10px; cursor: pointer;" onclick="virtualElapsed+=60000">+60000(1 minute)</button>
             <button style="padding: 4px 10px; cursor: pointer;" onclick="virtualElapsed+=3600000">+3600000(1 hour)</button>
             <button style="padding: 4px 10px; cursor: pointer;" onclick="virtualElapsed+=86400000">+86400000(1 day)</button><br>
-            <button style="padding: 4px 10px; cursor: pointer;" onclick="milestoneMulti+=1">+1 multi</button>
-            <button style="padding: 4px 10px; cursor: pointer;" onclick="milestoneMulti-=1">-1 multi</button><br>
+            <button style="padding: 4px 10px; cursor: pointer;" onclick="setTimeSpeed(milestoneMulti+1)">+1 multi</button>
+            <button style="padding: 4px 10px; cursor: pointer;" onclick="setTimeSpeed(milestoneMulti-1)">-1 multi</button><br>
             Go to: <input id="virus">
             <button onclick="addvirtualElapsed()" style="padding: 4px 10 px; cursor: pointer;"> Add</button>
             Or go to specific time: <input id="sex">

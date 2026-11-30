@@ -1584,8 +1584,18 @@ cardinal/collapsing brackets), continuing M/N/K/U/T into custom higher
 stability, dropping, reflection, superstrong, and Trio cardinal letters and
 symbols (Pi, Xi, S, Y, Z, J, X, R, Theta, Lambda, W, D, Delta, Sigma, Phi,
 Gamma, Psi, nabla, mho, Upsilon, Chi, Digamma, Stigma, Koppa, Sampi, San,
-Sho, lozenge/operator symbols, '@', and angle-bracketed hyper-ranks) up to
-1,2,4,8,16 = [[0,0,0,0],[1,1,1,1]], where 4-row BMS / cOCF begins.
+Sho, lozenge/operator symbols) up to 1,2,4,8,16 = [[0,0,0,0],[1,1,1,1]],
+where 4-row BMS / cOCF begins.
+
+Formatting follows the original printer as closely as possible:
+- stable cardinals use the original subscript form (Letter<sub>omega</sub>,
+  Letter<sub>omega+1</sub>, ...), never angle brackets;
+- collapsing cardinals use the original comma form (Letter(a,b), like
+  I(a,b) / M(a,b)), never '@';
+- the outer collapse is plain psi(...) (psi<sub>k</sub>(...) only for the
+  chain suffixes, as in the original), never psi<sub>0</sub>(...);
+- overflow ranks beyond the letter tables fold into the subscript
+  (Letter<sub>rank,omega</sub>) instead of a separate bracket.
 */
 function Conv_BMS_Massive2ShiftedOCF(matrix) {
     var BOUND = [[0, 0, 0], [1, 1, 1], [2, 2, 0]];
@@ -1607,12 +1617,22 @@ function Conv_BMS_Massive2ShiftedOCF(matrix) {
         ['ϐ', 'ϰ', 'ϱ', 'ϖ', 'ϑ', 'ϕ'],
         ['⦰', '⧠', '⧇', '⧅', '⧄', '⦽']
     ];
+    // Attach a subscript the way the original printer does (Letter<sub>arg</sub>).
+    // If the symbol already carries an overflow-rank subscript, fold the new
+    // argument into that same subscript (Letter<sub>rank,arg</sub>) instead of
+    // stacking a second subscript, so the output never needs angle brackets.
+    function withSubscript(sym, sub) {
+        var match = sym.match(/^(.*)<sub>(.*)<\/sub>$/);
+        if (match) return match[1] + '<sub>' + match[2] + ',' + sub + '</sub>';
+        return sym + '<sub>' + sub + '</sub>';
+    }
+
     function chainSymbol(c, m) {
         if (c < CHAIN_TABLE.length) {
             if (m < CHAIN_TABLE[c].length) return CHAIN_TABLE[c][m];
-            return CHAIN_TABLE[c][0] + '⟨' + (m - CHAIN_TABLE[c].length + 1) + '⟩';
+            return CHAIN_TABLE[c][0] + '<sub>' + (m - CHAIN_TABLE[c].length + 1) + '</sub>';
         }
-        return '℧⟨' + c + ':' + m + '⟩';
+        return '℧<sub>' + c + ',' + m + '</sub>';
     }
 
     var NODE_EXACT = {
@@ -1629,8 +1649,8 @@ function Conv_BMS_Massive2ShiftedOCF(matrix) {
     function nodeSymbol(r1, r2) {
         var k = r1 + ',' + r2;
         if (NODE_EXACT[k]) return NODE_EXACT[k];
-        if (r2 < TIER_HEAD.length && r1 > 8) return TIER_HEAD[r2] + '⟨' + (r1 - 8) + '⟩';
-        return '℧⟨' + r1 + ':' + r2 + '⟩';
+        if (r2 < TIER_HEAD.length && r1 > 8) return TIER_HEAD[r2] + '<sub>' + (r1 - 8) + '</sub>';
+        return '℧<sub>' + r1 + ',' + r2 + '</sub>';
     }
 
     function isCountableTerm(t) {
@@ -1683,12 +1703,13 @@ function Conv_BMS_Massive2ShiftedOCF(matrix) {
         if (ch.every(isCountableTerm)) {
             var sub = sumTerms(ch);
             if (/^\d+$/.test(sub)) sub = String(Number(sub) + 1);
-            return B + '<sub>' + sub + '</sub>';
+            return withSubscript(B, sub);
         }
         if (ch.length === 1) {
             return B + '<sup>' + ch[0] + '</sup>';
         }
-        return B + '(' + ch[0] + '@' + sumTerms(ch.slice(1)) + ')';
+        // Original comma form (I(a,b) / M(a,b)), not '@'.
+        return B + '(' + ch[0] + ',' + sumTerms(ch.slice(1)) + ')';
     }
 
     function eqCol(a, b) {
@@ -1731,7 +1752,7 @@ function Conv_BMS_Massive2ShiftedOCF(matrix) {
         var consumedLastSide = false;
         if (tipCh.length === 0) {
             if (nonEmptySideIdx.length === 0) {
-                core = Sym + '<sub>ω</sub>';
+                core = withSubscript(Sym, 'ω');
             } else if (nonEmptySideIdx.length === 1 && nonEmptySideIdx[0] === L - 1) {
                 var lastRaw = sides[L - 1];
                 consumedLastSide = true;
@@ -1741,14 +1762,14 @@ function Conv_BMS_Massive2ShiftedOCF(matrix) {
                 }
                 var rem = lastRaw.slice(kLead).map(function (s) { return renderNode(R, children, s); });
                 var baseSub = kLead === 0 ? 'ω' : 'ω<sup>' + (kLead + 1) + '</sup>';
-                core = Sym + '<sub>' + (rem.length === 0 ? baseSub : baseSub + '+' + sumTerms(rem)) + '</sub>';
+                core = withSubscript(Sym, rem.length === 0 ? baseSub : baseSub + '+' + sumTerms(rem));
             } else {
-                core = Sym + '<sub>ω</sub>';
+                core = withSubscript(Sym, 'ω');
             }
         } else if (tipCh.every(isCountableTerm)) {
             var Sc = sumTerms(tipCh);
             var expPart = Sc === '1' ? 'ω' : 'ω&sdot;(' + Sc + ')';
-            core = Sym + '<sub>ω<sup>' + expPart + '</sup></sub>';
+            core = withSubscript(Sym, 'ω<sup>' + expPart + '</sup>');
         } else if (tipCh.length === 1) {
             core = Sym + '(' + tipCh[0] + ',0)';
         } else {
@@ -1771,10 +1792,11 @@ function Conv_BMS_Massive2ShiftedOCF(matrix) {
         if (r1 === 2 && r2 <= 2) return renderChainChild(R, children, v);
         if (r1 === 0 && r2 === 0) {
             var ch = children[v].map(function (w) { return renderNode(R, children, w); });
-            return 'ψ<sub>0</sub>(' + (ch.length ? sumTerms(ch) : '0') + ')';
+            // Plain psi(...) like the original; psi<sub>0</sub> is not used there.
+            return 'ψ(' + (ch.length ? sumTerms(ch) : '0') + ')';
         }
         if (r1 > 2 || r2 > 2) {
-            return 'ψ<sub>0</sub>(' + renderNode(R, children, v) + ')';
+            return 'ψ(' + renderNode(R, children, v) + ')';
         }
         return renderNode(R, children, v);
     }
