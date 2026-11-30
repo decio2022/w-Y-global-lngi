@@ -2,7 +2,8 @@
 // Verifies the massive custom extension of 2-shifted OCF:
 // - below 1,2,4,8,13 it is identical to the original 2-shifted OCF (connection)
 // - at exactly 1,2,4,8,13 it returns the original printer's limit value
-// - in the gap (1,2,4,8,13, 1,2,4,8,16) it returns a distinct massive Psi form
+// - in the gap (1,2,4,8,13, 1,2,4,8,16) it returns psi(Omega_{...}) in the same
+//   form as the original, but with new massive letters/symbols in the subscript
 // - at/above 1,2,4,8,16 it falls back to the raw Y-sequence (handoff to cOCF)
 // - the original 2-shifted OCF mode is unchanged (still caps at 1,2,4,8,13)
 const assert = require('node:assert/strict');
@@ -37,15 +38,17 @@ for (const ord of ['1,2,3', '1,2,4,8', '1,2,4,8,12', '1,2,4,8,12,16,17']) {
 assert.equal(conv('1,2,4,8,13', ORIGINAL), '1,2,4,8,13');
 assert.equal(conv('1,2,4,8,13', MASSIVE), 'ψ(Ω<sub>ω+1</sub>)');
 
-// Gap: original returns raw Y, massive returns a distinct Psi form that
-// contains the massive operator and the connection point.
+// Gap: original returns raw Y, massive returns psi(Omega_{omega+1+...}) in the
+// same form as the original, but with new massive letters in the subscript
+// (no DBMS-matrix subscript).
 const gap = ['1,2,4,8,13,13', '1,2,4,8,13,19', '1,2,4,8,13,20', '1,2,4,8,14', '1,2,4,8,15'];
 const gapOutputs = gap.map(ord => conv(ord, MASSIVE));
 for (let i = 0; i < gap.length; i++) {
     assert.equal(conv(gap[i], ORIGINAL), gap[i], `original should cap at ${gap[i]}`);
     assert.notEqual(gapOutputs[i], gap[i], `massive should convert ${gap[i]}`);
-    assert.ok(gapOutputs[i].includes('Ψ'), `massive output for ${gap[i]} should contain Psi`);
-    assert.ok(gapOutputs[i].includes('ψ(Ω<sub>ω+1</sub>)'), `massive output for ${gap[i]} should contain the connection point`);
+    assert.ok(gapOutputs[i].startsWith('ψ(Ω<sub>ω+1+'), `massive output for ${gap[i]} should start like the original: ${gapOutputs[i]}`);
+    assert.ok(gapOutputs[i].includes('Η'), `massive output for ${gap[i]} should contain a new massive letter`);
+    assert.ok(!gapOutputs[i].includes('(0)(1)(2,1)'), `massive output for ${gap[i]} should not use a DBMS subscript`);
 }
 // Injective in the gap (up to trimming): distinct Y give distinct outputs.
 assert.equal(new Set(gapOutputs).size, gapOutputs.length, 'massive outputs in the gap should be distinct');

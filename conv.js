@@ -1581,28 +1581,53 @@ the raw Y-sequence afterwards.
 This extension keeps the original printer verbatim below 1,2,4,8,13 (the
 "connection": identical output), returns the original's limit value
 psi(Omega_{omega+1}) at exactly 1,2,4,8,13, and fills the gap
-[1,2,4,8,13, 1,2,4,8,16) with a new massive operator Psi (capital psi).
+[1,2,4,8,13, 1,2,4,8,16) in the same psi(Omega_{...}) form as the original,
+but with even more custom letters and symbols in the subscript.
 
-Psi is a custom massive operator above psi/Omega/T/I/M/N/K/U (custom and
-unproven, like the other approximations in this file). For a DBMS matrix
-D in the gap, Psi_D(alpha) denotes the first fixed point of
-psi(Omega_{...}) above alpha that is indexed by D; Psi is increasing in
-D by definition. Since Y_to_DBMS is order-isomorphic to Y (verified on
-the gap chain: BMS.cmp matches Y_Sequence.cmp throughout), the extension
-is monotonic and injective in the gap up to BMS_Terms trimming (the same
-trimming the original mode applies). At 1,2,4,8,16 it hands off to cOCF,
-whose anchor [[[][c]c]] is exactly the BMS image [[0,0,0,0],[1,1,1,1]]
-of 1,2,4,8,16.
-
-The argument is always the connection point psi(Omega_{omega+1}), so the
-extension visibly starts from the original's limit.
+For Y = [1,2,4,8,a] + tail in the gap (a is 13, 14 or 15), the subscript is
+omega+1 + phi_K(a) + sum_i phi_{K-1-i}(tail[i]), where phi_k is a custom
+Veblen-like hierarchy (phi_0(alpha) = omega^alpha, phi_1 = epsilon,
+phi_2 = zeta, phi_3 = eta, phi_4 = Gamma, phi_5 = phi, and phi_6..phi_17
+are new massive letters Theta/Xi/Pi/Sigma/Phi/Delta/Lambda/Psi/Beta/
+Epsilon/Zeta/Eta capitals). K = 17 is fixed and the tail is truncated to
+K terms (like the other modes truncate, accepting collisions for very
+long Y). Because phi_K dominates every lower phi level, the 5th term a
+dominates the tail, and within the tail earlier terms dominate later
+ones, so the extension is monotonic and injective in the gap (custom and
+unproven, like the other approximations in this file; it is massive, so
+it overshoots cOCF's 1,2,4,8,16 value, but each notation is monotonic
+within itself). At 1,2,4,8,16 it hands off to cOCF, whose anchor
+[[[][c]c]] is exactly the BMS image [[0,0,0,0],[1,1,1,1]] of 1,2,4,8,16.
 */
-function Conv_DBMS_Massive2ShiftedOCF(dbms) {
-    // DBMS matrix as subscript, uncompressed (always show 0s) for clarity.
-    // The original 2-shifted OCF ignores compress_BMS (it prints OCF, not
-    // DBMS), so this extension ignores it too.
-    var sub = dbms.map(function (p) { return '(' + p.join(',') + ')'; }).join('');
-    return '<span style="color: #8b0000; font-weight: bold;">Ψ</span><sub>' + sub + '</sub>(ψ(Ω<sub>ω+1</sub>))';
+function Conv_Massive2ShiftedOCF(ord) {
+    var K = 17;
+    var y = ord.split(',').map(Number);
+    var a = y[4];
+    var tail = y.slice(5, 5 + K);
+    function phi(k, alpha) {
+        if (k == 0) return 'ω<sup>' + alpha + '</sup>';
+        if (k == 1) return '<span style="color: #00832c; font-weight: bold;">ε</span><sub>' + alpha + '</sub>';
+        if (k == 2) return '<span style="font-weight: bold;">ζ</span><sub>' + alpha + '</sub>';
+        if (k == 3) return '<span style="font-weight: bold;">η</span><sub>' + alpha + '</sub>';
+        if (k == 4) return '<span style="color: #ff00ea; font-weight: bold;">Γ</span><sub>' + alpha + '</sub>';
+        if (k == 5) return '<span style="color: #4d4d4d; font-weight: bold;">φ</span><sub>' + alpha + '</sub>';
+        if (k == 6) return '<span style="color: #8b0000; font-weight: bold;">Θ</span><sub>' + alpha + '</sub>';
+        if (k == 7) return '<span style="color: #8b0000; font-weight: bold;">Ξ</span><sub>' + alpha + '</sub>';
+        if (k == 8) return '<span style="color: #8b0000; font-weight: bold;">Π</span><sub>' + alpha + '</sub>';
+        if (k == 9) return '<span style="color: #8b0000; font-weight: bold;">Σ</span><sub>' + alpha + '</sub>';
+        if (k == 10) return '<span style="color: #8b0000; font-weight: bold;">Φ</span><sub>' + alpha + '</sub>';
+        if (k == 11) return '<span style="color: #8b0000; font-weight: bold;">Δ</span><sub>' + alpha + '</sub>';
+        if (k == 12) return '<span style="color: #8b0000; font-weight: bold;">Λ</span><sub>' + alpha + '</sub>';
+        if (k == 13) return '<span style="color: #8b0000; font-weight: bold;">Ψ</span><sub>' + alpha + '</sub>';
+        if (k == 14) return '<span style="color: #8b0000; font-weight: bold;">Β</span><sub>' + alpha + '</sub>';
+        if (k == 15) return '<span style="color: #8b0000; font-weight: bold;">Ε</span><sub>' + alpha + '</sub>';
+        if (k == 16) return '<span style="color: #8b0000; font-weight: bold;">Ζ</span><sub>' + alpha + '</sub>';
+        if (k == 17) return '<span style="color: #8b0000; font-weight: bold;">Η</span><sub>' + alpha + '</sub>';
+        return '<span style="color: #4d4d4d; font-weight: bold;">φ</span><sub>' + k + '</sub>(' + alpha + ')';
+    }
+    var sub = 'ω+1+' + phi(K, a);
+    for (var i = 0; i < tail.length; i++) sub += '+' + phi(K - 1 - i, tail[i]);
+    return 'ψ(Ω<sub>' + sub + '</sub>)';
 }
 
 /*
@@ -9218,7 +9243,7 @@ function convert_from_wY_uncached(ord, mode) {
             if (Y_Sequence.cmp(ord, '1,2,4,8,13') == 0) {
                 return Conv_BMS_OCF(trimArrayList(Y_to_DBMS(ord), BMS_Terms.valueAsNumber));
             }
-            return Conv_DBMS_Massive2ShiftedOCF(trimArrayList(Y_to_DBMS(ord), BMS_Terms.valueAsNumber));
+            return Conv_Massive2ShiftedOCF(ord);
         }
         // At/above 1,2,4,8,16 hand off to cOCF (raw Y here, like the other modes).
         return ord;
