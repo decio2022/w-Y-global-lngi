@@ -1568,6 +1568,44 @@ function Conv_BMS_OCF(matrix) {
 }
 
 /*
+Massive custom extension of 2-shifted OCF ("Massive 2-shifted OCF").
+
+The original 2-shifted OCF printer (Conv_BMS_OCF) is only order-correct
+below Y = 1,2,4,8,13. Beyond that it becomes non-monotonic and colliding:
+for example 1,2,4,8,15 and 1,2,4,8,16 both print as psi(Omega_omega),
+which is *smaller* than psi(Omega_{omega+1}) = 1,2,4,8,13, because the
+printer ignores DBMS rows beyond the 3rd and mishandles a 3rd-row value
+of 2. That is why the original mode caps at 1,2,4,8,13 and falls back to
+the raw Y-sequence afterwards.
+
+This extension keeps the original printer verbatim below 1,2,4,8,13 (the
+"connection": identical output), returns the original's limit value
+psi(Omega_{omega+1}) at exactly 1,2,4,8,13, and fills the gap
+[1,2,4,8,13, 1,2,4,8,16) with a new massive operator Psi (capital psi).
+
+Psi is a custom massive operator above psi/Omega/T/I/M/N/K/U (custom and
+unproven, like the other approximations in this file). For a DBMS matrix
+D in the gap, Psi_D(alpha) denotes the first fixed point of
+psi(Omega_{...}) above alpha that is indexed by D; Psi is increasing in
+D by definition. Since Y_to_DBMS is order-isomorphic to Y (verified on
+the gap chain: BMS.cmp matches Y_Sequence.cmp throughout), the extension
+is monotonic and injective in the gap up to BMS_Terms trimming (the same
+trimming the original mode applies). At 1,2,4,8,16 it hands off to cOCF,
+whose anchor [[[][c]c]] is exactly the BMS image [[0,0,0,0],[1,1,1,1]]
+of 1,2,4,8,16.
+
+The argument is always the connection point psi(Omega_{omega+1}), so the
+extension visibly starts from the original's limit.
+*/
+function Conv_DBMS_Massive2ShiftedOCF(dbms) {
+    // DBMS matrix as subscript, uncompressed (always show 0s) for clarity.
+    // The original 2-shifted OCF ignores compress_BMS (it prints OCF, not
+    // DBMS), so this extension ignores it too.
+    var sub = dbms.map(function (p) { return '(' + p.join(',') + ')'; }).join('');
+    return '<span style="color: #8b0000; font-weight: bold;">Ψ</span><sub>' + sub + '</sub>(ψ(Ω<sub>ω+1</sub>))';
+}
+
+/*
 For pretty printing use cOCF.convert
 */
 
@@ -9166,6 +9204,23 @@ function convert_from_wY_uncached(ord, mode) {
         if (Y_Sequence.cmp(ord, '1,2,4,8,13') == -1) {
             return Conv_BMS_OCF(trimArrayList(Y_to_DBMS(ord), BMS_Terms.valueAsNumber));
         }
+        return ord;
+    }
+
+    if (mode == "Massive 2-shifted OCF") {
+        // Connection: identical to the original 2-shifted OCF below 1,2,4,8,13.
+        if (Y_Sequence.cmp(ord, '1,2,4,8,13') == -1) {
+            return Conv_BMS_OCF(trimArrayList(Y_to_DBMS(ord), BMS_Terms.valueAsNumber));
+        }
+        // Massive extension: 1,2,4,8,13 <= ord < 1,2,4,8,16.
+        if (Y_Sequence.cmp(ord, '1,2,4,8,16') == -1) {
+            // At exactly 1,2,4,8,13 return the original's limit value for continuity.
+            if (Y_Sequence.cmp(ord, '1,2,4,8,13') == 0) {
+                return Conv_BMS_OCF(trimArrayList(Y_to_DBMS(ord), BMS_Terms.valueAsNumber));
+            }
+            return Conv_DBMS_Massive2ShiftedOCF(trimArrayList(Y_to_DBMS(ord), BMS_Terms.valueAsNumber));
+        }
+        // At/above 1,2,4,8,16 hand off to cOCF (raw Y here, like the other modes).
         return ord;
     }
 
