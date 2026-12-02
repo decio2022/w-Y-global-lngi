@@ -145,6 +145,83 @@ h2 {
     background: #f0f0f0;
 }
 
+/* LNGI range card: start/finish ordinals + duration between them. */
+.range-card {
+    background: #e8f4ff;
+    flex: 2;
+    min-width: 340px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.range-card .range-title {
+    font-weight: bold;
+    white-space: nowrap;
+}
+
+.range-card .range-field {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+}
+
+#rangeStartInput,
+#rangeEndInput {
+    width: 110px;
+    padding: 4px 6px;
+    border: 1px solid #bbb;
+    border-radius: 4px;
+}
+
+#rangeDurationInput {
+    width: 80px;
+    padding: 4px 6px;
+    border: 1px solid #bbb;
+    border-radius: 4px;
+}
+
+#rangeDurationUnit {
+    padding: 4px 6px;
+    border: 1px solid #bbb;
+    border-radius: 4px;
+    background: #fff;
+}
+
+#applyRangeBtn,
+#clearRangeBtn,
+#rangeUseCurrentStart,
+#rangeUseCurrentEnd {
+    padding: 4px 10px;
+    border: 1px solid #bbb;
+    border-radius: 4px;
+    background: #fff;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+#applyRangeBtn:hover,
+#clearRangeBtn:hover,
+#rangeUseCurrentStart:hover,
+#rangeUseCurrentEnd:hover {
+    background: #f0f0f0;
+}
+
+.range-card .range-status {
+    flex: 1 1 100%;
+    font-size: 90%;
+    color: #333;
+}
+
+.range-card .range-error {
+    flex: 1 1 100%;
+    font-size: 90%;
+    color: #c0392b;
+    font-weight: bold;
+}
+
 /* Bars */
 .bar-flexbox {
     display: flex;

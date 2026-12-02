@@ -43,6 +43,265 @@ function applyTimeSpeedFrom(inputId) {
     return ok;
 }
 
+// --- LNGI range (start / finish) ---
+// Run the clock from one ω-Y sequence to another and stop there. The range
+// only takes effect when Apply is pressed (or Enter); typing in the inputs
+// never moves the clock. The "time between" is the duration the run takes at
+// 1× speed: the clock advances at milestoneMulti * (endTime-startTime) /
+// durationMs, so at 1× it reaches the finish after exactly durationMs of real
+// time, and the time-speed multiplier still scales it on top. When the finish
+// is reached the clock clamps to it and pauses; it stays there until the
+// range is changed/cleared or the user resumes (which clears the range and
+// continues beyond the finish).
+var lngiRange = null;
+const RANGE_DURATION_UNIT_MS = { s: 1000, m: 60000, h: 3600000, d: 86400000 };
+
+function parseRangeOrdinal(raw) {
+    if (typeof raw !== "string") return null;
+    var normalized = raw.replace(/\s+/g, "");
+    if (!normalized) return null;
+    if (!/^1(,\d+)+$/.test(normalized)) return null;
+    var parts = normalized.split(",");
+    if (parts.length > 25) return null;
+    var nums = [];
+    for (var i = 0; i < parts.length; i++) {
+        var n = Number(parts[i]);
+        if (!isFinite(n) || n <= 0 || Math.floor(n) !== n) return null;
+        nums.push(n);
+    }
+    if (nums[0] !== 1) return null;
+    return nums.join(",");
+}
+
+function parseRangeDuration(amountRaw, unit) {
+    var amount = typeof amountRaw === "string" ? parseFloat(amountRaw) : Number(amountRaw);
+    if (!isFinite(amount) || amount <= 0) return null;
+    var unitMs = RANGE_DURATION_UNIT_MS[unit] || 1000;
+    var ms = amount * unitMs;
+    if (!isFinite(ms) || ms <= 0) return null;
+    return ms;
+}
+
+// Pure mirror of search_time()'s math (search.js) without its DOM writes, so
+// applying a range does not overwrite the Virtual Elapsed search result.
+// Returns the timeline value `u` for the ordinal, or null when the ordinal
+// is not a standard sequence.
+function rangeOrdinalToU(ordinal) {
+    try {
+        if (typeof Y_Sequence === "undefined" || typeof Y_Sequence.fs !== "function") return null;
+        var l = ordinal.split(",");
+        if (l.length < 2) return null;
+        if (Math.min.apply(null, l.map(Number)) <= 0) return null;
+        var seq = "1," + (Number(l[1]) + 1);
+        var r = Number(l[1]) + 1;
+        var i = 1;
+        if (l.length === 2) return r;
+        var check = 2;
+        var safe = 1;
+        while (i > 1e-14) {
+            var aseq = seq;
+            seq = Y_Sequence.fs(seq, safe + 1).split(",");
+            seq = seq.slice(0, check + safe);
+            var d = Number(seq.at(-1)) - Number(l[check + safe - 1]);
+            if (!isFinite(d) || d < 0) return null;
+            i = i / (2 ** (d + 1));
+            r += i;
+            if (d != 0) {
+                seq[check + safe - 1] = Number(l[check + safe - 1]) + 1;
+                seq = seq.join(",");
+                check += safe;
+                safe = 1;
+            } else {
+                seq = aseq;
+                safe++;
+            }
+            if (l.length == check + safe - 1) break;
+        }
+        return r;
+    } catch (e) {
+        return null;
+    }
+}
+
+function rangeOrdinalToTime(ordinal) {
+    var u = rangeOrdinalToU(ordinal);
+    if (u === null || !isFinite(u)) return null;
+    var t = get_time_inv(u);
+    if (!isFinite(t)) return null;
+    return t;
+}
+
+function rangeEffectiveSpeed() {
+    if (!lngiRange) return milestoneMulti;
+    var span = lngiRange.endTime - lngiRange.startTime;
+    if (!(span > 0) || !(lngiRange.durationMs > 0)) return milestoneMulti;
+    return milestoneMulti * span / lngiRange.durationMs;
+}
+
+function rangeProgress() {
+    if (!lngiRange) return null;
+    var span = lngiRange.endTime - lngiRange.startTime;
+    if (!(span > 0)) return null;
+    var sim = virtualElapsed + timeOffset;
+    var p = (sim - lngiRange.startTime) / span;
+    if (p < 0) p = 0;
+    if (p > 1) p = 1;
+    return p;
+}
+
+function setRangeError(msg) {
+    var el = document.getElementById("rangeError");
+    if (!el) return;
+    if (msg) {
+        el.textContent = msg;
+        el.hidden = false;
+    } else {
+        el.textContent = "";
+        el.hidden = true;
+    }
+}
+
+function syncRangeUI() {
+    var el = document.getElementById("rangeStatus");
+    if (!el) return;
+    if (!lngiRange) {
+        setText(el, "No range — clock runs normally");
+        return;
+    }
+    if (lngiRange.finished) {
+        setText(el, "Finished — stopped at " + lngiRange.endOrdinal + " (Apply a new range or Clear to continue)");
+        return;
+    }
+    var p = rangeProgress();
+    var pct = (p === null ? 0 : p * 100).toFixed(1) + "%";
+    var sim = virtualElapsed + timeOffset;
+    var remainingRealMs = milestoneMulti > 0
+        ? (lngiRange.endTime - sim) / rangeEffectiveSpeed()
+        : NaN;
+    var tail = isPaused()
+        ? "paused"
+        : (isFinite(remainingRealMs) ? formatSeconds(Math.max(0, remainingRealMs / 1000)) + " left at " + milestoneMulti + "×" : "speed 0");
+    setText(el, "Range " + lngiRange.startOrdinal + " → " + lngiRange.endOrdinal + ": " + pct + " — " + tail);
+}
+
+function applyLngiRange() {
+    var startEl = document.getElementById("rangeStartInput");
+    var endEl = document.getElementById("rangeEndInput");
+    var durEl = document.getElementById("rangeDurationInput");
+    var unitEl = document.getElementById("rangeDurationUnit");
+    if (!startEl || !endEl || !durEl) return false;
+    var startOrdinal = parseRangeOrdinal(startEl.value);
+    if (!startOrdinal) {
+        setRangeError("Start must be a ω-Y sequence like 1,3 (starting with 1, positive integers).");
+        return false;
+    }
+    var endOrdinal = parseRangeOrdinal(endEl.value);
+    if (!endOrdinal) {
+        setRangeError("Finish must be a ω-Y sequence like 1,3,9 (starting with 1, positive integers).");
+        return false;
+    }
+    if (typeof Y_Sequence !== "undefined" && typeof Y_Sequence.cmp === "function" &&
+        Y_Sequence.cmp(startOrdinal, endOrdinal) >= 0) {
+        setRangeError("Finish must be after Start (e.g. Start 1,3, Finish 1,3,9).");
+        return false;
+    }
+    var durationMs = parseRangeDuration(durEl.value, unitEl ? unitEl.value : "s");
+    if (durationMs === null) {
+        setRangeError("Time between must be a positive amount (e.g. 60 seconds).");
+        return false;
+    }
+    var startTime = rangeOrdinalToTime(startOrdinal);
+    var endTime = rangeOrdinalToTime(endOrdinal);
+    if (startTime === null || endTime === null) {
+        setRangeError("Could not find a time for that ordinal (not a standard sequence?).");
+        return false;
+    }
+    if (!(endTime > startTime)) {
+        setRangeError("Finish must be after Start in time.");
+        return false;
+    }
+    virtualElapsed = startTime - timeOffset;
+    lngiRange = {
+        startOrdinal: startOrdinal,
+        endOrdinal: endOrdinal,
+        startTime: startTime,
+        endTime: endTime,
+        durationMs: durationMs,
+        durationAmount: parseFloat(durEl.value),
+        durationUnit: unitEl ? unitEl.value : "s",
+        finished: false
+    };
+    setRangeError(null);
+    if (isPaused()) pause += 1;
+    updatePauseIndicator();
+    syncRangeUI();
+    return true;
+}
+
+function clearLngiRange() {
+    lngiRange = null;
+    setRangeError(null);
+    syncRangeUI();
+}
+
+function fillRangeInputFromCurrent(inputId) {
+    var el = document.getElementById(inputId);
+    if (!el) return false;
+    var seq = (typeof current_main_sequence !== "undefined" && current_main_sequence) ? current_main_sequence : null;
+    if (!seq) {
+        setRangeError("No current sequence yet — wait for the clock to start.");
+        return false;
+    }
+    el.value = seq;
+    setRangeError(null);
+    return true;
+}
+
+function finishLngiRange() {
+    if (!lngiRange) return;
+    virtualElapsed = lngiRange.endTime - timeOffset;
+    lngiRange.finished = true;
+    if (!isPaused()) pause += 1;
+    updatePauseIndicator();
+    syncRangeUI();
+}
+
+// Manual jumps outside the range (search jump, offset edit, reset) cancel
+// it. Once finished, the clock holds at the finish: trying to resume keeps
+// it paused there until the range is changed (Apply) or removed (Clear).
+// Returns true while the range is still active.
+function checkRangeBounds() {
+    if (!lngiRange) return false;
+    var sim = virtualElapsed + timeOffset;
+    if (sim < lngiRange.startTime - 1 || sim > lngiRange.endTime + 1) {
+        lngiRange = null;
+        syncRangeUI();
+        return false;
+    }
+    if (lngiRange.finished && !isPaused()) {
+        pause += 1;
+        updatePauseIndicator();
+    }
+    return true;
+}
+
+// One frame of clock movement. Without a range the clock advances at
+// milestoneMulti; an active LNGI range runs it at the range speed, holds it
+// inside [start, finish] and stops (pauses) exactly at the finish.
+function advanceClock(deltaRealTime) {
+    if (lngiRange) checkRangeBounds();
+    if (lngiRange && lngiRange.finished) {
+        virtualElapsed = lngiRange.endTime - timeOffset;
+        return;
+    }
+    if (lngiRange) {
+        virtualElapsed += deltaRealTime * (pause % 2) * rangeEffectiveSpeed();
+        if (virtualElapsed + timeOffset >= lngiRange.endTime) finishLngiRange();
+        return;
+    }
+    virtualElapsed += deltaRealTime * (pause % 2) * milestoneMulti;
+}
+
 function loadMisc() {
     try {
         const savedMisc = localStorage.getItem("lngi_app_misc");
@@ -74,11 +333,53 @@ function loadMisc() {
             virtualElapsed = restored;
         }
 
+        // Restore an applied LNGI range (if any). The range times are simulated
+        // times, so they restore directly; the clock position decides whether
+        // the range is still valid.
+        if (misc.lngiRange && typeof misc.lngiRange === "object") {
+            var r = misc.lngiRange;
+            if (typeof r.startOrdinal === "string" && typeof r.endOrdinal === "string" &&
+                typeof r.startTime === "number" && isFinite(r.startTime) &&
+                typeof r.endTime === "number" && isFinite(r.endTime) &&
+                typeof r.durationMs === "number" && isFinite(r.durationMs) &&
+                r.endTime > r.startTime && r.durationMs > 0) {
+                lngiRange = {
+                    startOrdinal: r.startOrdinal,
+                    endOrdinal: r.endOrdinal,
+                    startTime: r.startTime,
+                    endTime: r.endTime,
+                    durationMs: r.durationMs,
+                    durationAmount: (typeof r.durationAmount === "number" && isFinite(r.durationAmount)) ? r.durationAmount : r.durationMs / 1000,
+                    durationUnit: (typeof r.durationUnit === "string" && RANGE_DURATION_UNIT_MS[r.durationUnit]) ? r.durationUnit : "s",
+                    finished: r.finished === true
+                };
+                var sim = virtualElapsed + timeOffset;
+                if (sim < lngiRange.startTime - 1 || sim > lngiRange.endTime + 1) {
+                    lngiRange = null;
+                } else if (sim >= lngiRange.endTime - 1) {
+                    lngiRange.finished = true;
+                    virtualElapsed = lngiRange.endTime - timeOffset;
+                    if (!isPaused()) pause += 1;
+                }
+                if (lngiRange) {
+                    var sEl = document.getElementById("rangeStartInput");
+                    if (sEl) sEl.value = lngiRange.startOrdinal;
+                    var eEl = document.getElementById("rangeEndInput");
+                    if (eEl) eEl.value = lngiRange.endOrdinal;
+                    var dEl = document.getElementById("rangeDurationInput");
+                    if (dEl) dEl.value = String(lngiRange.durationAmount);
+                    var uEl = document.getElementById("rangeDurationUnit");
+                    if (uEl) uEl.value = lngiRange.durationUnit;
+                }
+            }
+        }
+
         // Keep the legacy field in sync with the restored progress.
         player_time = virtualElapsed;
         const offsetEl = document.getElementById("input_timeOffset");
         if (offsetEl) offsetEl.value = String(Math.round(timeOffset / 1000));
         syncTimeSpeedUI();
+        syncRangeUI();
     } catch (e) {
         console.error("Failed to load saved progress:", e);
     }
@@ -139,6 +440,28 @@ if (applySpeedBtn) {
         applyTimeSpeedFrom("timeSpeedInput");
     });
 }
+
+// LNGI range controls: nothing changes until Apply (or Enter) is pressed.
+var applyRangeBtn = document.getElementById("applyRangeBtn");
+if (applyRangeBtn) applyRangeBtn.addEventListener("click", function () { applyLngiRange(); });
+var clearRangeBtn = document.getElementById("clearRangeBtn");
+if (clearRangeBtn) clearRangeBtn.addEventListener("click", function () { clearLngiRange(); });
+var rangeUseCurrentStart = document.getElementById("rangeUseCurrentStart");
+if (rangeUseCurrentStart) rangeUseCurrentStart.addEventListener("click", function (e) {
+    if (e && e.preventDefault) e.preventDefault();
+    fillRangeInputFromCurrent("rangeStartInput");
+});
+var rangeUseCurrentEnd = document.getElementById("rangeUseCurrentEnd");
+if (rangeUseCurrentEnd) rangeUseCurrentEnd.addEventListener("click", function (e) {
+    if (e && e.preventDefault) e.preventDefault();
+    fillRangeInputFromCurrent("rangeEndInput");
+});
+["rangeStartInput", "rangeEndInput", "rangeDurationInput"].forEach(function (id) {
+    var el = document.getElementById(id);
+    if (el) el.addEventListener("keydown", function (e) {
+        if (e.key === "Enter") applyLngiRange();
+    });
+});
 
 var applySpeedBtnPanel = document.getElementById("applyTimeSpeedBtnPanel");
 if (applySpeedBtnPanel) {
@@ -847,6 +1170,8 @@ const PAUSE_CLICK_IGNORE_SELECTOR = [
     ".time-control-panel",
     ".analysis-toolbar",
     ".analysis-header",
+    // LNGI range card (start / finish / time between).
+    "#lngiRangeCard",
     // Other tab-page contents: controls and selectable text live here.
     "#mountain",
     "#milestone_header",
@@ -907,7 +1232,11 @@ function update() {
     tpsAvg = tpsAvg ? tpsAvg * 0.9 + tps * 0.1 : tps;
     last_tick = now;
     var deltaRealTime = now - lastRealTime;
-    virtualElapsed += deltaRealTime*(pause%2)*milestoneMulti
+    advanceClock(deltaRealTime)
+    if (lngiRange && (now - (syncRangeUI._last || 0) >= 200)) {
+        syncRangeUI._last = now;
+        syncRangeUI();
+    }
     lastRealTime = now;
     // The clock is the elapsed time. `simulatedTime` used to be `st + elapsed`,
     // but rounding an elapsed time of ~10^12 ms (30 years) onto the grid of

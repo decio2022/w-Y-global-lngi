@@ -43,6 +43,30 @@
             <input type="number" id="timeSpeedInput" value="1" step="0.5" min="0" aria-label="Time speed multiplier">
             <button type="button" id="applyTimeSpeedBtn">Apply</button>
         </div>
+        <div class="card range-card" id="lngiRangeCard">
+            <span class="range-title">LNGI range:</span>
+            <span class="range-field"><label for="rangeStartInput">Start</label>
+                <input type="text" id="rangeStartInput" placeholder="1,3" aria-label="Range start ordinal">
+                <button type="button" id="rangeUseCurrentStart" title="Fill with the current sequence (does not apply)">Use current</button>
+            </span>
+            <span class="range-field"><label for="rangeEndInput">Finish</label>
+                <input type="text" id="rangeEndInput" placeholder="1,3,9" aria-label="Range finish ordinal">
+                <button type="button" id="rangeUseCurrentEnd" title="Fill with the current sequence (does not apply)">Use current</button>
+            </span>
+            <span class="range-field"><label for="rangeDurationInput">Time between</label>
+                <input type="number" id="rangeDurationInput" value="60" min="0" step="any" aria-label="Range duration amount">
+                <select id="rangeDurationUnit" aria-label="Range duration unit">
+                    <option value="s">seconds</option>
+                    <option value="m">minutes</option>
+                    <option value="h">hours</option>
+                    <option value="d">days</option>
+                </select>
+            </span>
+            <button type="button" id="applyRangeBtn">Apply</button>
+            <button type="button" id="clearRangeBtn">Clear</button>
+            <div class="range-status" id="rangeStatus">No range — clock runs normally</div>
+            <div class="range-error" id="rangeError" hidden></div>
+        </div>
     </div>
 
     <div class="bar-flexbox" id="bar/flexbox">
