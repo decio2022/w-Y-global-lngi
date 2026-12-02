@@ -253,7 +253,9 @@ function saveMisc() {
             timeOffset: timeOffset,
             milestoneMulti: milestoneMulti,
             timeSpeed: timeSpeed,
-            pause: pause
+            pause: pause,
+            // Applied LNGI range (start/finish/time between), or null.
+            lngiRange: (typeof lngiRange !== "undefined") ? lngiRange : null
         }
         localStorage.setItem("lngi_app_misc", JSON.stringify(misc))
     }
