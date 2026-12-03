@@ -1275,12 +1275,14 @@ function ordinal_walk_get_engine_cache(effMax, effBase) {
 // Its logarithmic derivative gives all coefficients in quadratic time, even
 // when the number of represented sequences is far beyond Number precision.
 const ordinal_walk_cnf_indexes = new WeakMap()
-const ORDINAL_WALK_CNF_MAX_TERMS = 128
+const ORDINAL_WALK_CNF_MAX_TERMS = 256
 
 function ordinal_walk_make_cnf_index(maxTerms, base) {
     const ranks = new Map()
     const products = new Map()
     const zero = () => new Array(maxTerms + 1).fill(0n)
+    // Keep the coefficient budget bounded when supporting larger term limits.
+    const maxEntries = Math.min(256, Math.max(16, Math.floor(32768 / (maxTerms + 1))))
 
     function product(hist) {
         const sums = zero()
@@ -1338,7 +1340,7 @@ function ordinal_walk_make_cnf_index(maxTerms, base) {
             let lower = products.get(expKey)
             if (!lower) {
                 lower = product(sub.hist)
-                if (products.size < 256) products.set(expKey, lower)
+                if (products.size < maxEntries) products.set(expKey, lower)
             }
             const maxDigit = sub.fixed ? Math.min(count - 1, base) : 0
             for (let digit = 0; digit <= maxDigit && offset + digit * weight <= maxTerms; digit++) {
@@ -1355,7 +1357,7 @@ function ordinal_walk_make_cnf_index(maxTerms, base) {
             }
         }
         const result = { hist, fixed }
-        if (ranks.size < 256) ranks.set(key, result)
+        if (ranks.size < maxEntries) ranks.set(key, result)
         return result
     }
 
@@ -1675,6 +1677,137 @@ let ordinal_walk_make_interval_counter = function(loArr, hiArr, inclHi, remMax, 
     }
 }
 
+// In an untruncated hereditary base B=base+1 walk below ε_0, replacing
+// ω with B maps each fixed point to its natural-number index. We can use this
+// index directly ONLY after proving that every point up to the desired index
+// fits the requested term budget. This avoids the old >128-term performance
+// cliff without ignoring the user's length limit or altering their settings.
+const ORDINAL_WALK_HEREDITARY_LIMIT = 1n << 512n
+const ORDINAL_WALK_DIRECT_OUTPUT_LIMIT = 4096
+
+function ordinal_walk_make_hereditary_index(base) {
+    if (!Number.isSafeInteger(base) || base < 2) return null
+    const B = BigInt(base) + 1n
+    const limit = ORDINAL_WALK_HEREDITARY_LIMIT
+    const sizes = new Map([[0n, 0n]])
+    function powCapped(exponent, cap) {
+        let value = 1n, power = B
+        while (exponent > 0n) {
+            if (exponent & 1n) {
+                value *= power
+                if (value >= cap) return cap
+            }
+            exponent >>= 1n
+            if (exponent > 0n) {
+                power *= power
+                if (power > cap) power = cap
+            }
+        }
+        return value
+    }
+    function rank(arr) {
+        if (arr.length > 512) return null
+        function forest(from, to, depth) {
+            let value = 0n, previous = null, coefficient = 0
+            for (let i = from; i < to;) {
+                if (arr[i] !== depth) return null
+                let end = i + 1
+                while (end < to && arr[end] > depth) end++
+                const exponent = forest(i + 1, end, depth + 1)
+                if (exponent === null || (previous !== null && exponent > previous)) return null
+                coefficient = exponent === previous ? coefficient + 1 : 1
+                if (coefficient > base) return null
+                previous = exponent
+                value += powCapped(exponent, limit)
+                if (value >= limit) return null
+                i = end
+            }
+            return value
+        }
+        return forest(0, arr.length, 1)
+    }
+    function size(n) {
+        const cached = sizes.get(n)
+        if (cached !== undefined) return cached
+        let total = 0n, index = 0n
+        for (let rest = n; rest > 0n; rest /= B, index++) {
+            total += (rest % B) * (1n + size(index))
+        }
+        sizes.set(n, total)
+        return total
+    }
+    function maxPrefixSize(n) {
+        const digits = [], lower = [0n]
+        for (let rest = n; rest > 0n; rest /= B) digits.push(rest % B)
+        for (let i = 0; i < digits.length; i++) {
+            lower.push(lower[i] + BigInt(base) * (1n + size(BigInt(i))))
+        }
+        let maximum = 0n, prefix = 0n
+        // A smaller leading digit permits every lower digit to be maximal.
+        // Consider every first differing digit, then equality with n itself.
+        for (let i = digits.length - 1; i >= 0; i--) {
+            const weight = 1n + size(BigInt(i))
+            if (digits[i] > 0n) {
+                const candidate = prefix + (digits[i] - 1n) * weight + lower[i]
+                if (candidate > maximum) maximum = candidate
+            }
+            prefix += digits[i] * weight
+        }
+        return prefix > maximum ? prefix : maximum
+    }
+    function beforeEpsilon(n) {
+        let tower = 1n
+        const cap = n + 1n
+        for (let height = 0; height <= base; height++) {
+            tower = powCapped(tower, cap)
+            if (tower >= cap) return true
+        }
+        return false
+    }
+    function fits(n, terms) {
+        return n < limit && beforeEpsilon(n) && maxPrefixSize(n) <= BigInt(terms)
+    }
+    function sequence(n) {
+        if (size(n) > BigInt(ORDINAL_WALK_DIRECT_OUTPUT_LIMIT)) return null
+        function forest(value, depth) {
+            const digits = []
+            for (let rest = value; rest > 0n; rest /= B) digits.push(Number(rest % B))
+            const out = []
+            for (let i = digits.length - 1; i >= 0; i--) {
+                if (!digits[i]) continue
+                const block = [depth, ...forest(BigInt(i), depth + 1)]
+                for (let k = 0; k < digits[i]; k++) out.push(...block)
+            }
+            return out
+        }
+        return forest(n, 1)
+    }
+    return { rank, size, maxPrefixSize, fits, sequence }
+}
+
+function ordinal_walk_direct_advance(start, steps, maxTerms, base) {
+    const index = ordinal_walk_make_hereditary_index(base)
+    if (!index || start.length > maxTerms) return null
+    const from = index.rank(start)
+    if (from === null) return null
+    const to = from + steps
+    if (!index.fits(to, maxTerms)) return null
+    return index.sequence(to)
+}
+
+function ordinal_walk_direct_count(start, target, maxTerms, base) {
+    const index = ordinal_walk_make_hereditary_index(base)
+    if (!index || start.length > maxTerms || target.length > maxTerms) return null
+    const from = index.rank(start), to = index.rank(target)
+    if (from === null || to === null || to < from || !index.fits(to, maxTerms)) return null
+    return to - from
+}
+
+function ordinal_walk_finished_worker(result) {
+    const tick = { done: true, result, work: 0, countedSteps: result.steps }
+    return { step() { return tick } }
+}
+
 //Create an incremental, exact BigInt step counter for the +1 walk from `start`
 //to `target` under `maxTerms` and `base`. Because `maximizeordinal` is
 //order-preserving, every +1 step moves to the exact next valid fixed point in
@@ -1763,6 +1896,13 @@ function ordinal_walk_create_counter(start, target, maxTerms = ordinal_walk_limi
     const skippedTarget = effTargetStr !== targetStr
     const startArr = parsedStart.arr
     const targetArr = effTargetStr.split(",").map(Number)
+    if (effMax > 128) {
+        const direct = ordinal_walk_direct_count(startArr, targetArr, effMax, effBase)
+        if (direct !== null) return ordinal_walk_finished_worker({
+            status: "ok", steps: direct, start: startStr, target: targetStr,
+            effectiveTarget: effTargetStr, skippedTarget, maxTerms: effMax, base: effBase,
+        })
+    }
     const memo = sharedMemo || new Map()
     const sub = ordinal_walk_make_interval_counter(startArr, targetArr, true, effMax, effBase, memo, null)
     let work = 0
@@ -1909,6 +2049,13 @@ function ordinal_walk_create_advancer(start, steps, maxTerms = ordinal_walk_limi
         }
     }
 
+    if (!range && effMax > 128) {
+        const direct = ordinal_walk_direct_advance(parsedStart.arr, targetSteps, effMax, effBase)
+        if (direct !== null) return ordinal_walk_finished_worker({
+            status: "ok", start: startStr, result: direct.join(","), steps: targetSteps,
+            maxTerms: effMax, base: effBase,
+        })
+    }
     const memo = sharedMemo || new Map()
     // Small jumps benefit from early probes; large jumps avoid repeated
     // ancestor probes with a single pass. `range` is an internal leaf handoff.

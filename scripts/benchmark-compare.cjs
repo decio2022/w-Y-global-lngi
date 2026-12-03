@@ -79,3 +79,31 @@ if (process.argv.includes('--hundred-million')) {
             return `${r.countedSteps} actual steps counted`;
         });
 }
+
+// Time-box difficult cases instead of implying that the easy CNF example
+// demonstrates universal throughput. Construction time is included.
+if (process.argv.includes('--hundred-million-matrix')) {
+    let missed = 0;
+    for (const [terms, base] of [[129,3], [200,3], [1000,3], [10,5], [11,4], [12,4]]) {
+        const start = performance.now();
+        const worker = run(`ordinal_walk_create_advancer('1,1',100000000n,${terms},${base})`);
+        const deadline = run('ordinal_walk_now()') + Math.max(0, 3000 - (performance.now() - start));
+        const result = worker.step(Infinity, deadline);
+        const elapsed = performance.now() - start;
+        const completed = result.done && result.result.status === 'ok';
+        const met = completed && elapsed <= 3000;
+        if (!met) missed++;
+        console.log(`${met ? 'PASS' : 'MISS'} +100 million / ${terms} terms / base ${base}: ` +
+            `${elapsed.toFixed(2)} ms; ${result.countedSteps} accounted steps; ` +
+            `${result.work} internal subproblems; ${result.done ? result.result.status : 'unfinished'}`);
+        if (completed) {
+            assert.equal(result.countedSteps, 100000000n);
+            if (terms <= 256 && base === 3) {
+                const check = run(`ordinal_walk_cnf_interval([1,1],[${result.result.result}],true,${terms},${base},new Map())`);
+                assert.equal(check, 100000000n);
+            }
+        }
+    }
+    console.log(`3-second target: ${missed === 0 ? 'all cases passed' : `${missed} case(s) still missed the target`}.`);
+    if (missed) process.exitCode = 1;
+}

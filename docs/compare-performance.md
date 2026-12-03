@@ -21,9 +21,9 @@ boundaries, additive prefixes, and non-fixed starting sequences retain their
 existing semantics.
 
 Polynomial indexes are bounded and shared with the existing per-settings memo.
-The shortcut currently supports remaining term budgets up to 128; tiny leaf
+The shortcut currently supports remaining term budgets up to 256; tiny leaf
 intervals keep their cheaper constant-time calculation. Higher-order intervals
-and larger budgets retain the exact, incremental FS-tree fallback. **This is
+and larger budgets without a proven direct index retain the exact, incremental FS-tree fallback. **This is
 not a guarantee of instantaneous comparison for every sequence or setting.**
 In particular, a full `1,1 → 1,3` comparison at base 3 still needs that fallback.
 
@@ -180,3 +180,40 @@ seconds, nor that the new multiplier makes the CPU eight times faster. Harder
 inputs still use the exact fallback and may take longer. Some lower-term/base
 configurations reach the `1,3` cap before 100 million steps; those continue to
 report the real cap distance rather than pretending to complete the request.
+
+## Large-term performance cliff and reproducible failures
+
+The polynomial cutoff previously disabled bulk counting above 128 terms. It is
+now 256, with a bounded coefficient-cache budget. In addition, for term limits
+above 128 a hereditary base-`base+1` index can directly count/select below ε₀
+when it proves **all** preceding indices fit the configured term budget.
+Checking only the output length is incorrect: +100 million from `1,1` at base 3
+needs a maximum preceding length of 183, even though its output is shorter.
+The 129-term walk therefore must use the length-bounded algorithm and has a
+different answer from the 200-term walk. No setting is rounded up.
+
+The direct method retains BigInt arithmetic and declines non-fixed inputs,
+the epsilon tower cutoff, ranks of 512 bits or more, and output materialization
+above 4,096 terms. Unsupported cases retain the existing exact fallback.
+Tests compare it with literal walks and, independently, length-bounded
+polynomial counts for the full 100-million-step operation.
+
+In a local engine-only measurement, +100 million at base 3 dropped from about
+142 ms to 1 ms at 200 terms, and from 85 ms to below 1 ms at 1,000 terms.
+These settings were already below three seconds on this machine; this is a
+real optimization, **not a resolution of the outstanding higher-order target**.
+
+To expose rather than hide difficult settings, run:
+
+```sh
+node scripts/benchmark-compare.cjs --hundred-million-matrix
+```
+
+This tests 129/200/1,000 terms at base 3, plus 10/base 5, 11/base 4 and
+12/base 4, each with a three-second deadline including construction. It prints
+PASS only when exactly 100 million steps complete within that deadline; a cap
+or unfinished traversal is a MISS. Any MISS produces a nonzero exit status.
+A deadline is cooperative and may overrun during a single expansion. The
+matrix still misses harder higher-order cases; the requested universal
+100-million-in-three-seconds target is **not yet met**. The user's exact start,
+term limit and base are still needed to reproduce their specific slow case.
