@@ -11,7 +11,7 @@ function install(enabled = true) {
 }
 function init(w, lo, hi, rem, base = 3, incl = true) {
     const input = new Int32Array(w.memory.buffer, w.input(), 36);
-    input.set(lo); input.set(hi, 18);
+    input.fill(0); input.set(lo); input.set(hi, 18);
     return w.init(lo.length, hi.length, rem, base, Number(incl));
 }
 function count(w, lo, hi, rem, base = 3, incl = true) {
@@ -98,7 +98,7 @@ test('compiled jobs preserve deadlines, actual progress, settings and independen
         const a = run(`ordinal_walk_create_counter('1,1','1,3',11,3)`);
         const b = run(`ordinal_walk_create_counter('1,1','1,3',10,2)`);
         assert.equal(a.engine, 'compiled');
-        assert.equal(a.workBudgetScale, 8);
+        assert.equal(a.workBudgetScale, 512);
         assert.equal(a.step(Infinity,-Infinity).work,0);
         assert.equal(a.step(0.5).work,1);
         assert.equal(run(`ordinal_walk_create_counter('1,1','1,3',16,3).engine`),'JavaScript');
@@ -197,4 +197,160 @@ test('checked kernel failures restart exact JS without regressing proven progres
         assert.equal(backend.compiled,false);
         assert.equal(backend.step(1).countedSteps,42n);
     }finally{context.WebAssembly=original;install(false);}
+});
+
+test('compiled +N selection matches the exact JS selector across ranks and cap boundaries', () => {
+    const w = new WebAssembly.Instance(compiledModule).exports;
+    const select = (rem, base, rank) => {
+        const input = new Int32Array(w.memory.buffer, w.input(), 36);
+        input.fill(0); input.set([1,1], 0); input.set([1,3], 18);
+        assert.equal(w.init_advance(2, 2, rem, base, BigInt(rank), 1), 0, `init ${rem}/${base}/${rank}`);
+        let status;
+        do { status = w.advance_step(100000); } while (status === 0);
+        if (status === 1) {
+            const out = new Int32Array(w.memory.buffer, w.advance_out(), 19);
+            return { ok: true, seq: Array.from(out.slice(1, 1 + out[0])).join(',') };
+        }
+        assert.equal(status, 2, `status ${rem}/${base}/${rank}`);
+        return { ok: false, cap: w.advance_cap() };
+    };
+    for (const base of [2, 3]) {
+        for (let rem = 6; rem <= 10; rem++) {
+            const total = count(w, [1,1], [1,3], rem, base);
+            for (const rank of [1, 2, 3, 5, 17, Number(total/3n), Number(total/2n), Number(total)-1,
+                                Number(total), Number(total)+1, Number(total)*3+7]) {
+                const got = select(rem, base, rank);
+                const reference = run(`ordinal_walk_advance_steps('1,1','${rank}',${rem},${base})`);
+                if (reference.status === 'ok') {
+                    assert.equal(got.ok, true, `${rem}/${base}/${rank} should materialize`);
+                    assert.equal(got.seq, reference.result, `${rem}/${base}/${rank}`);
+                } else {
+                    assert.equal(reference.status, 'exceeds_cap', `${rem}/${base}/${rank} js status`);
+                    assert.equal(got.ok, false, `${rem}/${base}/${rank} should cap`);
+                    assert.equal(got.cap, reference.stepsToCap, `${rem}/${base}/${rank} cap`);
+                }
+            }
+        }
+    }
+    // Heavy ranks verified against the JS engine during development; the
+    // expected sequences are pinned to keep the suite fast.
+    assert.equal(select(12, 3, 5000000).seq, '1,2,4,7,10,12,15,13,9,11,8,7');
+    assert.equal(select(12, 3, 12254591).seq, '1,2,4,7,11,15,19,22,26,30,34,37');
+    assert.equal(select(12, 3, 12254592).seq, '1,3');
+    assert.equal(select(12, 3, 12254593).cap, 12254592n);
+    assert.equal(select(15, 3, 1000000).seq, '1,2,4,5,3,5,5,3,2,4,3,4,3,3,3');
+    assert.equal(select(15, 3, 100000000).seq, '1,2,4,7,6,7,9,7,5,6,4,2,4,6,4');
+});
+
+test('parallel worker pool counts and selects exactly', async () => {
+    const vm = require('node:vm');
+    const source = run('ordinal_walk_worker_source()');
+    class ShimWorker {
+        constructor() {
+            const self = { onmessage: null };
+            const sandbox = vm.createContext({
+                self,
+                // Worker -> engine replies go to the engine's handler.
+                postMessage: m => queueMicrotask(() => { if (this.onmessage) this.onmessage({ data: m }) }),
+                WebAssembly,
+            });
+            vm.runInContext(source, sandbox);
+            this.deliver = m => queueMicrotask(() => { if (self.onmessage) self.onmessage({ data: m }) });
+        }
+        postMessage(m) { this.deliver(m); }
+        terminate() { this.terminated = true; }
+    }
+    install();
+    context.kernelBytes = moduleBytes.buffer.slice(moduleBytes.byteOffset, moduleBytes.byteOffset + moduleBytes.byteLength);
+    context.ShimWorker = ShimWorker;
+    run('ordinal_walk_kernel_bytes = kernelBytes; ordinal_walk_worker_ctor = ShimWorker');
+    try {
+        // Exact 13-term full count through the pool.
+        const counter = run(`ordinal_walk_parallel_counter([1,1],[1,3],13,3,()=>null)`);
+        assert.ok(counter, 'pool counter dispatches');
+        assert.match(counter.engine, /^compiled ×\d+$/);
+        let tick;
+        do { tick = counter.step(); await new Promise(r => setImmediate(r)); } while (!tick.done);
+        assert.equal(tick.result.steps, 81367755n, '13-term pool count');
+        counter.dispose();
+
+        // Rank selection across a piece boundary: rank = exact count of the
+        // first depth-1 child [1,1 -> pre], a prefix boundary of the deep split.
+        const w = new WebAssembly.Instance(compiledModule).exports;
+        const pre = [1,2,4,7,11,15,19,22,26,30,34,37];
+        const boundary = count(w, [1,1], pre, 13, 3);
+        const suffix = run(`ordinal_walk_count_steps('${pre.join(',')}', '1,3', 13, 3)`);
+        assert.equal(suffix.status, 'ok');
+        assert.equal(boundary, 81367755n - suffix.steps, 'partition sanity');
+        const advancer = run(`ordinal_walk_parallel_advancer([1,1],[1,3],13,3,${boundary}n,()=>null)`);
+        assert.ok(advancer, 'pool advancer dispatches at the boundary rank');
+        do { tick = advancer.step(); await new Promise(r => setImmediate(r)); } while (!tick.done);
+        // Reference: the single-threaded kernel selector, itself verified
+        // against the JS engine across ranks and cap boundaries above.
+        const input = new Int32Array(w.memory.buffer, w.input(), 36);
+        input.fill(0); input.set([1,1], 0); input.set([1,3], 18);
+        assert.equal(w.init_advance(2, 2, 13, 3, boundary, 1), 0);
+        let status;
+        do { status = w.advance_step(400000); } while (status === 0);
+        assert.equal(status, 1);
+        const out = new Int32Array(w.memory.buffer, w.advance_out(), 19);
+        const expected = Array.from(out.slice(1, 1 + out[0])).join(',');
+        assert.equal(tick.result.result, expected, 'boundary-rank redirect lands on the right sequence');
+        advancer.dispose();
+    } finally {
+        run('ordinal_walk_worker_ctor = null; ordinal_walk_kernel_bytes = null');
+        install(false);
+    }
+});
+
+test('parallel engine falls back to the exact JS engine when workers die', async () => {
+    install();
+    context.kernelBytes = moduleBytes.buffer.slice(moduleBytes.byteOffset, moduleBytes.byteOffset + moduleBytes.byteLength);
+    context.DeadWorker = class {
+        constructor() {}
+        postMessage(m) { if (m.kind === 'init') queueMicrotask(() => this.onerror()); }
+        terminate() {}
+    };
+    run('ordinal_walk_kernel_bytes = kernelBytes; ordinal_walk_worker_ctor = DeadWorker');
+    try {
+        const counter = run(`ordinal_walk_parallel_counter([1,1],[1,3],13,3,()=>({
+            step: () => ({ done: false, used: 0, countedSteps: 0n }),
+        }))`);
+        assert.ok(counter, 'pool counter is created');
+        let tick = counter.step();
+        assert.equal(tick.done, false, 'first slice starts the pool');
+        await new Promise(r => setImmediate(r));
+        tick = counter.step();
+        assert.equal(counter.engine, 'JavaScript', 'dead workers swap in the JS engine');
+        assert.ok(tick.countedSteps >= 0n);
+        counter.dispose();
+    } finally {
+        run('ordinal_walk_worker_ctor = null; ordinal_walk_kernel_bytes = null');
+        install(false);
+    }
+});
+
+test('advance mode UI dispatches the compiled selector and renders the sequence', async () => {
+    install();
+    try {
+        for (const [id, value] of Object.entries({
+            compare_start: '1,1', compare_steps: '1000000',
+            compare_max_terms: '15', compare_base: '3', compare_speed: '1',
+        })) element(id).value = value;
+        run(`ordinal_compare_set_mode('advance'); ordinal_compare_run()`);
+        const deadline = Date.now() + 15000;
+        while (Date.now() < deadline) {
+            const html = element('compare_result').innerHTML;
+            if (html.includes('compare-result-steps')) break;
+            await new Promise(r => setTimeout(r, 25));
+        }
+        const html = element('compare_result').innerHTML;
+        assert.match(html, /compare-result-steps/);
+        assert.match(html, /1,2,4,5,3,5,5,3,2,4,3,4,3,3,3/);
+        assert.match(html, /After \+1,000,000 steps/);
+    } finally {
+        run('ordinal_compare_cancel(false)');
+        install(false);
+        run(`ordinal_compare_set_mode('count')`);
+    }
 });

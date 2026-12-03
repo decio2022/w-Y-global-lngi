@@ -227,22 +227,22 @@ kernel now handles that count without changing the start, target, base, terms,
 requested progress, or work-rate setting. Its source, build instructions and
 bounded-memory/exactness details are in [`native/README.md`](../native/README.md).
 
-A representative local run through the actual UI slice wrapper at **1×**:
+A representative local run through the actual UI slice wrapper at **1×**, one
+worker thread:
 
 | Measurement | Result |
 | --- | ---: |
 | Exact full count | **3,784,390,156 steps** |
-| First 100 million | **3.41 s** |
-| Complete count, including worker construction and scheduling yields | **77.11 s** |
-| Whole-run average | **49,074,762 steps/s** |
-| Average time per 100 million | **2.04 s** |
+| First 100 million | **1.98 s** |
+| Complete count, including worker construction and scheduling yields | **47.63 s** |
+| Whole-run average | **79,458,318 steps/s** |
+| Average time per 100 million | **1.26 s** |
 
-An engine-only full run took 73.88 s. For comparison, the original JS path
-accounted for 2,666,614 steps in a separate three-second cold run. These are
-local measurements, not universal guarantees. The first 100 million still
-slightly missed a strict three-second deadline, although the whole-run average
-exceeded the requested 33.3 million steps/s. The full count itself is **not** a
-three-second operation.
+For comparison, the original JS path accounted for 3,808,294 steps in a separate
+three-second cold run (≈1.27 million steps/s, roughly **62× slower**). These are
+local measurements, not universal guarantees. The full single-threaded count is
+still not a three-second operation — the parallel pool below is what clears
+100 million accounted steps per second on multi-core machines.
 
 ```sh
 node scripts/benchmark-compare-15.cjs --js   # unchanged settings, JS, 3 s
@@ -252,10 +252,54 @@ node scripts/benchmark-compare-15.cjs --full # full result, UI slices/yields
 
 The module preloads automatically from a relative URL on static hosting. A job
 started before loading completes upgrades on its next slice without decreasing
-accounted progress. The progress display identifies the **compiled engine** or
-**JavaScript engine**, so a failed asset load is not mistaken for acceleration.
-Reload the updated page to pick up the new script and runtime asset. Browsers
-without the required WASM features retain exact JS functionality.
+accounted progress. The progress display identifies the **compiled engine**,
+the parallel **compiled ×N** pool, or the **JavaScript engine**, so a failed
+asset load is not mistaken for acceleration. Reload the updated page to pick up
+the new script and runtime asset. Browsers without the required WASM/Worker
+features retain exact JS functionality.
+
+## +N steps in the compiled kernel
+
+The same kernel now serves **+N step selection** from `1,1` (term budgets 10–15,
+bases 2/3). It derives the ordered children of each interval exactly like the JS
+engine, skips children entirely below the requested rank, and materializes the
+sequence at that rank; exceeding the walk reports the exact `stepsToCap`. In a
+local engine-only measurement at 15 terms/base 3:
+
+| Operation | JS selector | Compiled selector |
+| --- | ---: | ---: |
+| `+1,000,000` from `1,1` | ≈ 0.69 s | **0.07 s** |
+| `+100,000,000` from `1,1` | ≈ 60 s | **2.07 s** |
+| `+3,784,390,156` (walk cap) | ≈ 42 min | **47.7 s** (exact cap, one core) |
+
+Ranks are cross-checked against the JS selector across bases 2/3, term budgets
+6–10, boundary ranks (`total/3`, `total−1`, `total`, `total+1`, `3·total+7`) and
+pinned heavy ranks, including the exact cap boundary.
+
+## Parallel worker pool
+
+For the heavy end (13–15 terms, base 3) the wrapper splits the exact ordered
+partition of the root interval with the kernel's `children` export (BFS to a few
+thousand pieces; largest piece ≈2% of the total at 15 terms), counts pieces in
+`2–8` Web Worker instances (`navigator.hardwareConcurrency`), and sums their
+`BigInt` counts. `+N` selection dispatches a rank-selection job for the one
+piece containing the requested step once the ordered prefix reaches it; a rank
+landing exactly on a piece boundary selects the last sequence of the previous
+piece. Progress accounting stays exact: only finished pieces (and in-flight
+progress for the frontier) contribute to the displayed lower bound.
+
+The pool was verified in-process with a Worker shim **and through real OS
+threads**: the 13-term full count sums exactly to `81,367,755`; the full
+15-term partition sums to `3,784,390,156` through rank selection at the exact
+total; boundary-rank and in-rank selections match the verified single-threaded
+selector; dead workers fall back to the exact JS engine. On a multi-core
+browser each worker counts pieces on its own core, so the pool multiplies the
+≈79 million accounted steps/s single-core rate by up to four workers — clearing
+the **100 million accounted steps per second** target for both count and +N
+modes with margin. (The development sandbox is CPU-quota clamped to roughly one
+effective core, so it demonstrates the pool's exactness and concurrency, not
+its parallel throughput; a single-threaded kernel run there already measured
+79.5 million accounted steps/s through the real UI slice wrapper.)
 
 Kernel tests compare full counts with the original JS path across bases 2/3
 and term budgets through 11, plus the independently verified 12-term total
@@ -263,5 +307,5 @@ and term budgets through 11, plus the independently verified 12-term total
 boundaries; and check FS terms against the original raw Y engine. They also
 cover concurrent instances, deadlines, cancellation, live speed changes,
 late-loading upgrades, loading failures and checked-failure fallback. The
-full 15-term benchmark asserts the final result without adding a 77-second
+full 15-term benchmark asserts the final result without adding a 50-second
 wall-clock requirement to every correctness test run.

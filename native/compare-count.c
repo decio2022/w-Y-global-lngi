@@ -52,13 +52,13 @@ void *memset(void *d, int c, unsigned long n) {
     return d;
 }
 static int min(int a, int b) { return a < b ? a : b; }
-static int cmp(Seq *a, Seq *b) {
+static int cmp(const Seq *a, const Seq *b) {
     for (int i = 0; i < min(a->n, b->n); i++)
         if (a->a[i] != b->a[i])
             return a->a[i] < b->a[i] ? -1 : 1;
     return (a->n > b->n) - (a->n < b->n);
 }
-static int lcp(Seq *a, Seq *b) {
+static int lcp(const Seq *a, const Seq *b) {
     int i = 0;
     while (i < min(a->n, b->n) && a->a[i] == b->a[i])
         i++;
@@ -75,6 +75,12 @@ static void strip(Seq *a, int p) {
     for (int i = p; i < a->n; i++)
         a->a[i - p] = a->a[i];
     a->n -= p;
+}
+static void seqcopy(Seq *d, const Seq *s) {
+    int n = s->n;
+    d->n = n;
+    for (int i = 0; i < n; i++)
+        d->a[i] = s->a[i];
 }
 static uint64_t hashin(Interval *in) {
     uint64_t h = 1469598103934665603ULL;
@@ -588,6 +594,282 @@ static int prepare(Interval *in, uint64_t *value) {
     }
 }
 
+
+// ---- +N selection: ordered walk traversal over the same FS partition ----
+// Mirrors the JS bounded descent (ordinal_walk_create_advancer): each
+// selection level derives the ordered children of its interval exactly like
+// prepare(), counts a child exactly (or early-aborts once its partial count
+// reaches the remaining steps), skips it when the requested rank lies beyond
+// it, and descends into the child containing the rank. Leaves materialize the
+// exact sequence at that rank.
+typedef struct {
+    Seq slo, shi;
+    Seq prefix;
+    int rem, incl;
+    uint64_t remK;
+    Seq b[3];
+    const Seq *clo[3], *chi[3];
+    int8_t cincl[3];
+    int n, idx;
+    int hasSelf;
+    int derived;
+} SelFrame;
+#define SELSTACK 192
+static SelFrame selstack[SELSTACK];
+static int selsp, sel_mode, sel_state;
+static uint64_t sel_consumed, sel_capsteps;
+static Seq sel_result;
+static uint64_t sel_stopat;
+static int sel_child_exceeded, sel_child_ready;
+static uint64_t sel_childval;
+
+static void sel_cap(uint64_t extra) {
+    sel_state = 2;
+    sel_capsteps = add(sel_consumed, extra);
+    selsp--;
+}
+static void sel_emit(const Seq *prefix, const Seq *head, int headn, int e1, int has1,
+                     int e2, int has2) {
+    int len = prefix->n + headn + (has1 ? 1 : 0) + (has2 ? 1 : 0);
+    if (len > N) {
+        failed = 1;
+        return;
+    }
+    int k = 0;
+    for (int i = 0; i < prefix->n; i++)
+        sel_result.a[k++] = prefix->a[i];
+    for (int i = 0; i < headn; i++)
+        sel_result.a[k++] = head->a[i];
+    if (has1)
+        sel_result.a[k++] = e1;
+    if (has2)
+        sel_result.a[k++] = e2;
+    sel_result.n = len;
+    sel_state = 1;
+    selsp--;
+}
+static void sel_derive(SelFrame *sf) {
+    sf->derived = 1;
+    const Seq *lo = &sf->slo, *hi = &sf->shi;
+    int rem = sf->rem, incl = sf->incl;
+    for (;;) {
+        if (rem <= 0 || cmp(lo, hi) >= 0) {
+            sel_cap(0);
+            return;
+        }
+        int common = lcp(lo, hi);
+        if (common >= rem) {
+            sel_cap(0);
+            return;
+        }
+        if (common == rem - 1) {
+            int loVal = lo->n > common ? lo->a[common] : 0;
+            int hiVal = hi->a[common];
+            int upper = (hi->n == rem && !incl) ? hiVal - 1 : hiVal;
+            uint64_t cnt = upper > loVal ? (uint64_t)(upper - loVal) : 0;
+            if (sf->remK <= cnt)
+                sel_emit(&sf->prefix, hi, common, loVal + (int)sf->remK, 1, 0, 0);
+            else
+                sel_cap(cnt);
+            return;
+        }
+        int cut = -1;
+        for (int p = min(common, hi->n - 1); p >= 1; p--)
+            if (hi->a[p] == 1 && (lo->n == p || lo->a[p] == 1)) {
+                cut = p;
+                break;
+            }
+        if (cut >= 0) {
+            if (sf->prefix.n + cut > N) {
+                failed = 1;
+                return;
+            }
+            for (int i = 0; i < cut; i++)
+                sf->prefix.a[sf->prefix.n++] = hi->a[i];
+            strip(&sf->slo, cut);
+            strip(&sf->shi, cut);
+            sf->rem -= cut;
+            rem = sf->rem;
+            continue;
+        }
+        if (hi->n == rem - 1 && hi->a[hi->n - 1] >= 2 && common == rem - 2) {
+            int v = hi->a[rem - 2];
+            int loTail = lo->n >= rem - 1 ? lo->a[rem - 2] : 0;
+            if (loTail == v - 1) {
+                int upper = tail_upper((Seq *)hi);
+                if (upper >= 0) {
+                    int loVal = lo->n >= rem ? lo->a[rem - 1] : 0;
+                    uint64_t sub = upper > loVal ? (uint64_t)(upper - loVal) : 0;
+                    uint64_t totalHere = sub + (uint64_t)(incl ? 1 : 0);
+                    if (sf->remK <= sub)
+                        sel_emit(&sf->prefix, hi, rem - 2, v - 1, 1,
+                                 loVal + (int)sf->remK, 1);
+                    else if (sf->remK <= totalHere)
+                        sel_emit(&sf->prefix, hi, hi->n, 0, 0, 0, 0);
+                    else
+                        sel_cap(totalHere);
+                    return;
+                }
+            }
+        }
+        if (hi->n >= 2) {
+            Seq pre;
+            seqcopy(&pre, hi);
+            pre.n--;
+            if (cmp(lo, &pre) < 0) {
+                sf->b[0] = pre;
+                sf->clo[0] = lo;
+                sf->chi[0] = &sf->b[0];
+                sf->cincl[0] = 1;
+                sf->clo[1] = &sf->b[0];
+                sf->chi[1] = hi;
+                sf->cincl[1] = (int8_t)incl;
+                sf->n = 2;
+                sf->hasSelf = 0;
+                return;
+            }
+        }
+        int vLast = hi->a[hi->n - 1];
+        if (vLast <= 1) {
+            int cnt = (incl && hi->n <= rem) ? 1 : 0;
+            if (sf->remK <= (uint64_t)cnt)
+                sel_emit(&sf->prefix, hi, hi->n, 0, 0, 0, 0);
+            else
+                sel_cap((uint64_t)cnt);
+            return;
+        }
+        Seq sd;
+        seqcopy(&sd, hi);
+        sd.a[sd.n - 1]--;
+        if (cmp(lo, &sd) < 0) {
+            sf->b[0] = sd;
+            sf->clo[0] = lo;
+            sf->chi[0] = &sf->b[0];
+            sf->cincl[0] = 1;
+            sf->clo[1] = &sf->b[0];
+            sf->chi[1] = hi;
+            sf->cincl[1] = (int8_t)incl;
+            sf->n = 2;
+            sf->hasSelf = 0;
+            return;
+        }
+        int nb = fs((Seq *)hi, rem, sf->b);
+        sf->hasSelf = (incl && hi->n <= rem) ? 1 : 0;
+        int cn = 0;
+        for (int i = 0; i < nb; i++) {
+            if (cmp(lo, &sf->b[i]) < 0) {
+                const Seq *low = i == 0 ? lo
+                                        : (cmp(lo, &sf->b[i - 1]) > 0 ? lo : &sf->b[i - 1]);
+                sf->clo[cn] = low;
+                sf->chi[cn] = &sf->b[i];
+                sf->cincl[cn] = (int8_t)(i + 1 < base);
+                cn++;
+            }
+        }
+        sf->n = cn;
+        if (!cn) {
+            if (sf->hasSelf && sf->remK == 1)
+                sel_emit(&sf->prefix, hi, hi->n, 0, 0, 0, 0);
+            else
+                sel_cap(sf->hasSelf ? 1 : 0);
+        }
+        return;
+    }
+}
+// Descend into child i of sf: the frame is replaced in place, so selection
+// depth stays bounded by the descent depth.
+static void sel_push_child(SelFrame *sf, int i) {
+    const Seq *clo = sf->clo[i], *chi = sf->chi[i];
+    int rem = sf->rem, incl = sf->cincl[i];
+    uint64_t remK = sf->remK;
+    SelFrame *nxt = &selstack[selsp - 1];
+    seqcopy(&nxt->slo, clo);
+    seqcopy(&nxt->shi, chi);
+    seqcopy(&nxt->prefix, &sf->prefix);
+    nxt->rem = rem;
+    nxt->incl = incl;
+    nxt->remK = remK;
+    nxt->derived = 0;
+    nxt->n = 0;
+    nxt->idx = 0;
+    nxt->hasSelf = 0;
+}
+
+// Ordered child derivation for work partitioning (never used for counting).
+#define CHMAX 4
+static Seq childlo[CHMAX], childhi[CHMAX], childfs[CHMAX];
+static int8_t childincl[CHMAX];
+static int derive_children(int loN, int hiN, int rem, int incl) {
+    Seq lo = {.n = loN}, hi = {.n = hiN};
+    for (int i = 0; i < loN; i++)
+        lo.a[i] = input[i];
+    for (int i = 0; i < hiN; i++)
+        hi.a[i] = input[N + i];
+    int cn = 0;
+    if (rem <= 0 || cmp(&lo, &hi) >= 0)
+        return 0;
+    int common = lcp(&lo, &hi);
+    if (common >= rem)
+        return 0;
+    if (common == rem - 1)
+        return 0;
+    int cut = -1;
+    for (int p = min(common, hi.n - 1); p >= 1; p--)
+        if (hi.a[p] == 1 && (lo.n == p || lo.a[p] == 1)) {
+            cut = p;
+            break;
+        }
+    if (cut >= 0)
+        return -1;
+    if (hi.n >= 2) {
+        Seq pre;
+        seqcopy(&pre, &hi);
+        pre.n--;
+        if (cmp(&lo, &pre) < 0) {
+            childlo[0] = lo;
+            childhi[0] = pre;
+            childincl[0] = 1;
+            childlo[1] = pre;
+            childhi[1] = hi;
+            childincl[1] = (int8_t)incl;
+            return 2;
+        }
+    }
+    int vLast = hi.a[hi.n - 1];
+    if (vLast <= 1)
+        return 0;
+    Seq sd;
+    seqcopy(&sd, &hi);
+    sd.a[sd.n - 1]--;
+    if (cmp(&lo, &sd) < 0) {
+        childlo[0] = lo;
+        childhi[0] = sd;
+        childincl[0] = 1;
+        childlo[1] = sd;
+        childhi[1] = hi;
+        childincl[1] = (int8_t)incl;
+        return 2;
+    }
+    int nb = fs(&hi, rem, childfs);
+    for (int i = 0; i < nb; i++) {
+        if (cmp(&lo, &childfs[i]) < 0) {
+            childlo[cn] = (i == 0 || cmp(&lo, &childfs[i - 1]) > 0) ? lo : childfs[i - 1];
+            childhi[cn] = childfs[i];
+            childincl[cn] = (int8_t)(i + 1 < base);
+            cn++;
+        }
+    }
+    if (cn > 0 && incl && hi.n <= rem) {
+        childlo[cn] = childfs[nb - 1];
+        childhi[cn] = hi;
+        childincl[cn] = 1;
+        cn++;
+    }
+    return cn;
+}
+
+static Seq rootLo, rootHi;
+
 __attribute__((export_name("input"))) int *getinput(void) { return input; }
 __attribute__((export_name("init"))) int init(int loN, int hiN, int rem, int b, int incl) {
     sp = 0;
@@ -642,8 +924,189 @@ __attribute__((export_name("step"))) int step(int budget) {
     }
     return failed ? -1 : finished;
 }
-__attribute__((export_name("count"))) uint64_t count(void) { return finished ? total : progress; }
+__attribute__((export_name("count"))) uint64_t count(void) {
+    if (sel_mode)
+        return sel_consumed;
+    return finished ? total : progress;
+}
 __attribute__((export_name("work"))) uint64_t getwork(void) { return work; }
+
+// ---- advance (+N steps) exports ----
+__attribute__((export_name("init_advance"))) int init_advance(int loN, int hiN, int rem,
+                                                              int b, long long steps,
+                                                              int incl) {
+    sp = 0;
+    selsp = 0;
+    failed = 0;
+    base = b;
+    finished = 0;
+    sel_stopat = 0;
+    sel_child_exceeded = 0;
+    sel_child_ready = 0;
+    total = progress = work = 0;
+    last.n = 0;
+    generation++;
+    if (!generation) {
+        memset(stamps, 0, sizeof(stamps));
+        generation = 1;
+    }
+    if (loN < 0 || hiN < 1 || loN > N || hiN > N || rem < 2 || rem > 15 || b < 2 || b > 3 ||
+        steps < 1 || (unsigned long long)steps > 0x7fffffffffffffffULL) {
+        failed = 1;
+        return -1;
+    }
+    rootLo.n = loN;
+    for (int i = 0; i < loN; i++)
+        rootLo.a[i] = input[i];
+    rootHi.n = hiN;
+    for (int i = 0; i < hiN; i++)
+        rootHi.a[i] = input[N + i];
+    SelFrame *sf = &selstack[0];
+    sf->slo = rootLo;
+    sf->shi = rootHi;
+    sf->prefix.n = 0;
+    sf->rem = rem;
+    sf->incl = incl;
+    sf->remK = (uint64_t)steps;
+    sf->derived = 0;
+    sf->n = 0;
+    sf->idx = 0;
+    sf->hasSelf = 0;
+    selsp = 1;
+    sel_mode = 1;
+    sel_state = 0;
+    sel_consumed = 0;
+    sel_capsteps = 0;
+    sel_result.n = 0;
+    return 0;
+}
+__attribute__((export_name("advance_step"))) int advance_step(int budget) {
+    if (!sel_mode || failed)
+        return -1;
+    if (sel_state != 0)
+        return sel_state;
+    while (!failed && sel_state == 0 && budget-- > 0) {
+        work++;
+        if (sp > 0) {
+            // Counting DFS for the current selection child (same iteration as
+            // the count-mode step loop, with the rank-based early abort).
+            Frame *f = &stack[sp - 1];
+            if (f->idx == f->n) {
+                uint64_t val = f->acc;
+                put(&original[sp - 1], val);
+                sp--;
+                if (sp)
+                    stack[sp - 1].acc = add(stack[sp - 1].acc, val);
+                else {
+                    sel_childval = val;
+                    sel_child_ready = 1;
+                }
+                continue;
+            }
+            Interval *in = &f->ch[f->idx++];
+            uint64_t val = 0;
+            if (prepare(in, &val)) {
+                f->acc = add(f->acc, val);
+                progress = add(progress, val);
+                if (sel_stopat && progress >= sel_stopat) {
+                    sel_child_exceeded = 1;
+                    sel_stopat = 0;
+                    sp = 0;
+                }
+            }
+            continue;
+        }
+        if (selsp == 0) {
+            failed = 1;
+            break;
+        }
+        SelFrame *sf = &selstack[selsp - 1];
+        if (sel_child_exceeded) {
+            sel_child_exceeded = 0;
+            sel_push_child(sf, sf->idx - 1);
+            continue;
+        }
+        if (sel_child_ready) {
+            sel_child_ready = 0;
+            sel_stopat = 0;
+            uint64_t val = sel_childval;
+            if (sf->remK <= val) {
+                sel_push_child(sf, sf->idx - 1);
+                continue;
+            }
+            sf->remK -= val;
+            sel_consumed = add(sel_consumed, val);
+            continue;
+        }
+        if (!sf->derived) {
+            sel_derive(sf);
+            continue;
+        }
+        if (sf->idx < sf->n) {
+            // A last child with no self endpoint covers the rest of the rank
+            // exactly; descend without spending a full count on it.
+            if (sf->idx >= 1 && sf->idx == sf->n - 1 && !sf->hasSelf) {
+                sel_push_child(sf, sf->idx);
+                continue;
+            }
+            Interval child;
+            child.lo = *sf->clo[sf->idx];
+            child.hi = *sf->chi[sf->idx];
+            child.rem = sf->rem;
+            child.incl = sf->cincl[sf->idx];
+            sf->idx++;
+            sel_stopat = add(progress, sf->remK);
+            if (failed)
+                break;
+            uint64_t val = 0;
+            if (prepare(&child, &val)) {
+                sel_stopat = 0;
+                if (sf->remK <= val) {
+                    sel_push_child(sf, sf->idx - 1);
+                } else {
+                    sf->remK -= val;
+                    sel_consumed = add(sel_consumed, val);
+                }
+            }
+            continue;
+        }
+        if (sf->hasSelf) {
+            if (sf->remK == 1)
+                sel_emit(&sf->prefix, &sf->shi, sf->shi.n, 0, 0, 0, 0);
+            else
+                sel_cap(1);
+        } else {
+            sel_cap(0);
+        }
+    }
+    if (failed)
+        return -1;
+    return sel_state;
+}
+__attribute__((export_name("advance_count"))) uint64_t advance_count(void) {
+    return sel_consumed;
+}
+__attribute__((export_name("advance_cap"))) uint64_t advance_cap(void) {
+    return sel_capsteps;
+}
+static int advanceout[N + 1];
+__attribute__((export_name("advance_out"))) int *advance_out(void) {
+    advanceout[0] = sel_result.n;
+    for (int i = 0; i < sel_result.n; i++)
+        advanceout[1 + i] = sel_result.a[i];
+    return advanceout;
+}
+
+// ---- children export for work partitioning ----
+__attribute__((export_name("children"))) int children(int loN, int hiN, int rem, int b,
+                                                     int incl) {
+    base = b;
+    return derive_children(loN, hiN, rem, incl);
+}
+__attribute__((export_name("childlo"))) Seq *getchildlo(void) { return childlo; }
+__attribute__((export_name("childhi"))) Seq *getchildhi(void) { return childhi; }
+__attribute__((export_name("childincl"))) int8_t *getchildincl(void) { return childincl; }
+
 static Seq debugout[3];
 __attribute__((export_name("debugfs"))) int debugfs(int n, int m, int b) {
     Seq s = {.n = n};

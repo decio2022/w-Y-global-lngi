@@ -1912,7 +1912,7 @@ function ordinal_walk_create_counter(start, target, maxTerms = ordinal_walk_limi
     let attempted = !!compiled, proven = 0n, work = 0
 
     return {
-        get workBudgetScale() { return sub.compiled ? 8 : 1 },
+        get workBudgetScale() { return sub.compiled ? 512 : 1 },
         get engine() { return sub.compiled ? "compiled" : "JavaScript" },
         step(budget = Infinity, deadline = Infinity) {
             // Loading is optional and non-blocking. A job started before the
@@ -2347,6 +2347,8 @@ function ordinal_compare_notation_html(seq) {
 
 let ordinal_compare_mode = "count"
 let ordinal_compare_job_id = 0
+let ordinal_compare_active_engine = null
+let ordinal_compare_share_engine = null
 let ordinal_compare_timer = null
 let ordinal_compare_share_timer = null
 let ordinal_compare_channel = null
@@ -2680,7 +2682,10 @@ function ordinal_compare_fill_full_share(res, mode, jobId) {
     }
     if (cache.fullWalkSkipped) return
 
-    const fullCounter = ordinal_walk_create_counter("1,1", "1,3", res.maxTerms, res.base, cache.memo)
+    const fullCounter = (typeof ordinal_walk_create_compiled_counter === "function"
+        ? ordinal_walk_create_compiled_counter("1,1", "1,3", res.maxTerms, res.base, cache.memo, ordinal_walk_create_counter)
+        : null) || ordinal_walk_create_counter("1,1", "1,3", res.maxTerms, res.base, cache.memo)
+    ordinal_compare_share_engine = fullCounter
     const AUTO_SHARE_BUDGET = 250000
     let shareCpuMs = 0
     let shareStarted = ordinal_walk_now()
@@ -2704,6 +2709,7 @@ function ordinal_compare_fill_full_share(res, mode, jobId) {
         shareCpuMs += ordinal_walk_now() - shareStarted
         if (tick.done && tick.result && tick.result.status === "ok") {
             ordinal_compare_share_timer = null
+            ordinal_compare_dispose_engines()
             cache.fullWalkSteps = tick.result.steps
             const slot = document.getElementById("compare_share_slot")
             if (slot) slot.textContent = ordinal_compare_share_text(stepsNum, cache.fullWalkSteps, prefixLabel)
@@ -2711,6 +2717,7 @@ function ordinal_compare_fill_full_share(res, mode, jobId) {
         }
         if (tick.work >= AUTO_SHARE_BUDGET || shareCpuMs >= 40) {
             ordinal_compare_share_timer = null
+            ordinal_compare_dispose_engines()
             cache.fullWalkSkipped = true
             const slot = document.getElementById("compare_share_slot")
             if (slot) slot.textContent = ""
@@ -2722,8 +2729,26 @@ function ordinal_compare_fill_full_share(res, mode, jobId) {
     ordinal_compare_share_timer = ordinal_compare_schedule(pumpShare)
 }
 
+function ordinal_compare_dispose_engines() {
+    if (ordinal_compare_active_engine) {
+        const engine = ordinal_compare_active_engine
+        ordinal_compare_active_engine = null
+        if (typeof engine.dispose === "function") {
+            try { engine.dispose() } catch (_) {}
+        }
+    }
+    if (ordinal_compare_share_engine) {
+        const engine = ordinal_compare_share_engine
+        ordinal_compare_share_engine = null
+        if (typeof engine.dispose === "function") {
+            try { engine.dispose() } catch (_) {}
+        }
+    }
+}
+
 function ordinal_compare_cancel(showMessage = true) {
     ordinal_compare_job_id++
+    ordinal_compare_dispose_engines()
     if (ordinal_compare_timer !== null) {
         ordinal_compare_clear_schedule(ordinal_compare_timer)
         ordinal_compare_timer = null
@@ -2780,11 +2805,19 @@ function ordinal_compare_run() {
     const sharedMemo = cache ? cache.memo : null
 
     const startedAt = ordinal_walk_now()
+    // The compiled kernel (when fetched and verified) handles the expensive
+    // endpoints; every other query keeps the exact JS engine unchanged.
     const worker = mode === "advance"
-        ? ordinal_walk_create_advancer(startVal, stepsVal, maxVal, baseVal, sharedMemo)
-        : ordinal_walk_create_counter(startVal, targetVal, maxVal, baseVal, sharedMemo)
+        ? ((typeof ordinal_walk_create_compiled_advancer === "function" &&
+            ordinal_walk_create_compiled_advancer(startVal, stepsVal, maxVal, baseVal, sharedMemo, ordinal_walk_create_advancer))
+            || ordinal_walk_create_advancer(startVal, stepsVal, maxVal, baseVal, sharedMemo))
+        : ((typeof ordinal_walk_create_compiled_counter === "function" &&
+            ordinal_walk_create_compiled_counter(startVal, targetVal, maxVal, baseVal, sharedMemo, ordinal_walk_create_counter))
+            || ordinal_walk_create_counter(startVal, targetVal, maxVal, baseVal, sharedMemo))
+    ordinal_compare_active_engine = worker
 
     function finish(res) {
+        ordinal_compare_dispose_engines()
         const fullSteps = cache ? cache.fullWalkSteps : null
         if (mode === "advance") {
             ordinal_compare_render_advance_result(res, fullSteps)
