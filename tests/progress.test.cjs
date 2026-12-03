@@ -309,14 +309,14 @@ test('comparison mode computes exact +1 step counts, skipped targets, and edge c
 
     // Chunked execution matches synchronous execution exactly
     const chunked = run(`(() => {
-        const c = ordinal_walk_create_counter('1,1', '1,2,4', 10, 3);
+        const c = ordinal_walk_create_counter('1,1', '1,3', 8, 3);
         let ticks = 0;
         let t;
         do { t = c.step(25); ticks++; } while (!t.done);
         return { ticks, steps: t.result.steps, status: t.result.status };
     })()`);
     assert.equal(chunked.status, 'ok');
-    assert.equal(chunked.steps, 1254n);
+    assert.equal(chunked.steps, 8696n);
     assert.ok(chunked.ticks > 1, 'expected multi-chunk execution');
 
     // Same, start > target, and invalid inputs

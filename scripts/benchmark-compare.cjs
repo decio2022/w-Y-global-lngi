@@ -1,0 +1,36 @@
+// Run from any directory: node scripts/benchmark-compare.cjs
+// Measures the engine (not DOM rendering), with a fresh memo per operation.
+const { performance } = require('node:perf_hooks');
+const { run } = require('../tests/helpers/compare-app.cjs');
+const assert = require('node:assert/strict');
+
+function measure(label, code, describe) {
+    const start = performance.now();
+    const result = run(code);
+    const elapsed = performance.now() - start;
+    console.log(`${label}: ${elapsed.toFixed(2)} ms; ${describe(result)}`);
+    return result;
+}
+
+measure('Count 1,1 → ε_0 (60 terms, base 3)',
+    `ordinal_walk_create_counter('1,1','1,2,4',60,3).step(500)`, r => {
+        assert.equal(r.done, true);
+        assert.equal(r.result.steps, 42863925628988350n);
+        return `${r.result.steps} exact steps, ${r.work} FS subproblems`;
+    });
+const adv = measure('Advance +1 trillion (50 terms, base 3)',
+    `ordinal_walk_create_advancer('1,1',1000000000000n,50,3).step(500)`, r => {
+        assert.equal(r.done, true);
+        assert.equal(r.result.status, 'ok');
+        return `${r.work} FS subproblems, ${r.result.result.split(',').length} output terms`;
+    });
+measure('Count back to the trillion-step result',
+    `ordinal_walk_count_steps('1,1','${adv.result.result}',50,3)`, r => {
+        assert.equal(r.steps, 1000000000000n);
+        return `${r.steps} exact steps`;
+    });
+measure('Higher-order fallback: full 1,1 → 1,3 (10 terms, base 3)',
+    `ordinal_walk_create_counter('1,1','1,3',10,3).step()`, r => {
+        assert.equal(r.result.steps, 300702n);
+        return `${r.result.steps} exact steps, ${r.work} FS subproblems`;
+    });

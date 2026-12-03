@@ -1125,6 +1125,175 @@ function ordinal_walk_get_engine_cache(effMax, effBase) {
     return entry
 }
 
+// Below ε_0, a Y sequence is the preorder depth word of a Cantor-normal-
+// form forest. Base maximization bounds every hereditary coefficient by base.
+// Instead of visiting those forests, count them by size with generating
+// functions. If a[j] exponents have size j, the forest polynomial is
+//   product_j (1 + x^(j+1) + ... + x^(base*(j+1)))^a[j].
+// Its logarithmic derivative gives all coefficients in quadratic time, even
+// when the number of represented sequences is far beyond Number precision.
+const ordinal_walk_cnf_indexes = new WeakMap()
+const ORDINAL_WALK_CNF_MAX_TERMS = 128
+
+function ordinal_walk_make_cnf_index(maxTerms, base) {
+    const ranks = new Map()
+    const products = new Map()
+    const zero = () => new Array(maxTerms + 1).fill(0n)
+
+    function product(hist) {
+        const sums = zero()
+        for (let w = 1; w <= maxTerms; w++) {
+            const a = hist[w - 1]
+            if (a === 0n) continue
+            const contribution = BigInt(w) * a
+            for (let n = w; n <= maxTerms; n += w) sums[n] += contribution
+            // Avoid multiplying a potentially very large base unless it fits.
+            if (base < maxTerms / w) {
+                const bw = (base + 1) * w
+                for (let n = bw; n <= maxTerms; n += bw) {
+                    sums[n] -= BigInt(base + 1) * contribution
+                }
+            }
+        }
+        const out = zero()
+        out[0] = 1n
+        for (let n = 1; n <= maxTerms; n++) {
+            let sum = 0n
+            for (let k = 1; k <= n; k++) sum += sums[k] * out[n - k]
+            out[n] = sum / BigInt(n)
+        }
+        return out
+    }
+
+    // Histograms count strictly smaller hereditary CNFs, including zero.
+    // They are independent of a caller's prefix, and can be shared by all
+    // interval counters used during rank/select descent.
+    function rank(arr) {
+        const key = arr.join(',')
+        const cached = ranks.get(key)
+        if (cached) return cached
+        const hist = zero()
+        let offset = 0
+        let fixed = true
+        for (let i = 0; i < arr.length;) {
+            let end = i + 1
+            while (end < arr.length && arr[end] > 1) end++
+            const exponent = arr.slice(i + 1, end).map(v => v - 1)
+            const expKey = exponent.join(',')
+            const weight = end - i
+            let count = 1
+            let next = end
+            while (next + weight <= arr.length) {
+                let same = true
+                for (let j = 0; j < weight; j++) {
+                    if (arr[next + j] !== arr[i + j]) { same = false; break }
+                }
+                if (!same) break
+                count++
+                next += weight
+            }
+            const sub = rank(exponent)
+            let lower = products.get(expKey)
+            if (!lower) {
+                lower = product(sub.hist)
+                if (products.size < 256) products.set(expKey, lower)
+            }
+            const maxDigit = sub.fixed ? Math.min(count - 1, base) : 0
+            for (let digit = 0; digit <= maxDigit && offset + digit * weight <= maxTerms; digit++) {
+                const shift = offset + digit * weight
+                for (let n = 0; n + shift <= maxTerms; n++) hist[n + shift] += lower[n]
+            }
+            if (!sub.fixed || count > base) { fixed = false; break }
+            offset += count * weight
+            i = next
+            if (offset > maxTerms) {
+                // Equality cannot contribute within this term budget.
+                fixed = false
+                break
+            }
+        }
+        const result = { hist, fixed }
+        if (ranks.size < 256) ranks.set(key, result)
+        return result
+    }
+
+    // ε_0[base] is the tower of height base+1. That tower itself is
+    // excluded (it maximizes to ε_0). When its height exceeds the size
+    // budget, no forest we can represent can reach the bound.
+    let ceiling = null
+    function belowEpsilon() {
+        if (!ceiling) {
+            if (base + 2 <= maxTerms) {
+                ceiling = rank(Array.from({ length: base + 2 }, (_, i) => i + 1)).hist
+            } else {
+                // Unrestricted-height forests: coefficient n only depends
+                // on exponent sizes < n, so solve the Euler transform online.
+                const hist = zero()
+                const sums = zero()
+                hist[0] = 1n
+                for (let n = 1; n <= maxTerms; n++) {
+                    const contribution = BigInt(n) * hist[n - 1]
+                    for (let k = n; k <= maxTerms; k += n) sums[k] += contribution
+                    if (base < maxTerms / n) {
+                        const bn = (base + 1) * n
+                        for (let k = bn; k <= maxTerms; k += bn) sums[k] -= BigInt(base + 1) * contribution
+                    }
+                    let sum = 0n
+                    for (let k = 1; k <= n; k++) sum += sums[k] * hist[n - k]
+                    hist[n] = sum / BigInt(n)
+                }
+                ceiling = hist
+            }
+        }
+        return ceiling
+    }
+
+    const tower = base + 2 <= maxTerms
+        ? Array.from({ length: base + 2 }, (_, i) => i + 1) : null
+    function cumulative(arr, inclusive) {
+        const epsilon = arr.length === 3 && arr[0] === 1 && arr[1] === 2 && arr[2] === 4
+        const clamped = epsilon || (tower && ordinal_walk_arr_cmp(arr, tower) >= 0)
+        const r = clamped ? null : rank(arr)
+        const hist = clamped ? belowEpsilon() : r.hist
+        let total = 0n
+        for (const n of hist) total += n
+        if (inclusive && ((epsilon && maxTerms >= 3) || (!clamped && r.fixed && arr.length <= maxTerms))) total++
+        return total
+    }
+    return { cumulative }
+}
+
+function ordinal_walk_cnf_interval(lo, hi, inclusive, maxTerms, base, memo) {
+    // Keep tiny leaves on the existing O(1) path, and bound polynomial memory.
+    if (maxTerms > ORDINAL_WALK_CNF_MAX_TERMS || lo.length > 512) return null
+    const epsilon = [1, 2, 4]
+    if (ordinal_walk_arr_cmp(hi, epsilon) > 0) return null
+    // A depth word may only rise by one. ε_0 is the one special endpoint.
+    for (const arr of [lo, hi]) {
+        if (ordinal_walk_arr_cmp(arr, epsilon) === 0) continue
+        for (let i = 0; i < arr.length; i++) {
+            if (arr[i] > (i === 0 ? 1 : arr[i - 1] + 1)) return null
+        }
+    }
+    let indexes = ordinal_walk_cnf_indexes.get(memo)
+    if (!indexes) {
+        indexes = new Map()
+        ordinal_walk_cnf_indexes.set(memo, indexes)
+    }
+    const key = maxTerms + '|' + base
+    let index = indexes.get(key)
+    if (!index) {
+        index = ordinal_walk_make_cnf_index(maxTerms, base)
+        if (indexes.size >= 8) indexes.delete(indexes.keys().next().value)
+        indexes.set(key, index)
+    }
+    return index.cumulative(hi, inclusive) - index.cumulative(lo, true)
+}
+
+function ordinal_walk_now() {
+    return typeof performance !== "undefined" ? performance.now() : Date.now()
+}
+
 //Internal chunkable FS-tree interval counter shared by both step counting and
 //reverse "+N steps" descent. When `stopAt` (BigInt) is provided, aborts early
 //as soon as the lower bound `runningMin >= stopAt` without corrupting `memo`.
@@ -1184,6 +1353,11 @@ function ordinal_walk_make_interval_counter(loArr, hiArr, inclHi, remMax, effBas
                         return sub + (incl ? 1n : 0n)
                     }
                 }
+            }
+
+            if (rem - lcp >= 5) {
+                const bulk = ordinal_walk_cnf_interval(lo, hi, incl, rem, effBase, memo)
+                if (bulk !== null) return bulk
             }
 
             const canMemo = hi.length < rem - 1
@@ -1262,9 +1436,10 @@ function ordinal_walk_make_interval_counter(loArr, hiArr, inclHi, remMax, effBas
     }
 
     return {
-        step(budget = Infinity) {
+        step(budget = Infinity, deadline = Infinity) {
             let used = 0
             while (stack.length > 0 && used < budget) {
+                if ((used & 63) === 0 && ordinal_walk_now() >= deadline) break
                 used++
                 const top = stack[stack.length - 1]
                 if (top.idx >= top.children.length) {
@@ -1397,8 +1572,8 @@ function ordinal_walk_create_counter(start, target, maxTerms = ordinal_walk_limi
     let work = 0
 
     return {
-        step(budget = Infinity) {
-            const tick = sub.step(budget)
+        step(budget = Infinity, deadline = Infinity) {
+            const tick = sub.step(budget, deadline)
             work += tick.used
             if (tick.done) {
                 return {
@@ -1642,14 +1817,15 @@ function ordinal_walk_create_advancer(start, steps, maxTerms = ordinal_walk_limi
     }
 
     return {
-        step(budget = Infinity) {
+        step(budget = Infinity, deadline = Infinity) {
             let remBudget = budget
             while (doneResult === null && remBudget > 0) {
+                if (ordinal_walk_now() >= deadline) break
                 if (!activeSub) {
                     advanceDescent()
                     if (doneResult !== null) break
                 }
-                const tick = activeSub.step(remBudget)
+                const tick = activeSub.step(remBudget, deadline)
                 totalWork += tick.used
                 remBudget -= Math.max(1, tick.used)
                 if (!tick.done) break
@@ -2073,7 +2249,10 @@ function ordinal_compare_fill_full_share(res, mode, jobId) {
 
     const fullCounter = ordinal_walk_create_counter("1,1", "1,3", res.maxTerms, res.base, cache.memo)
     const AUTO_SHARE_BUDGET = 250000
-    const first = fullCounter.step(2000)
+    let shareCpuMs = 0
+    let shareStarted = ordinal_walk_now()
+    const first = fullCounter.step(2000, shareStarted + 8)
+    shareCpuMs += ordinal_walk_now() - shareStarted
     if (first.done && first.result && first.result.status === "ok") {
         cache.fullWalkSteps = first.result.steps
         const slot = document.getElementById("compare_share_slot")
@@ -2087,7 +2266,9 @@ function ordinal_compare_fill_full_share(res, mode, jobId) {
 
     function pumpShare() {
         if (jobId !== ordinal_compare_job_id) return
-        const tick = fullCounter.step(8000)
+        shareStarted = ordinal_walk_now()
+        const tick = fullCounter.step(8000, shareStarted + 8)
+        shareCpuMs += ordinal_walk_now() - shareStarted
         if (tick.done && tick.result && tick.result.status === "ok") {
             ordinal_compare_share_timer = null
             cache.fullWalkSteps = tick.result.steps
@@ -2095,7 +2276,7 @@ function ordinal_compare_fill_full_share(res, mode, jobId) {
             if (slot) slot.textContent = ordinal_compare_share_text(stepsNum, cache.fullWalkSteps, prefixLabel)
             return
         }
-        if (tick.work >= AUTO_SHARE_BUDGET) {
+        if (tick.work >= AUTO_SHARE_BUDGET || shareCpuMs >= 40) {
             ordinal_compare_share_timer = null
             cache.fullWalkSkipped = true
             const slot = document.getElementById("compare_share_slot")
@@ -2166,7 +2347,7 @@ function ordinal_compare_run() {
         ordinal_compare_fill_full_share(res, mode, jobId)
     }
 
-    const first = worker.step(2500)
+    const first = worker.step(2500, ordinal_walk_now() + 8)
     if (first.done) {
         finish(first.result)
         return first.result
@@ -2195,7 +2376,7 @@ function ordinal_compare_run() {
 
     function pump() {
         if (jobId !== ordinal_compare_job_id) return
-        const tick = worker.step(8000)
+        const tick = worker.step(8000, ordinal_walk_now() + 8)
         if (tick.done) {
             ordinal_compare_timer = null
             ordinal_compare_set_running(false)
