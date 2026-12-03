@@ -45,3 +45,19 @@ if (process.argv.includes('--extended')) {
             });
     }
 }
+
+if (process.argv.includes('--ten-million')) {
+    const tenMillion = measure('Advance exactly 10 million (10 terms, base 5, cold memo)',
+        `ordinal_walk_create_advancer('1,1',10000000n,10,5).step()`, r => {
+            assert.equal(r.result.status, 'ok');
+            assert.equal(r.result.result, '1,2,4,8,16,28,33,26,37,33');
+            assert.equal(r.countedSteps, 10000000n);
+            return `${r.countedSteps} actual steps resolved; ${r.work} internal subproblems`;
+        });
+    measure('Count exactly 10 million back (10 terms, base 5, cold memo)',
+        `ordinal_walk_create_counter('1,1','${tenMillion.result.result}',10,5).step()`, r => {
+            assert.equal(r.result.steps, 10000000n);
+            assert.equal(r.countedSteps, r.result.steps);
+            return `${r.countedSteps} actual steps counted; ${r.work} internal subproblems`;
+        });
+}

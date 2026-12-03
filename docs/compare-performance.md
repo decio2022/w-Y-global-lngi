@@ -96,3 +96,43 @@ against `Y_Sequence.fs`, check terminal bounds independently across bases 2,
 and verify cache immutability and multi-million-step totals. These oracle
 checks deliberately do not call the optimized canonical helper for expected
 values.
+
+## Actual step progress and the 10-million-step target
+
+Progress no longer displays the internal subproblem total as the user-facing
+counter. Incremental worker ticks expose two distinct metrics:
+
+- `countedSteps` is an exact `BigInt` count of steps already accounted for. While
+  counting it is a proven lower bound (the UI says “At least … steps counted”);
+  during +N selection it counts resolved/skipped steps toward the requested N.
+  On successful completion it equals `result.steps`. If the cap is exceeded,
+  it equals `result.stepsToCap`, not the larger requested N.
+- `work` still counts internal tree subproblems for profiling and work budgets.
+  It is deliberately **not** renamed or padded to equal the step count: one
+  shortcut can account for billions of actual steps with very little work.
+
+Large +N lookups (N ≥ 100,000) now use one ordered traversal instead of repeatedly
+probing and recounting partially explored ancestors. Complete left intervals
+are skipped exactly once; a final small/bulk interval is resolved with bounded
+descent. Inclusive upper endpoints are visited after their children, preserving
+ordinal order. Cached counts, additive prefixes and cap boundaries are retained.
+
+Browser work slices now use cancellable `MessageChannel` tasks when available,
+removing the repeated 4 ms nested-timeout delay. Older environments retain the
+cancellable timeout fallback. Progress DOM updates are limited to once every
+80 ms instead of rebuilding the progress element after every work slice.
+Elapsed time includes worker construction and the first slice.
+
+A representative local **10-million-step lookup, 10 terms, base 5**, finishes in
+approximately 2.5–2.8 seconds with a cold memo, and independently counting back
+to its result is in the same range. Run both exact-result benchmarks with:
+
+```sh
+node scripts/benchmark-compare.cjs --ten-million
+```
+
+Three seconds is a performance target, **not a hard time limit or a guarantee
+for all settings/hardware**. The number of actual steps does not uniquely
+determine difficulty; for example the 11-term/base-4 10-million lookup remains
+slower. No answer is approximated, no progress number is fabricated, and no
+artificial delay is added to make fast cases take three seconds.
