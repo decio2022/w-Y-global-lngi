@@ -32,5 +32,16 @@ measure('Count back to the trillion-step result',
 measure('Higher-order fallback: full 1,1 → 1,3 (10 terms, base 3)',
     `ordinal_walk_create_counter('1,1','1,3',10,3).step()`, r => {
         assert.equal(r.result.steps, 300702n);
+        assert.ok(r.work < 70000);
         return `${r.result.steps} exact steps, ${r.work} FS subproblems`;
     });
+
+if (process.argv.includes('--extended')) {
+    for (const [terms, base, steps] of [[10, 4, 5607549n], [11, 3, 1890402n]]) {
+        measure(`Higher-order full walk (${terms} terms, base ${base})`,
+            `ordinal_walk_create_counter('1,1','1,3',${terms},${base}).step()`, r => {
+                assert.equal(r.result.steps, steps);
+                return `${r.result.steps} exact steps, ${r.work} FS subproblems`;
+            });
+    }
+}

@@ -53,3 +53,46 @@ round-trips beyond `Number.MAX_SAFE_INTEGER`, and fallback deadline/resume
 behavior. Timing is reported by the benchmark, not used as a flaky CI assertion;
 work-budget assertions ensure trillion-scale cases do not silently enumerate
 sequences.
+
+## Further higher-order and validation optimizations
+
+The FS-tree fallback now also:
+
+- Reuses the common prefix of adjacent difference mountains, including parent
+  and reference links, instead of rebuilding each whole mountain. Only one
+  immutable mountain of up to 512 columns is retained. Expansion copies its
+  modified final column so interleaved jobs cannot corrupt cached data.
+- Computes a terminal bound from just the first copied column when only one
+  output term remains. It no longer constructs an entire FS batch for that
+  leaf. The base-2 excluded endpoint is handled explicitly.
+- Aggregates runs of at most 32 adjacent penultimate-column buckets without
+  constructing a separate FS tree for each predecessor.
+- Uses bounded raw FS prefixes for standardness validation and progress, and
+  array expansion for canonical FS terms used by maximization. Unsupported
+  higher-dimensional inputs still use the original raw engine.
+
+Representative before/after measurements in the same local process:
+
+| Exact operation | Previous implementation | Optimized implementation |
+| --- | ---: | ---: |
+| Full `1,1 → 1,3`, 10 terms, base 3 | 743 ms / 165,356 subproblems | 263 ms / 63,785 subproblems |
+| Full `1,1 → 1,3`, 10 terms, base 4 | 6,944 ms / 1,371,543 subproblems | 1,651 ms / 360,516 subproblems |
+| Full `1,1 → 1,3`, 11 terms, base 3 | 4,951 ms / 1,006,831 subproblems | 1,361 ms / 379,690 subproblems |
+
+Counting back to the trillion-step result also dropped from approximately
+30 ms to 4 ms by avoiding full raw expansions during validation/maximization.
+Timings vary; the deterministic tree-work reductions are asserted in tests.
+The remaining higher-order search is still not constant-time.
+
+Run the larger benchmarks with:
+
+```sh
+node scripts/benchmark-compare.cjs --extended
+```
+
+Additional regression tests compare raw prefixes and canonical expansions
+against `Y_Sequence.fs`, check terminal bounds independently across bases 2,
+3 and 7, compare validation of valid/invalid words with full raw expansion,
+and verify cache immutability and multi-million-step totals. These oracle
+checks deliberately do not call the optimized canonical helper for expected
+values.

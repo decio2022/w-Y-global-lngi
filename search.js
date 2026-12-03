@@ -431,6 +431,18 @@ function ordinal_walk_le(a, b) {
     return Y_Sequence.cmp(a.join(","), b.join(",")) <= 0
 }
 
+// Raw FS prefixes are enough for validation/progress. Stop expanding once
+// that prefix is known; later copies only append columns. Fall back outside
+// the supported one-dimensional domain.
+function ordinal_walk_raw_fs_prefix(seq, n, length) {
+    const arr = seq.split(",").map(Number)
+    if (n >= 1 && ordinal_walk_arr_cmp(arr, ORDINAL_WALK_CAP) <= 0) {
+        const batch = ordinal_walk_fs_batch_arr(arr, n, length, true)
+        if (batch) return batch[batch.length - 1].slice(0, length)
+    }
+    return String(Y_Sequence.fs(seq, n)).split(",").slice(0, length).map(Number)
+}
+
 //Standardness of a ω-Y sequence, mirroring the check inside search_time() but
 //without touching the page: expand `1,(second term + 1)` and compare term by
 //term — a term bigger than the expansion allows means the sequence isn't standard.
@@ -447,7 +459,7 @@ function ordinal_walk_standard(l) {
         var aseq = seq
         var expanded
         try {
-            expanded = String(Y_Sequence.fs(seq, safe + 1)).split(",").slice(0, check + safe).map(Number)
+            expanded = ordinal_walk_raw_fs_prefix(seq, safe + 1, check + safe)
         } catch (e) {
             return false
         }
@@ -548,6 +560,13 @@ function ordinal_walk_is_skipped_tower(seq) {
 //ω^ω^ω^(ε_0+1), ω^ω^ω^ω^(ε_0+1)), matching ε_0[n] = ω^^(n+1) so that
 //ω^ω^ω^ω^(ε_0+1) maximizes directly to ε_1 at base 3.
 function ordinal_walk_fs(seq, n) {
+    if (n >= 1) {
+        const arr = seq.split(",").map(Number)
+        if (ordinal_walk_arr_cmp(arr, ORDINAL_WALK_CAP) <= 0) {
+            const batch = ordinal_walk_fs_batch_arr(arr, n, Infinity)
+            if (batch) return batch[batch.length - 1].join(",")
+        }
+    }
     if (!Y_Sequence.isSuccessor(seq)) {
         if (n <= 0) {
             const idx = seq.lastIndexOf(",")
@@ -882,35 +901,21 @@ function ordinal_compare_escape(s) {
         .replace(/"/g, "&quot;")
 }
 
-//Fast pure-array 1D Y-sequence batch expander for sequences <= 1,3.
-//Computes [ordinal_walk_fs(arr, 1), ..., ordinal_walk_fs(arr, maxK)] in a single
-//mountain pass, stopping early once output length >= maxLen and capping column
-//expansion at maxLen + 1. Returns null to fall back to ordinal_walk_fs if a
-//higher-dimensional case is ever encountered.
-function ordinal_walk_fs_batch_arr(arr, maxK, maxLen) {
-    const L = arr.length
-    if (L === 0 || arr[L - 1] <= 1) {
-        return [arr.slice(0, -1)]
-    }
-    if (L === 2 && arr[0] === 1 && arr[1] === 3) {
-        const out = []
-        for (let k = 1; k <= maxK; k++) {
-            const r = new Array(k + 1)
-            let val = 1
-            for (let i = 0; i <= k; i++) {
-                r[i] = val
-                val *= 2
-            }
-            out.push(r)
-            if (r.length >= maxLen) break
-        }
-        return out
-    }
+// Adjacent FS-tree branches usually differ only in their final column. Keep
+// one immutable mountain so their common prefix (including reference links)
+// is built once. This cache is independent of base and output truncation.
+let ordinal_walk_last_mountain = null
+const ORDINAL_WALK_MOUNTAIN_CACHE_TERMS = 512
 
-    const v = new Array(L)
-    const pc = new Array(L)
-    const pr = new Array(L)
-    for (let i = 0; i < L; i++) {
+function ordinal_walk_get_mountain(arr) {
+    const previous = ordinal_walk_last_mountain
+    const shared = previous ? ordinal_walk_lcp_len(previous.arr, arr) : 0
+    const v = previous ? previous.v.slice(0, shared) : []
+    const pc = previous ? previous.pc.slice(0, shared) : []
+    const pr = previous ? previous.pr.slice(0, shared) : []
+    const refC = previous ? previous.refC.slice(0, shared) : []
+    const refR = previous ? previous.refR.slice(0, shared) : []
+    for (let i = shared; i < arr.length; i++) {
         const v0 = arr[i]
         let p0 = -1
         if (v0 > 1) {
@@ -925,7 +930,7 @@ function ordinal_walk_fs_batch_arr(arr, maxK, maxLen) {
             if (parentCol < 0 || parentRow !== r) return null
             const diff = vc[r] - v[parentCol][parentRow]
             let curCol = parentCol, curRow = parentRow
-            if (v[curCol].length > curRow + 1) curRow = curRow + 1
+            if (v[curCol].length > curRow + 1) curRow++
             while (curCol >= 0 && v[curCol][curRow] >= diff) {
                 const nc = pc[curCol][curRow], nr = pr[curCol][curRow]
                 curCol = nc
@@ -939,7 +944,72 @@ function ordinal_walk_fs_batch_arr(arr, maxK, maxLen) {
         v[i] = vc
         pc[i] = pcc
         pr[i] = prc
+        const rc = [], rr = []
+        for (let row = 0; row < vc.length; row++) {
+            if (row === 0 && v0 <= 1) {
+                rc[row] = -1
+                rr[row] = 0
+            } else if (pcc[row] >= 0 && prc[row] === row) {
+                rc[row] = pcc[row]
+                rr[row] = row
+            } else {
+                const hpc = pcc[row - 1], hpr = prc[row - 1]
+                if (hpc >= 0 && v[hpc].length > hpr + 1 && hpr + 1 <= row) {
+                    let tc = hpc, tr = hpr + 1
+                    while (tr === row) {
+                        const ntc = refC[tc][tr], ntr = refR[tc][tr]
+                        tc = ntc
+                        tr = ntr
+                    }
+                    rc[row] = tc
+                    rr[row] = tr
+                } else {
+                    rc[row] = hpc
+                    rr[row] = hpr
+                }
+            }
+        }
+        refC[i] = rc
+        refR[i] = rr
     }
+    const mountain = { arr: arr.slice(), v, pc, pr, refC, refR }
+    if (arr.length <= ORDINAL_WALK_MOUNTAIN_CACHE_TERMS) ordinal_walk_last_mountain = mountain
+    return mountain
+}
+
+//Fast pure-array 1D Y-sequence batch expander for sequences <= 1,3.
+//Computes [ordinal_walk_fs(arr, 1), ..., ordinal_walk_fs(arr, maxK)] in a single
+//mountain pass, stopping early once output length >= maxLen and capping column
+//expansion at maxLen + 1. Returns null to fall back to ordinal_walk_fs if a
+//higher-dimensional case is ever encountered. In raw mode, preserve the final
+//column and use the unshifted Y_Sequence.fs index (for prefix validation).
+function ordinal_walk_fs_batch_arr(arr, maxK, maxLen, raw = false) {
+    const L = arr.length
+    if (L === 0 || arr[L - 1] <= 1) {
+        return [arr.slice(0, -1)]
+    }
+    if (L === 2 && arr[0] === 1 && arr[1] === 3) {
+        const out = []
+        for (let k = 1; k <= maxK; k++) {
+            const r = new Array(Math.min(k + (raw ? 2 : 1), maxLen))
+            let val = 1
+            for (let i = 0; i < r.length; i++) {
+                r[i] = val
+                val *= 2
+            }
+            out.push(r)
+            if (r.length >= maxLen) break
+        }
+        return out
+    }
+
+    const mountain = ordinal_walk_get_mountain(arr)
+    if (!mountain) return null
+    const v = mountain.v.slice(), pc = mountain.pc.slice(), pr = mountain.pr.slice()
+    const refC = mountain.refC.slice(), refR = mountain.refR.slice()
+    // Only the final source column is modified by expansion. Copy-on-write
+    // keeps cached prefix columns safe across interleaved/cancelled jobs.
+    for (const rows of [v, pc, pr, refC, refR]) rows[L - 1] = rows[L - 1].slice()
 
     const lastV = v[L - 1]
     let topR = lastV.length - 1
@@ -949,7 +1019,7 @@ function ordinal_walk_fs_batch_arr(arr, maxK, maxLen) {
 
     const badLen = (L - 1) - bCol
     let skippedTower = false
-    if (lastV.length >= 3 && lastV[lastV.length - 1] === 1 && badLen >= 2) {
+    if (!raw && lastV.length >= 3 && lastV[lastV.length - 1] === 1 && badLen >= 2) {
         let pow2 = true
         for (let i = lastV.length - 2; i >= 1; i--) {
             if (lastV[i] !== lastV[i + 1] * 2) { pow2 = false; break }
@@ -957,43 +1027,18 @@ function ordinal_walk_fs_batch_arr(arr, maxK, maxLen) {
         if (pow2) skippedTower = ordinal_walk_is_skipped_tower(arr.join(","))
     }
 
-    const refC = new Array(L), refR = new Array(L), no = new Array(L), id = new Array(L)
+    const no = new Array(L), id = new Array(L)
     let nextId = 0
     for (let i = 0; i < L; i++) {
         const len = v[i].length
-        const rc = new Array(len), rr = new Array(len), nc = new Array(len), ic = new Array(len)
+        const nc = new Array(len), ic = new Array(len)
         for (let r = 0; r < len; r++) {
-            if (r === 0 && v[i][0] <= 1) {
-                rc[r] = -1
-                rr[r] = 0
-            } else if (pc[i][r] >= 0 && pr[i][r] === r) {
-                rc[r] = pc[i][r]
-                rr[r] = r
-            } else {
-                const hpc = pc[i][r - 1], hpr = pr[i][r - 1]
-                if (hpc >= 0 && v[hpc].length > hpr + 1 && hpr + 1 <= r) {
-                    let tc = hpc, tr = hpr + 1
-                    while (tr === r) {
-                        const ntc = refC[tc][tr], ntr = refR[tc][tr]
-                        tc = ntc
-                        tr = ntr
-                    }
-                    rc[r] = tc
-                    rr[r] = tr
-                } else {
-                    rc[r] = hpc
-                    rr[r] = hpr
-                }
-            }
             if (i === bCol) nc[r] = r + 1
             else if (i < bCol || (v[i][0] <= 1 && r === 0)) nc[r] = 0
-            else nc[r] = no[rc[r]][rr[r]]
-
+            else nc[r] = no[refC[i][r]][refR[i][r]]
             if (i > bCol) ic[r] = nextId++
             if (i === bCol || i === L - 1) ic[r] = nc[r]
         }
-        refC[i] = rc
-        refR[i] = rr
         no[i] = nc
         id[i] = ic
     }
@@ -1084,11 +1129,100 @@ function ordinal_walk_fs_batch_arr(arr, maxK, maxLen) {
             mid.push(colId)
             row0.push(colV[0])
         }
-        const res = skippedTower ? row0.slice() : row0.slice(0, row0.length - 1)
+        const res = (raw || skippedTower) ? row0.slice() : row0.slice(0, row0.length - 1)
         out.push(res)
         if (hitCap || res.length >= maxLen) break
     }
     return out
+}
+
+// At the penultimate term budget, counting only needs the first column
+// copied by an FS expansion, not a whole batch of expanded sequences. Rebuild
+// that one value from the last/source columns and their cached references.
+function ordinal_walk_tail_upper(arr, base) {
+    const mountain = ordinal_walk_get_mountain(arr)
+    if (!mountain) return null
+    const { v, pc, pr, refC, refR } = mountain
+    const last = arr.length - 1
+    const lastV = v[last]
+    let top = lastV.length - 1
+    if (lastV[top] === 1) top--
+    if (top < 0) return null
+    const root = pc[last][top], rootRow = pr[last][top]
+    if (root < 0 || rootRow !== top || lastV[top] - v[root][rootRow] > 1) return null
+
+    function label(col, row) {
+        while (col > root) {
+            if (row === 0 && v[col][row] <= 1) return 0
+            const nextCol = refC[col][row], nextRow = refR[col][row]
+            col = nextCol
+            row = nextRow
+        }
+        return col === root ? row + 1 : 0
+    }
+
+    // The decremented final column, with the bad root's upper rows attached.
+    const lv = lastV.slice(0, top + 1).map(n => n - 1)
+    const lpc = pc[last].slice(0, top + 1), lpr = pr[last].slice(0, top + 1)
+    const lrc = refC[last].slice(0, top + 1), lrr = refR[last].slice(0, top + 1)
+    const labels = []
+    for (let r = 0; r <= top; r++) labels.push(label(last, r))
+    if (top < lastV.length - 1) {
+        const parent = lpc[top], row = lpr[top]
+        lpc[top] = pc[parent][row]
+        lpr[top] = pr[parent][row]
+    }
+    for (let r = rootRow + 1; r < v[root].length; r++) {
+        lv.push(v[root][r])
+        lpc.push(pc[root][r])
+        lpr.push(pr[root][r])
+        lrc.push(root)
+        lrr.push(r)
+        labels.push(r + 1)
+    }
+
+    // The first source is immediately after the bad root. Its nonzero
+    // reference labels therefore point to that root, whose shifted copy is
+    // the modified last column. No other copied-column IDs are needed.
+    const source = root + 1
+    const sv = source === last ? lv : v[source]
+    const spc = source === last ? lpc : pc[source]
+    const spr = source === last ? lpr : pr[source]
+    const src = source === last ? lrc : refC[source]
+    const srr = source === last ? lrr : refR[source]
+    let rows = 0, sum = 0, previousParent = 0, bottom = 0
+    for (let r = 0; r < sv.length; r++) {
+        let parent = spc[r], parentRow = spr[r]
+        if (sv[r] <= 1 && r > 0) {
+            parent = src[r]
+            parentRow = srr[r]
+            while (parent >= 0 && v[parent][parentRow] > 1) {
+                const nextCol = refC[parent][parentRow], nextRow = refR[parent][parentRow]
+                parent = nextCol
+                parentRow = nextRow
+            }
+        }
+        let endRow = r
+        const no = source === last ? labels[r] : label(source, r)
+        if (no > 0) {
+            const refId = srr[r] + 1
+            let index = 0
+            while (index + 1 < labels.length && labels[index + 1] <= refId) index++
+            endRow = index + r - srr[r]
+        }
+        const shiftedParent = parent >= root ? last + 1 + parent - source : parent
+        const pv = shiftedParent === last ? lv : v[shiftedParent]
+        for (; rows <= endRow; rows++) {
+            sum += previousParent
+            // The bottom cell's parent is not used by reconstruction.
+            previousParent = pv ? pv[Math.min(rows, pv.length - 1)] : 0
+            bottom = sv[r]
+        }
+    }
+    const firstCopied = bottom + sum
+    // With bad-part length one, FS[2] is exactly the length-budget endpoint.
+    // At base 2 that endpoint is excluded because it maximizes to arr itself.
+    return firstCopied - (last - root === 1 && base === 2 ? 1 : 0)
 }
 
 function ordinal_walk_get_fs_batch(hiArr, effBase, maxLen) {
@@ -1337,18 +1471,37 @@ function ordinal_walk_make_interval_counter(loArr, hiArr, inclHi, remMax, effBas
                 continue
             }
 
+            // Batch nearby penultimate-column buckets without building a
+            // stack frame and FS tree for each predecessor. The bounded run
+            // keeps a single prepare() call short enough for UI time slicing.
+            if (hi.length === rem - 1 && lcp === rem - 2) {
+                const low = lo.length > lcp ? lo[lcp] : 0
+                const high = hi[lcp]
+                if (high - low > 1 && high - low <= 32) {
+                    const candidate = hi.slice()
+                    let total = 0n, supported = true
+                    for (let value = low + 1; value <= high; value++) {
+                        let upper = 0
+                        if (value > 1) {
+                            candidate[lcp] = value
+                            upper = ordinal_walk_tail_upper(candidate, effBase)
+                            if (upper === null) { supported = false; break }
+                        }
+                        const subtract = value === low + 1 && lo.length >= rem ? lo[rem - 1] : 0
+                        total += BigInt(Math.max(0, upper - subtract)) + 1n
+                    }
+                    if (supported) return total - (incl ? 0n : 1n)
+                }
+            }
+
             //O(1)-FS leaf shortcut at length rem - 1 when lo starts with [pre, v - 1].
             if (hi.length === rem - 1 && hi[hi.length - 1] >= 2 && lcp === rem - 2) {
                 const v = hi[rem - 2]
                 const loTail = lo.length >= rem - 1 ? lo[rem - 2] : 0
                 if (loTail === v - 1) {
-                    const batch = ordinal_walk_get_fs_batch(hi, effBase, rem)
-                    const cLast = batch[batch.length - 1]
-                    if (cLast.length >= rem) {
+                    const upper = ordinal_walk_tail_upper(hi, effBase)
+                    if (upper !== null) {
                         const loVal = lo.length >= rem ? lo[rem - 1] : 0
-                        const hiVal = cLast[rem - 1]
-                        const isBaseExact = (batch.length === effBase && cLast.length === rem)
-                        const upper = isBaseExact ? hiVal - 1 : hiVal
                         const sub = upper > loVal ? BigInt(upper - loVal) : 0n
                         return sub + (incl ? 1n : 0n)
                     }
@@ -1746,13 +1899,9 @@ function ordinal_walk_create_advancer(start, steps, maxTerms = ordinal_walk_limi
                 const v = hiArr[remMax - 2]
                 const loTail = loArr.length >= remMax - 1 ? loArr[remMax - 2] : 0
                 if (loTail === v - 1) {
-                    const batch = ordinal_walk_get_fs_batch(hiArr, effBase, remMax)
-                    const cLast = batch[batch.length - 1]
-                    if (cLast.length >= remMax) {
+                    const upper = ordinal_walk_tail_upper(hiArr, effBase)
+                    if (upper !== null) {
                         const loVal = loArr.length >= remMax ? loArr[remMax - 1] : 0
-                        const hiVal = cLast[remMax - 1]
-                        const isBaseExact = (batch.length === effBase && cLast.length === remMax)
-                        const upper = isBaseExact ? hiVal - 1 : hiVal
                         const sub = upper > loVal ? BigInt(upper - loVal) : 0n
                         const totalHere = sub + (inclHi ? 1n : 0n)
                         if (remK <= sub) {
@@ -1890,7 +2039,7 @@ function ordinal_walk_lngi_value(seqOrArr) {
     let safe = 1
     while (i > 1e-14) {
         const aseq = seq
-        const expanded = Y_Sequence.fs(seq, safe + 1).split(",").slice(0, check + safe)
+        const expanded = ordinal_walk_raw_fs_prefix(seq, safe + 1, check + safe)
         const d = Number(expanded[expanded.length - 1]) - l[check + safe - 1]
         if (d < 0) return null
         i = i / (2 ** (d + 1))

@@ -495,7 +495,12 @@ test('step-forward (+N steps) lookup, fast batch FS, notation, progress %, and h
         const batch = run(`ordinal_walk_fs_batch_arr([${seq}], 4, Infinity)`);
         assert.ok(Array.isArray(batch) && batch.length === 4, `batch failed for ${seq}`);
         for (let k = 1; k <= 4; k++) {
-            const expected = run(`ordinal_walk_fs(${JSON.stringify(seq)}, ${k})`);
+            const expected = run(`(() => {
+                const seq = ${JSON.stringify(seq)};
+                const skipped = ordinal_walk_is_skipped_tower(seq);
+                const raw = Y_Sequence.fs(seq, skipped ? ${k} - 1 : ${k});
+                return skipped ? raw : raw.slice(0, raw.lastIndexOf(','));
+            })()`);
             assert.equal(batch[k - 1].join(','), expected, `FS mismatch for ${seq}[${k}]`);
         }
     }
