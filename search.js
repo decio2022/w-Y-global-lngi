@@ -1904,13 +1904,27 @@ function ordinal_walk_create_counter(start, target, maxTerms = ordinal_walk_limi
         })
     }
     const memo = sharedMemo || new Map()
-    const sub = ordinal_walk_make_interval_counter(startArr, targetArr, true, effMax, effBase, memo, null)
-    let work = 0
+    const fallback = () => ordinal_walk_make_interval_counter(startArr, targetArr, true, effMax, effBase, memo, null)
+    const tryCompiled = () => typeof ordinal_walk_compiled_counter === "function"
+        ? ordinal_walk_compiled_counter(startArr, targetArr, effMax, effBase, fallback) : null
+    const compiled = tryCompiled()
+    let sub = compiled || fallback()
+    let attempted = !!compiled, proven = 0n, work = 0
 
     return {
+        get workBudgetScale() { return sub.compiled ? 8 : 1 },
+        get engine() { return sub.compiled ? "compiled" : "JavaScript" },
         step(budget = Infinity, deadline = Infinity) {
+            // Loading is optional and non-blocking. A job started before the
+            // module arrived can upgrade on its next slice; keep the proven
+            // progress lower bound while the faster engine catches up.
+            if (!attempted) {
+                const ready = tryCompiled()
+                if (ready) { sub = ready; attempted = true }
+            }
             const tick = sub.step(budget, deadline)
             work += tick.used
+            if (tick.countedSteps > proven) proven = tick.countedSteps
             if (tick.done) {
                 return {
                     done: true,
@@ -1928,7 +1942,7 @@ function ordinal_walk_create_counter(start, target, maxTerms = ordinal_walk_limi
                     countedSteps: tick.val,
                 }
             }
-            return { done: false, result: null, work, countedSteps: tick.countedSteps }
+            return { done: false, result: null, work, countedSteps: proven }
         },
     }
 }
@@ -2737,7 +2751,7 @@ function ordinal_compare_speed() {
 
 function ordinal_compare_slice(worker, initial = false) {
     const speed = ordinal_compare_speed()
-    return worker.step(Math.floor((initial ? 2500 : 8000) * speed), ordinal_walk_now() + 8 * speed)
+    return worker.step(Math.floor((initial ? 2500 : 8000) * speed * (worker.workBudgetScale || 1)), ordinal_walk_now() + 8 * speed)
 }
 
 function ordinal_compare_run() {
@@ -2812,7 +2826,7 @@ function ordinal_compare_run() {
         const desc = mode === "advance"
             ? `Advancing +${ordinal_compare_escape(String(stepsVal).trim())} steps from ${ordinal_compare_escape(String(startVal).trim())}...`
             : `Calculating steps from ${ordinal_compare_escape(String(startVal).trim())} to ${ordinal_compare_escape(String(targetVal).trim())}...`
-        resultEl.innerHTML = `<div class="compare-result-meta">${desc} (${progress}, ${elapsed}s; ${rate} steps/s; work rate ×${ordinal_compare_speed()})</div>`
+        resultEl.innerHTML = `<div class="compare-result-meta">${desc} (${progress}, ${elapsed}s; ${rate} steps/s; work rate ×${ordinal_compare_speed()}${worker.engine ? `; ${worker.engine} engine` : ""})</div>`
     }
 
     renderProgress(first)

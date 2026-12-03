@@ -2,8 +2,10 @@
 
 Both **Start → Target** and **Start + N steps** use a size-generating-function
 index for intervals up to ε₀ (`1,2,4`). It also accelerates those intervals
-inside higher-order searches. Counts remain `BigInt`, including all intermediate
-arithmetic; there is no sampling or floating-point approximation.
+inside higher-order searches. Public counts remain `BigInt`; the JS index also uses `BigInt` intermediate
+arithmetic. The optional compiled full-walk counter described below uses checked
+64-bit integers with arbitrary-precision fallback. Neither uses sampling or
+floating-point approximation.
 
 A Y sequence below ε₀ encodes a Cantor-normal-form forest. Base maximization
 bounds each hereditary coefficient by the configured base. If `a[j]` exponents
@@ -215,5 +217,51 @@ PASS only when exactly 100 million steps complete within that deadline; a cap
 or unfinished traversal is a MISS. Any MISS produces a nonzero exit status.
 A deadline is cooperative and may overrun during a single expansion. The
 matrix still misses harder higher-order cases; the requested universal
-100-million-in-three-seconds target is **not yet met**. The user's exact start,
-term limit and base are still needed to reproduce their specific slow case.
+100-million-in-three-seconds target is **not yet met**. The confirmed slow case and the targeted compiled implementation are described below.
+
+## Confirmed case: 1,1 → 1,3, 15 terms, base 3
+
+The user confirmed these exact settings. This is a **full higher-order count**,
+not the earlier easy +100-million CNF lookup. The optional freestanding C/WASM
+kernel now handles that count without changing the start, target, base, terms,
+requested progress, or work-rate setting. Its source, build instructions and
+bounded-memory/exactness details are in [`native/README.md`](../native/README.md).
+
+A representative local run through the actual UI slice wrapper at **1×**:
+
+| Measurement | Result |
+| --- | ---: |
+| Exact full count | **3,784,390,156 steps** |
+| First 100 million | **3.41 s** |
+| Complete count, including worker construction and scheduling yields | **77.11 s** |
+| Whole-run average | **49,074,762 steps/s** |
+| Average time per 100 million | **2.04 s** |
+
+An engine-only full run took 73.88 s. For comparison, the original JS path
+accounted for 2,666,614 steps in a separate three-second cold run. These are
+local measurements, not universal guarantees. The first 100 million still
+slightly missed a strict three-second deadline, although the whole-run average
+exceeded the requested 33.3 million steps/s. The full count itself is **not** a
+three-second operation.
+
+```sh
+node scripts/benchmark-compare-15.cjs --js   # unchanged settings, JS, 3 s
+node scripts/benchmark-compare-15.cjs        # unchanged settings, WASM, 3 s
+node scripts/benchmark-compare-15.cjs --full # full result, UI slices/yields
+```
+
+The module preloads automatically from a relative URL on static hosting. A job
+started before loading completes upgrades on its next slice without decreasing
+accounted progress. The progress display identifies the **compiled engine** or
+**JavaScript engine**, so a failed asset load is not mistaken for acceleration.
+Reload the updated page to pick up the new script and runtime asset. Browsers
+without the required WASM features retain exact JS functionality.
+
+Kernel tests compare full counts with the original JS path across bases 2/3
+and term budgets through 11, plus the independently verified 12-term total
+12,254,592; compare sampled 15-term higher-order intervals including open
+boundaries; and check FS terms against the original raw Y engine. They also
+cover concurrent instances, deadlines, cancellation, live speed changes,
+late-loading upgrades, loading failures and checked-failure fallback. The
+full 15-term benchmark asserts the final result without adding a 77-second
+wall-clock requirement to every correctness test run.
