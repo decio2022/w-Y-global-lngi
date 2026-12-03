@@ -303,7 +303,7 @@ first copied column; a final unit difference often needs no mountain at all.
 This is a **JavaScript** optimization of the higher-dimensional rules, not a
 widening of the old 1-Y/WASM kernel. It preserves row/dimension ancestry and does
 not apply the 1-Y skipped-tower convention above `1,3`. Inputs outside the
-bounded optimized domain (up to 128 input columns, FS indices 1–32), unsafe
+bounded optimized domain (up to 128 input columns and 32 useful expansion copies), unsafe
 integer reconstruction, or the 100,000-cell expansion budget decline to the
 original raw path. Public step counts remain exact BigInt. Cancellation,
 work-rate scheduling, the `1,4` ceiling, and truthful progress are unchanged.
@@ -343,3 +343,55 @@ Tests compare thousands of raw/canonical prefix batches against unchanged
 full higher-dimensional counts across bases and term budgets. They also cover
 private-cache isolation, caller mutation, fallback after unsafe reconstruction,
 large exact jumps/count-backs, and browser script ordering.
+
+
+## High bases above 1,3
+
+For bounded output prefixes, the higher-dimensional engine now computes only
+copies that can affect that prefix, rather than expanding to the configured
+base. Safe-integer bases above 32 can therefore use the batched path when the
+useful-copy budget fits. Tail-bound queries need only the first copied column.
+The original base is still used for base-th endpoint exclusion: this does **not**
+clamp the base or change the maximum term length. Unbounded expansions that
+exceed the copy budget still decline to the reference implementation.
+
+Wide penultimate-column intervals are split into ordered blocks of 32 values,
+so the existing exact terminal-sum shortcut can handle them instead of building
+one FS frame per predecessor. Open boundaries, ordered +N selection, BigInt
+counts, deadlines and cancellation retain their existing semantics.
+
+Reproduce against the previous batched implementation (`14936d8`):
+
+```sh
+node scripts/benchmark-compare-high-base.cjs --previous
+node scripts/benchmark-compare-high-base.cjs
+node scripts/benchmark-compare-high-base.cjs --previous --advance
+node scripts/benchmark-compare-high-base.cjs --advance
+```
+
+Local three-second count windows, all starting at `1,3`, targeting `1,4`, at
+1× work rate with UI slices/yields and a fresh DP memo:
+
+| Maximum terms / base | Previous steps/s | Optimized steps/s |
+| --- | ---: | ---: |
+| 8 / 16 | 1,204,902 | 1,254,528 |
+| 8 / 64 | 492,487 | **1,733,071** |
+| 15 / 100 | 868,725 | 880,665 |
+
+These are unfinished count windows, not completed `1,4` totals. The strongest
+measured gain here is **3.5× at 8 terms/base 64**. At the same settings,
++1,000,000 improved from 1,823 ms to 722 ms, and a cold count-back improved
+from 1,705 ms to 813 ms. Both return exactly 1,000,000 steps with endpoint
+`1,3,7,14,27,50,33,3`.
+
+The 15-term/base-100 case spends much of this workload in lower/additive
+subranges and shows **no reliable improvement**: its million-step operation
+retains 403,049 internal subproblems, and the optimized cold run was slower
+(1,408 ms versus 1,006 ms). Timing depends on warm-up and hardware; this change
+does not promise a speedup for every base greater than the length, nor
+100 million steps in three seconds.
+
+`tests/compare-high-base.test.cjs` compares bounded prefixes with full original
+raw FS at bases 16, 33 and 64; checks real-base endpoint exclusion through base
+1,000,000,000; compares full counts and independent million-step count-backs;
+and exercises ordered block selection, open intervals, deadlines and progress.

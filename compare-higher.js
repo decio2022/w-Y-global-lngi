@@ -514,13 +514,22 @@ let { batch: ordinal_walk_higher_fs_batch, tailUpper: ordinal_walk_higher_tail_u
             ordinal_walk_arr_cmp(arr, ORDINAL_WALK_CAP) > 0 ||
             arr.length > 128 ||
             !arr.every((value) => Number.isSafeInteger(value) && value > 0) ||
-            !Number.isInteger(maxK) ||
+            !Number.isSafeInteger(maxK) ||
             maxK < 1 ||
-            maxK > 32 ||
             !(limit >= 1)
         )
             return null
         if (arr[arr.length - 1] <= 1) return [arr.slice(0, -1)]
+        // Each copy appends at least one column. For a bounded prefix, no
+        // copy after this one can affect the answer. Compute offsets only
+        // for useful copies, NOT for the configured base. The returned batch
+        // keeps its real k indices; callers still use the original base for
+        // base-th endpoint exclusion. This is not a base/settings clamp.
+        const prefixCopies = Number.isFinite(limit)
+            ? Math.max(1, Math.ceil((rawMode ? limit : limit + 2) - arr.length))
+            : maxK
+        const usefulCopies = onlyTail ? 1 : Math.min(maxK, prefixCopies)
+        if (usefulCopies > 32) return null
         maxLen = limit
         raw = rawMode
         outputs = []
@@ -529,7 +538,7 @@ let { batch: ordinal_walk_higher_fs_batch, tailUpper: ordinal_walk_higher_tail_u
         tailValue = null
         requestedBase = maxK
         try {
-            expand(toSequence(arr), tailOnly ? 1 : maxK, [1, 0], false, true)
+            expand(toSequence(arr), usefulCopies, [1, 0], false, true)
             return tailOnly ? tailValue : outputs.length ? outputs : null
         } catch (_) {
             return null

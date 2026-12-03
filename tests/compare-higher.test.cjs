@@ -97,7 +97,7 @@ test('private mountain reuse survives interleaved settings, caller mutation and 
             run(`ordinal_walk_higher_tail_upper(higherInput,${base})`);
         }
     }
-    assert.equal(run(`ordinal_walk_higher_fs_batch([1,4],33,10)`),null);
+    assert.equal(run(`ordinal_walk_higher_fs_batch([1,4],33,Infinity)`),null);
     assert.equal(run(`ordinal_walk_higher_fs_batch([1,4],32,Infinity)`),null,'unsafe numeric reconstruction declines');
     assert.equal(run(`ordinal_walk_higher_fs_batch([1,5],3,10)`),null);
     assert.equal(run(`ordinal_walk_higher_fs_batch([1,2],3,10)`),null);
@@ -146,7 +146,7 @@ test('one-million-step higher-dimensional lookups and cold count-backs stay exac
 
 test('browser loads higher-dimensional batching before the counter', () => {
     const html=fs.readFileSync(path.join(__dirname,'../main.html'),'utf8');
-    const batch=html.indexOf('src="compare-higher.js?v=higher-1"');
+    const batch=html.indexOf('src="compare-higher.js?v=higher-2"');
     assert.ok(batch>=0 && batch<html.indexOf('src="search.js'));
 });
 

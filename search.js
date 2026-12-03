@@ -1541,6 +1541,17 @@ let ordinal_walk_make_interval_counter = function(loArr, hiArr, inclHi, remMax, 
             if (hi.length === rem - 1 && lcp === rem - 2) {
                 const low = lo.length > lcp ? lo[lcp] : 0
                 const high = hi[lcp]
+                if (high - low > 32) {
+                    // Partition large terminal ranges into bounded sum blocks
+                    // instead of constructing an FS frame for each predecessor.
+                    // Explicit ordered children preserve selection and progress.
+                    const mid = hi.slice()
+                    mid[lcp] = low + 32
+                    return {
+                        key: null, acc: 0n, idx: 0, prefix,
+                        children: [[lo, mid, true, rem], [mid, hi, incl, rem]],
+                    }
+                }
                 if (high - low > 1 && high - low <= 32) {
                     const candidate = hi.slice()
                     let total = 0n, supported = true
@@ -1958,7 +1969,7 @@ function ordinal_walk_create_counter(start, target, maxTerms = ordinal_walk_limi
         get workBudgetScale() { return sub.compiled ? 8 : 1 },
         get engine() {
             if (sub.compiled) return "compiled"
-            return typeof ordinal_walk_higher_fs_batch === "function" && effBase <= 32 && effMax <= 128 &&
+            return typeof ordinal_walk_higher_fs_batch === "function" && Number.isSafeInteger(effBase) && effMax <= 128 &&
                 ordinal_walk_arr_cmp(targetArr, ORDINAL_WALK_1D_CAP) > 0
                 ? "batched JavaScript" : "JavaScript"
         },
