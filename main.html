@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <title>Termiunsfinity's Y LNGI</title>
-    <link rel="stylesheet" href="style.css?v=y-compare-1">
+    <link rel="stylesheet" href="style.css?v=y-analyzer-1">
     </link>
 </head>
 
@@ -27,6 +27,7 @@
                 <button id="btn_search">Analyzer</button>
                 <button id="btn_compare">Compare</button>
                 <button id="btn_y_compare">Y Compare</button>
+                <button id="btn_y_analyzer">Y Analyzer</button>
                 <button id="mountain_btn">Visualizer</button>
                 <button id="settings_btn">Settings</button>
             </div>
@@ -297,6 +298,53 @@
         </div>
     </div>
 
+    <div id="y-analyzer-mode" hidden>
+        <div class="fmilestone-box2 compare-box">
+            <h2>Y Analyzer</h2>
+            <p class="compare-help">Analyze strictly increasing standard Y sequences, starting at <strong>1,2</strong>,
+                with a Y-only ceiling of <strong>1,6</strong>. Every term must be at least 1 higher than the previous term.
+                The original Analyzer and Compare remain unchanged at 1,4.</p>
+            <div class="compare-field-group">
+                <div class="compare-input-row">
+                    <label for="y_analyzer_input">Y sequence:</label>
+                    <input id="y_analyzer_input" type="text" value="1,2" placeholder="e.g. 1,3,9,10" aria-describedby="y_analyzer_help">
+                    <button type="button" onclick="y_analyzer_cancel(false); y_analyzer_analyze()">Analyze</button>
+                    <button type="button" id="y_analyzer_plus_one" onclick="y_analyzer_plus_one()">+1</button>
+                    <button type="button" class="compare-helper-btn" onclick="y_analyzer_reset()">Reset to 1,2</button>
+                    <button type="button" id="y_analyzer_cancel" onclick="y_analyzer_cancel()" hidden>Cancel</button>
+                </div>
+            </div>
+            <div class="compare-settings">
+                <label for="y_analyzer_max_terms">Maximum terms for +1:</label>
+                <input id="y_analyzer_max_terms" type="number" min="2" step="1" value="4">
+                <label for="y_analyzer_base">Base:</label>
+                <input id="y_analyzer_base" type="number" min="2" step="1" value="3">
+                <span id="y_analyzer_clicks">Y +1 clicks: 0</span>
+            </div>
+            <p id="y_analyzer_help" class="compare-help">At length 4 / Base 3:
+                1,2 → 1,2,3 → 1,2,3,4 → 1,2,4. +1 skips non-increasing sequences and stops at 1,6.
+                Editing the sequence, Base, or Maximum terms resets the click counter, not the input.</p>
+            <div id="y_analyzer_result" class="compare-result" role="status" aria-live="polite">Enter a Y sequence to analyze.</div>
+            <div id="y_analyzer_details" class="compare-help"></div>
+            <div class="compare-input-row">
+                <label for="y_analyzer_notation">Notation view:</label>
+                <select id="y_analyzer_notation">
+                    <option value="Y">Y sequence</option>
+                    <option value="DBMS">DBMS</option>
+                    <option value="BMS">BMS</option>
+                    <option value="EcOCF">Extended cOCF</option>
+                </select>
+            </div>
+            <div id="y_analyzer_notation_result" class="compare-result"></div>
+            <p class="compare-help">Notation conversions use the existing converter ranges and term-display settings.
+                No Y-specific achievement date or time scale is assigned.</p>
+            <div class="compare-input-row">
+                <button type="button" class="compare-helper-btn" onclick="y_analyzer_use_compare('start')">Use as Y Compare Start</button>
+                <button type="button" class="compare-helper-btn" onclick="y_analyzer_use_compare('target')">Use as Y Compare Target</button>
+            </div>
+        </div>
+    </div>
+
     <div id="mountain" hidden>
         <div style="display: flex; align-items: center; gap: 8px; width: 100%; margin-bottom: 10px;">
             <b style="white-space: nowrap;">Y-sequence input : </b>
@@ -416,12 +464,13 @@
     window._nativeDateNow = Date.now;
 </script>
 <script src="proxy.js" type="module"></script>
-<script src="ui.js?v=y-compare-1"></script>
+<script src="ui.js?v=y-analyzer-1"></script>
 <script src="conv.js"></script>
 <script src="compare-kernel.js"></script>
 <script src="compare-higher.js?v=higher-2"></script>
 <script src="search.js?v=cap-1-4-higher-2-y-1"></script>
 <script src="compare-y.js?v=y-compare-1"></script>
+<script src="analyzer-y.js?v=y-analyzer-1"></script>
 <script src="lngi.js?v=cap-1-4"></script>
 <script src="visualizer.js"></script>
 <script src="final_load.js" defer></script>

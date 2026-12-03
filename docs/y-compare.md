@@ -10,7 +10,7 @@ original omega-Y Compare tab:
   `1,3,9,9` are rejected; `1,3,9,10` is accepted.
 - Keep the existing Base and Maximum terms rules, but omit all non-increasing
   sequences. Moving to the next remaining sequence counts as **one Y step**.
-- Only this tab has the ceiling **`1,6`**. Original Compare, Analyzer, ordinary
+- The Y Compare and Y Analyzer tabs have the ceiling **`1,6`**. Original Compare, Analyzer, ordinary
   +1, LNGI/progress denominators, and compiled counting domains are unchanged.
 
 At Maximum terms **4**, Base **3**:
@@ -65,3 +65,6 @@ ordinary successor walk using original raw FS, retaining only increasing words.
 They cover the four-term example, standardness, isolated caps, arbitrary starts,
 base/length skips, BigInt exhaustion, incremental progress, deadlines, independent
 jobs, UI modes, cancellation and separate settings.
+
+The separate **Y Analyzer** tab provides validation, notation views and a +1
+walker using the same rules. See [Y Analyzer](y-analyzer.md).

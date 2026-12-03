@@ -1,0 +1,55 @@
+# Y Analyzer
+
+Open **Y Analyzer** in the navigation. This is separate from the original
+omega-Y Analyzer and uses the strictly increasing Y rules established by
+[Y Compare](y-compare.md).
+
+- Starts at `1,2`; validates standardness and positive safe-integer terms.
+- Every term must be greater than the previous term: `1,3,9,8` is rejected;
+  `1,3,9,10` is accepted.
+- Uses the Y-only `1,6` ceiling. The original Analyzer, ordinary Compare,
+  omega-Y +1 and progress denominators stay unchanged at `1,4`.
+- Shows the sequence's term count and consecutive differences.
+- Provides Y, DBMS, BMS and Extended cOCF notation views using the existing
+  converters and global term-display settings. Unavailable conversions are
+  reported rather than displayed as if they succeeded.
+
+## +1 walk
+
+Maximum terms and Base belong to this tab and are saved independently.
+The **+1** button uses exactly the same engine as Y Compare's +1 advancement.
+With Maximum terms 4 and Base 3:
+
+```text
+1,2 → 1,2,3 → 1,2,3,4 → 1,2,4 → …
+```
+
+Invalid input is rejected, never silently replaced. An over-length valid input
+is still analyzable; +1 carries according to the current limits. At `1,6`, +1
+stops and reports the ceiling instead of wrapping. Reset explicitly returns
+to `1,2` and clears the Y click count.
+
+The separate BigInt click count records successful Y +1 actions from the
+current input. Editing the sequence, Maximum terms or Base resets that count
+without changing the typed sequence. Input, settings, notation selection and
+clicks survive reloads. The next-step calculation yields between probes and
+can be cancelled; editing/resetting invalidates stale queued callbacks.
+Individual raw expansion probes are synchronous, as in Y Compare.
+
+**Use as Y Compare Start/Target** copies the valid sequence and the Y Analyzer's
+Base and Maximum terms to the requested field, opens Y Compare, and leaves its
+other endpoint untouched. No ordinary Analyzer input or progress state changes.
+
+No separate Y achievement-date/time mapping has been defined, so this tab does
+not assign the omega-Y timeline's achievement dates to filtered Y step counts.
+
+## Tests
+
+```sh
+node --test tests/analyzer-y.test.cjs
+node --test tests/*.test.cjs
+```
+
+Coverage includes the requested walk order, invalid and valid Y words, cap
+behavior, settings and exact click persistence, conversion fallbacks, transfer
+to Y Compare, independent omega-Y state and stale-callback cancellation.

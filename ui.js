@@ -80,7 +80,7 @@ if (Scratch_bar_height) Scratch_bar_height.addEventListener("input", function ()
     );
 });
 
-let page = 2; // 0: main, 1: progress, 2: milestone (and 3: some cool mountain), 4: real milestones, 5: buddy, 6: credits, 7: progress of the searched ordinal, 8: compare, 9: Y compare
+let page = 2; // 0: main, 1: progress, 2: milestone (and 3: some cool mountain), 4: real milestones, 5: buddy, 6: credits, 7: progress of the searched ordinal, 8: compare, 9: Y compare, 10: Y analyzer
 //did u even do that
 //just compress it into a SINGLE FUNCTION thats so good :3
 
@@ -131,6 +131,15 @@ if (btn_y_compare) {
     });
 }
 
+const btn_y_analyzer = document.getElementById("btn_y_analyzer");
+if (btn_y_analyzer) {
+    btn_y_analyzer.addEventListener("click", () => {
+        page = 10;
+        update_page();
+        if (typeof y_analyzer_analyze === "function") y_analyzer_analyze();
+    });
+}
+
 const btn_mountain = document.getElementById("mountain_btn");
 
 btn_mountain.addEventListener("click", () => {
@@ -159,6 +168,10 @@ function update_page() {
     if (document.getElementById("y-compare-mode")) {
         document.getElementById("y-compare-mode").hidden = (page != 9)
         document.getElementById("y-compare-mode").style.display = page == 9 ? "flex" : "none"
+    }
+    if (document.getElementById("y-analyzer-mode")) {
+        document.getElementById("y-analyzer-mode").hidden = (page != 10)
+        document.getElementById("y-analyzer-mode").style.display = page == 10 ? "flex" : "none"
     }
     if (document.getElementById("mountain")) document.getElementById("mountain").hidden = (page != 3)
 }
@@ -221,6 +234,13 @@ function saveAllSettings() {
         BMS_Terms: Number(document.getElementById("BMS_Terms").value),
         ordinal_walk_max_terms: Number(document.getElementById("ordinal_walk_max_terms").value),
         ordinal_walk_base: Number(document.getElementById("ordinal_walk_base").value),
+
+        // Y Analyzer has its own input, walk settings and exact click count.
+        y_analyzer_clicks: typeof y_analyzer_clicks === "bigint" ? String(y_analyzer_clicks) : "0",
+        y_analyzer_input: document.getElementById("y_analyzer_input") ? document.getElementById("y_analyzer_input").value : "1,2",
+        y_analyzer_max_terms: document.getElementById("y_analyzer_max_terms") ? document.getElementById("y_analyzer_max_terms").value : "4",
+        y_analyzer_base: document.getElementById("y_analyzer_base") ? document.getElementById("y_analyzer_base").value : "3",
+        y_analyzer_notation: document.getElementById("y_analyzer_notation") ? document.getElementById("y_analyzer_notation").value : "Y",
 
         // Separate Y Compare settings; never overwrite the omega-Y controls.
         y_compare_mode: typeof y_compare_mode === "string" ? y_compare_mode : "count",
@@ -307,6 +327,12 @@ function loadAllSettings() {
         setVal("BMS_Terms", settings.BMS_Terms);
         setVal("ordinal_walk_max_terms", settings.ordinal_walk_max_terms);
         setVal("ordinal_walk_base", settings.ordinal_walk_base);
+        setVal("y_analyzer_input", settings.y_analyzer_input);
+        setVal("y_analyzer_max_terms", settings.y_analyzer_max_terms);
+        setVal("y_analyzer_base", settings.y_analyzer_base);
+        setVal("y_analyzer_notation", settings.y_analyzer_notation);
+        if (typeof y_analyzer_restore_clicks === "function") y_analyzer_restore_clicks(settings.y_analyzer_clicks);
+        if (typeof y_analyzer_analyze === "function") y_analyzer_analyze();
         setVal("y_compare_start", settings.y_compare_start);
         setVal("y_compare_target", settings.y_compare_target);
         setVal("y_compare_steps", settings.y_compare_steps);
@@ -359,6 +385,7 @@ function attachAutoSaveListeners() {
         "Y_Terms", "BMS_Terms", "ordinal_walk_max_terms", "ordinal_walk_base",
         "compare_start", "compare_target", "compare_steps", "compare_max_terms", "compare_base", "compare_speed",
         "y_compare_start", "y_compare_target", "y_compare_steps", "y_compare_max_terms", "y_compare_base", "y_compare_speed",
+        "y_analyzer_input", "y_analyzer_max_terms", "y_analyzer_base", "y_analyzer_notation",
         "Scratch_bar_height",
         "ROWHEIGHT", "COLUMNWIDTH", "LINETHICKNESS", "NUMBERSIZE", "NUMBERTHICKNESS",
         "MAXDIMENSIONS", "MaxTerms", "STACKMODE", "HIGHLIGHT", "EXTRADIVIDER", "_UPDATEMODE"
