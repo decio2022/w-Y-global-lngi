@@ -343,10 +343,10 @@ window.addEventListener("DOMContentLoaded", () => {
 //
 // Each press takes the successor (+1, i.e. appending ",1") of the current
 // standard ω-Y sequence and automatically maximizes it whenever either:
-//   · a fundamental-sequence step from 1,3 reaches the configured base, OR
+//   · a fundamental-sequence step from 1,4 reaches the configured base, OR
 //   · the sequence exceeds the configured maximum number of ω-Y terms.
 //
-// 1,3 is the ceiling: the press after 1,3 wraps back to 1,1.
+// 1,4 is the ceiling: the press after 1,4 wraps back to 1,1.
 //
 // For example, with base 3 and 10 terms:
 //   1,1 → 1,1,1 → 1,2 → 1,2,1 → 1,2,1,1 → 1,2,1,1,1 → 1,2,1,2 → …
@@ -361,8 +361,12 @@ window.addEventListener("DOMContentLoaded", () => {
 // ---------------------------------------------------------------------------
 
 //the highest sequence the button ever reaches (also the Limit ceiling for maximization)
-const ORDINAL_WALK_CAP = [1, 3]
-const ORDINAL_WALK_CAP_STR = "1,3"
+const ORDINAL_WALK_CAP = [1, 4]
+const ORDINAL_WALK_CAP_STR = "1,4"
+const ORDINAL_WALK_LNGI_CEILING = ORDINAL_WALK_CAP[1] + 1
+// The pure-array mountain and compiled kernel are still restricted to 1-Y.
+// Raising the walk ceiling must not silently widen their mathematical domain.
+const ORDINAL_WALK_1D_CAP = [1, 3]
 
 //the term limit and base the walk currently runs with, so a change restarts it at 1,1
 var ordinal_walk_max = null
@@ -431,6 +435,22 @@ function ordinal_walk_le(a, b) {
     return Y_Sequence.cmp(a.join(","), b.join(",")) <= 0
 }
 
+// Raw FS prefixes are enough for validation/progress. Stop expanding once
+// that prefix is known; later copies only append columns. Fall back outside
+// the supported one-dimensional domain.
+function ordinal_walk_raw_fs_prefix(seq, n, length) {
+    const arr = seq.split(",").map(Number)
+    if (n >= 1 && ordinal_walk_arr_cmp(arr, ORDINAL_WALK_1D_CAP) <= 0) {
+        const batch = ordinal_walk_fs_batch_arr(arr, n, length, true)
+        if (batch) return batch[batch.length - 1].slice(0, length)
+    }
+    if (typeof ordinal_walk_higher_fs_batch === "function") {
+        const general = ordinal_walk_higher_fs_batch(arr, n, length, true)
+        if (general) return general[general.length - 1]
+    }
+    return String(Y_Sequence.fs(seq, n)).split(",").slice(0, length).map(Number)
+}
+
 //Standardness of a ω-Y sequence, mirroring the check inside search_time() but
 //without touching the page: expand `1,(second term + 1)` and compare term by
 //term — a term bigger than the expansion allows means the sequence isn't standard.
@@ -447,7 +467,7 @@ function ordinal_walk_standard(l) {
         var aseq = seq
         var expanded
         try {
-            expanded = String(Y_Sequence.fs(seq, safe + 1)).split(",").slice(0, check + safe).map(Number)
+            expanded = ordinal_walk_raw_fs_prefix(seq, safe + 1, check + safe)
         } catch (e) {
             return false
         }
@@ -481,6 +501,7 @@ function ordinal_walk_standard(l) {
 //ascent at the bad root b (a[b - 1] < a[b]).
 function ordinal_walk_is_skipped_tower(seq) {
     const a = seq.split(",").map(Number)
+    if (ordinal_walk_arr_cmp(a, ORDINAL_WALK_1D_CAP) > 0) return false
     if (a.length < 4 || a[a.length - 1] < 4) return false
 
     let cur = a.map(v => ({ v, p: -1 }))
@@ -548,6 +569,17 @@ function ordinal_walk_is_skipped_tower(seq) {
 //ω^ω^ω^(ε_0+1), ω^ω^ω^ω^(ε_0+1)), matching ε_0[n] = ω^^(n+1) so that
 //ω^ω^ω^ω^(ε_0+1) maximizes directly to ε_1 at base 3.
 function ordinal_walk_fs(seq, n) {
+    if (n >= 1) {
+        const arr = seq.split(",").map(Number)
+        if (ordinal_walk_arr_cmp(arr, ORDINAL_WALK_1D_CAP) <= 0) {
+            const batch = ordinal_walk_fs_batch_arr(arr, n, Infinity)
+            if (batch) return batch[batch.length - 1].join(",")
+        }
+    }
+    if (n >= 1 && typeof ordinal_walk_higher_fs_batch === "function") {
+        const general = ordinal_walk_higher_fs_batch(seq.split(",").map(Number), n)
+        if (general) return general[general.length - 1].join(",")
+    }
     if (!Y_Sequence.isSuccessor(seq)) {
         if (n <= 0) {
             const idx = seq.lastIndexOf(",")
@@ -562,7 +594,7 @@ function ordinal_walk_fs(seq, n) {
     return Y_Sequence.fs(seq, n)
 }
 
-//Descend from the 1,3 ceiling via canonical ω-Y fundamental sequences and
+//Descend from the supplied ceiling (default 1,4) via canonical ω-Y FS and
 //return `currentordinal` once `ord` reaches its `base`-th FS term
 //(`ord >= ordinal_walk_fs(currentordinal, base)`).
 //For example, at base 3:
@@ -573,12 +605,13 @@ function ordinal_walk_fs(seq, n) {
 //Uses the exact properties that ordinal_walk_fs([pre, v], 0) === [pre] and
 //ordinal_walk_fs([pre, v], 1) always starts with [pre, v - 1] to fast-skip
 //exact n=0 and (for base >= 2) n=1 descent chains in O(1).
-function maximizeordinal_base(ord, base) {
-    if (base <= 0) return ORDINAL_WALK_CAP_STR
-    if (Y_Sequence.cmp(ord, ORDINAL_WALK_CAP_STR) >= 0) return ORDINAL_WALK_CAP_STR
+function maximizeordinal_base(ord, base, cap = ORDINAL_WALK_CAP) {
+    const capStr = cap.join(",")
+    if (base <= 0) return capStr
+    if (Y_Sequence.cmp(ord, capStr) >= 0) return capStr
 
     const ordArr = ord.split(",").map(Number)
-    let currentordinal = ORDINAL_WALK_CAP_STR
+    let currentordinal = capStr
     let guard = 0
 
     while (Y_Sequence.cmp(ord, currentordinal) < 0 && guard < 10000) {
@@ -667,37 +700,40 @@ function maximizeordinal_base(ord, base) {
     return currentordinal
 }
 
-//Smallest standard ω-Y sequence >= `seq` (capped at 1,3) with at most `maxTerms` terms.
-function maximizeordinal_terms(seq, maxTerms) {
+//Smallest standard ω-Y sequence >= `seq` with at most `maxTerms` terms.
+//Only Y Compare supplies a different cap; all existing callers retain 1,4.
+function maximizeordinal_terms(seq, maxTerms, cap = ORDINAL_WALK_CAP) {
     if (seq.length <= maxTerms) return seq
     var carry = seq.slice(0, maxTerms)
     while (carry.length >= 2) {
         const raised = carry.slice()
         raised[raised.length - 1]++
-        if (ordinal_walk_le(raised, ORDINAL_WALK_CAP) && ordinal_walk_standard(raised)) {
+        if (ordinal_walk_le(raised, cap) && ordinal_walk_standard(raised)) {
             return raised
         }
         carry.pop()
     }
-    return ORDINAL_WALK_CAP.slice()
+    return cap.slice()
 }
 
 //Maximize `ord` upward until it satisfies both the `base` limit and the
-//`pathmaxlength` (maximum ω-Y terms) limit, staying at or below 1,3.
-function maximizeordinal(ord, base = ordinal_walk_base_limit(), pathmaxlength = ordinal_walk_limit()) {
+//`pathmaxlength` (maximum ω-Y terms) limit, staying below the supplied cap.
+//The default remains 1,4; the isolated Y Compare walk explicitly supplies 1,6.
+function maximizeordinal(ord, base = ordinal_walk_base_limit(), pathmaxlength = ordinal_walk_limit(), cap = ORDINAL_WALK_CAP) {
+    const capStr = cap.join(",")
     let cur = Array.isArray(ord) ? ord.join(",") : String(ord).trim()
-    if (!cur || Y_Sequence.cmp(cur, ORDINAL_WALK_CAP_STR) >= 0) return ORDINAL_WALK_CAP_STR
+    if (!cur || Y_Sequence.cmp(cur, capStr) >= 0) return capStr
 
     const maxTerms = Math.max(2, Math.floor(Number(pathmaxlength) || 2))
     const effBase = Math.max(1, Math.floor(Number(base) || 2))
 
     for (let iter = 0; iter < 64; iter++) {
         let arr = cur.split(",").map(Number)
-        let next = arr.length > maxTerms ? maximizeordinal_terms(arr, maxTerms).join(",") : cur
-        next = maximizeordinal_base(next, effBase)
+        let next = arr.length > maxTerms ? maximizeordinal_terms(arr, maxTerms, cap).join(",") : cur
+        next = maximizeordinal_base(next, effBase, cap)
         let nextArr = next.split(",").map(Number)
         if (nextArr.length > maxTerms) {
-            next = maximizeordinal_terms(nextArr, maxTerms).join(",")
+            next = maximizeordinal_terms(nextArr, maxTerms, cap).join(",")
         }
         if (next === cur) return cur
         cur = next
@@ -708,7 +744,7 @@ function maximizeordinal(ord, base = ordinal_walk_base_limit(), pathmaxlength = 
 
 //the sequence after `seq`: take the successor (+1, appending 1) and
 //automatically maximize if either the base limit or terms limit is reached.
-//After 1,3, wrap back to 1,1.
+//After 1,4, wrap back to 1,1.
 function ordinal_walk_next(seq, max = ordinal_walk_limit(), base = ordinal_walk_base_limit()) {
     if (Y_Sequence.cmp(seq, ORDINAL_WALK_CAP) >= 0) {
         return [1, 1]
@@ -718,7 +754,7 @@ function ordinal_walk_next(seq, max = ordinal_walk_limit(), base = ordinal_walk_
 }
 
 //what the input currently holds, or null when it isn't a sequence the walk can
-//continue from (empty, malformed, non-standard or already past 1,3)
+//continue from (empty, malformed, non-standard or already past 1,4)
 function ordinal_walk_current() {
     const t = String(document.getElementById("search_input").value ?? "").trim()
     if (!/^\d+(\s*,\s*\d+)*$/.test(t)) return null
@@ -817,8 +853,10 @@ if (ordinalWalkBaseEl) ordinalWalkBaseEl.addEventListener("input", () => {
 })
 
 // --- Comparison mode: exact +1 step counter & step-forward lookup ---
+// Lexical bindings on hot helpers avoid repeated global-object lookups in the
+// FS loop. Keep them mutable so diagnostic hooks can still instrument them.
 
-function ordinal_walk_arr_cmp(a, b) {
+let ordinal_walk_arr_cmp = function(a, b) {
     const n = a.length < b.length ? a.length : b.length
     for (let i = 0; i < n; i++) {
         if (a[i] !== b[i]) return a[i] < b[i] ? -1 : 1
@@ -826,7 +864,7 @@ function ordinal_walk_arr_cmp(a, b) {
     return a.length === b.length ? 0 : (a.length < b.length ? -1 : 1)
 }
 
-function ordinal_walk_lcp_len(a, b) {
+let ordinal_walk_lcp_len = function(a, b) {
     const n = a.length < b.length ? a.length : b.length
     let i = 0
     while (i < n && a[i] === b[i]) i++
@@ -882,35 +920,21 @@ function ordinal_compare_escape(s) {
         .replace(/"/g, "&quot;")
 }
 
-//Fast pure-array 1D Y-sequence batch expander for sequences <= 1,3.
-//Computes [ordinal_walk_fs(arr, 1), ..., ordinal_walk_fs(arr, maxK)] in a single
-//mountain pass, stopping early once output length >= maxLen and capping column
-//expansion at maxLen + 1. Returns null to fall back to ordinal_walk_fs if a
-//higher-dimensional case is ever encountered.
-function ordinal_walk_fs_batch_arr(arr, maxK, maxLen) {
-    const L = arr.length
-    if (L === 0 || arr[L - 1] <= 1) {
-        return [arr.slice(0, -1)]
-    }
-    if (L === 2 && arr[0] === 1 && arr[1] === 3) {
-        const out = []
-        for (let k = 1; k <= maxK; k++) {
-            const r = new Array(k + 1)
-            let val = 1
-            for (let i = 0; i <= k; i++) {
-                r[i] = val
-                val *= 2
-            }
-            out.push(r)
-            if (r.length >= maxLen) break
-        }
-        return out
-    }
+// Adjacent FS-tree branches usually differ only in their final column. Keep
+// one immutable mountain so their common prefix (including reference links)
+// is built once. This cache is independent of base and output truncation.
+let ordinal_walk_last_mountain = null
+const ORDINAL_WALK_MOUNTAIN_CACHE_TERMS = 512
 
-    const v = new Array(L)
-    const pc = new Array(L)
-    const pr = new Array(L)
-    for (let i = 0; i < L; i++) {
+let ordinal_walk_get_mountain = function(arr) {
+    const previous = ordinal_walk_last_mountain
+    const shared = previous ? ordinal_walk_lcp_len(previous.arr, arr) : 0
+    const v = previous ? previous.v.slice(0, shared) : []
+    const pc = previous ? previous.pc.slice(0, shared) : []
+    const pr = previous ? previous.pr.slice(0, shared) : []
+    const refC = previous ? previous.refC.slice(0, shared) : []
+    const refR = previous ? previous.refR.slice(0, shared) : []
+    for (let i = shared; i < arr.length; i++) {
         const v0 = arr[i]
         let p0 = -1
         if (v0 > 1) {
@@ -925,7 +949,7 @@ function ordinal_walk_fs_batch_arr(arr, maxK, maxLen) {
             if (parentCol < 0 || parentRow !== r) return null
             const diff = vc[r] - v[parentCol][parentRow]
             let curCol = parentCol, curRow = parentRow
-            if (v[curCol].length > curRow + 1) curRow = curRow + 1
+            if (v[curCol].length > curRow + 1) curRow++
             while (curCol >= 0 && v[curCol][curRow] >= diff) {
                 const nc = pc[curCol][curRow], nr = pr[curCol][curRow]
                 curCol = nc
@@ -939,7 +963,75 @@ function ordinal_walk_fs_batch_arr(arr, maxK, maxLen) {
         v[i] = vc
         pc[i] = pcc
         pr[i] = prc
+        const rc = [], rr = []
+        for (let row = 0; row < vc.length; row++) {
+            if (row === 0 && v0 <= 1) {
+                rc[row] = -1
+                rr[row] = 0
+            } else if (pcc[row] >= 0 && prc[row] === row) {
+                rc[row] = pcc[row]
+                rr[row] = row
+            } else {
+                const hpc = pcc[row - 1], hpr = prc[row - 1]
+                if (hpc >= 0 && v[hpc].length > hpr + 1 && hpr + 1 <= row) {
+                    let tc = hpc, tr = hpr + 1
+                    while (tr === row) {
+                        const ntc = refC[tc][tr], ntr = refR[tc][tr]
+                        tc = ntc
+                        tr = ntr
+                    }
+                    rc[row] = tc
+                    rr[row] = tr
+                } else {
+                    rc[row] = hpc
+                    rr[row] = hpr
+                }
+            }
+        }
+        refC[i] = rc
+        refR[i] = rr
     }
+    const mountain = { arr: arr.slice(), v, pc, pr, refC, refR }
+    if (arr.length <= ORDINAL_WALK_MOUNTAIN_CACHE_TERMS) ordinal_walk_last_mountain = mountain
+    return mountain
+}
+
+//Fast pure-array 1D Y-sequence batch expander for sequences <= 1,3.
+//Computes [ordinal_walk_fs(arr, 1), ..., ordinal_walk_fs(arr, maxK)] in a single
+//mountain pass, stopping early once output length >= maxLen and capping column
+//expansion at maxLen + 1. Returns null to fall back to ordinal_walk_fs if a
+//higher-dimensional case is ever encountered. In raw mode, preserve the final
+//column and use the unshifted Y_Sequence.fs index (for prefix validation).
+let ordinal_walk_fs_batch_arr = function(arr, maxK, maxLen, raw = false) {
+    if (ordinal_walk_arr_cmp(arr, ORDINAL_WALK_1D_CAP) > 0) return null
+    const L = arr.length
+    if (L === 0 || arr[L - 1] <= 1) {
+        return [arr.slice(0, -1)]
+    }
+    const unit = ordinal_walk_unit_fs_batch(arr, maxK, maxLen, raw)
+    if (unit) return unit
+    if (L === 2 && arr[0] === 1 && arr[1] === 3) {
+        const out = []
+        for (let k = 1; k <= maxK; k++) {
+            const r = new Array(Math.min(k + (raw ? 2 : 1), maxLen))
+            let val = 1
+            for (let i = 0; i < r.length; i++) {
+                r[i] = val
+                val *= 2
+            }
+            out.push(r)
+            if (r.length >= maxLen) break
+        }
+        return out
+    }
+
+    const mountain = ordinal_walk_get_mountain(arr)
+    if (!mountain) return null
+    const v = mountain.v.slice(), pc = mountain.pc.slice(), pr = mountain.pr.slice()
+    const refC = mountain.refC.slice(), refR = mountain.refR.slice()
+    // Only the final source column is modified by expansion. Copy-on-write
+    // keeps cached prefix columns safe across interleaved/cancelled jobs.
+    for (const rows of [v, pc, pr, refC, refR]) rows[L - 1] = rows[L - 1].slice()
 
     const lastV = v[L - 1]
     let topR = lastV.length - 1
@@ -949,7 +1041,7 @@ function ordinal_walk_fs_batch_arr(arr, maxK, maxLen) {
 
     const badLen = (L - 1) - bCol
     let skippedTower = false
-    if (lastV.length >= 3 && lastV[lastV.length - 1] === 1 && badLen >= 2) {
+    if (!raw && lastV.length >= 3 && lastV[lastV.length - 1] === 1 && badLen >= 2) {
         let pow2 = true
         for (let i = lastV.length - 2; i >= 1; i--) {
             if (lastV[i] !== lastV[i + 1] * 2) { pow2 = false; break }
@@ -957,43 +1049,18 @@ function ordinal_walk_fs_batch_arr(arr, maxK, maxLen) {
         if (pow2) skippedTower = ordinal_walk_is_skipped_tower(arr.join(","))
     }
 
-    const refC = new Array(L), refR = new Array(L), no = new Array(L), id = new Array(L)
+    const no = new Array(L), id = new Array(L)
     let nextId = 0
     for (let i = 0; i < L; i++) {
         const len = v[i].length
-        const rc = new Array(len), rr = new Array(len), nc = new Array(len), ic = new Array(len)
+        const nc = new Array(len), ic = new Array(len)
         for (let r = 0; r < len; r++) {
-            if (r === 0 && v[i][0] <= 1) {
-                rc[r] = -1
-                rr[r] = 0
-            } else if (pc[i][r] >= 0 && pr[i][r] === r) {
-                rc[r] = pc[i][r]
-                rr[r] = r
-            } else {
-                const hpc = pc[i][r - 1], hpr = pr[i][r - 1]
-                if (hpc >= 0 && v[hpc].length > hpr + 1 && hpr + 1 <= r) {
-                    let tc = hpc, tr = hpr + 1
-                    while (tr === r) {
-                        const ntc = refC[tc][tr], ntr = refR[tc][tr]
-                        tc = ntc
-                        tr = ntr
-                    }
-                    rc[r] = tc
-                    rr[r] = tr
-                } else {
-                    rc[r] = hpc
-                    rr[r] = hpr
-                }
-            }
             if (i === bCol) nc[r] = r + 1
             else if (i < bCol || (v[i][0] <= 1 && r === 0)) nc[r] = 0
-            else nc[r] = no[rc[r]][rr[r]]
-
+            else nc[r] = no[refC[i][r]][refR[i][r]]
             if (i > bCol) ic[r] = nextId++
             if (i === bCol || i === L - 1) ic[r] = nc[r]
         }
-        refC[i] = rc
-        refR[i] = rr
         no[i] = nc
         id[i] = ic
     }
@@ -1084,16 +1151,164 @@ function ordinal_walk_fs_batch_arr(arr, maxK, maxLen) {
             mid.push(colId)
             row0.push(colV[0])
         }
-        const res = skippedTower ? row0.slice() : row0.slice(0, row0.length - 1)
+        const res = (raw || skippedTower) ? row0.slice() : row0.slice(0, row0.length - 1)
         out.push(res)
         if (hitCap || res.length >= maxLen) break
     }
     return out
 }
 
-function ordinal_walk_get_fs_batch(hiArr, effBase, maxLen) {
+// At the penultimate term budget, counting only needs the first column
+// copied by an FS expansion, not a whole batch of expanded sequences. Rebuild
+// that one value from the last/source columns and their cached references.
+let ordinal_walk_tail_upper = function(arr, base) {
+    // A final value one above its nearest smaller parent has just two
+    // mountain cells, even when earlier columns are higher-dimensional.
+    // The first copied column is then known without building any mountain.
+    const lastIndex = arr.length - 1
+    for (let root = lastIndex - 1; root >= 0; root--) {
+        if (arr[root] >= arr[lastIndex]) continue
+        if (arr[lastIndex] - arr[root] === 1) {
+            const unit = lastIndex - root === 1
+            return (unit ? arr[root] : arr[root + 1]) - (unit && base === 2 ? 1 : 0)
+        }
+        break
+    }
+    if (ordinal_walk_arr_cmp(arr, ORDINAL_WALK_1D_CAP) > 0) {
+        if (typeof ordinal_walk_higher_tail_upper === "function") {
+            return ordinal_walk_higher_tail_upper(arr, base)
+        }
+        const length = arr.length + 1
+        const batch = typeof ordinal_walk_higher_fs_batch === "function"
+            ? ordinal_walk_higher_fs_batch(arr, base, length) : null
+        if (!batch) return null
+        const last = batch[batch.length - 1]
+        if (last.length < length) return null
+        // A base-th endpoint of exactly the length budget maximizes upward;
+        // longer endpoints contribute the entire known next-column range.
+        return last[length - 1] - (batch.length === base && last.length === length ? 1 : 0)
+    }
+    const mountain = ordinal_walk_get_mountain(arr)
+    if (!mountain) return null
+    const { v, pc, pr, refC, refR } = mountain
+    const last = arr.length - 1
+    const lastV = v[last]
+    let top = lastV.length - 1
+    if (lastV[top] === 1) top--
+    if (top < 0) return null
+    const root = pc[last][top], rootRow = pr[last][top]
+    if (root < 0 || rootRow !== top || lastV[top] - v[root][rootRow] > 1) return null
+    // A difference of one makes the decremented last column identical to
+    // the root. The first copied column therefore keeps its original value.
+    if (lastV.length === 2 && lastV[1] === 1) {
+        const unitBadPart = last - root === 1
+        return (unitBadPart ? arr[root] : arr[root + 1]) - (unitBadPart && base === 2 ? 1 : 0)
+    }
+
+    function label(col, row) {
+        while (col > root) {
+            if (row === 0 && v[col][row] <= 1) return 0
+            const nextCol = refC[col][row], nextRow = refR[col][row]
+            col = nextCol
+            row = nextRow
+        }
+        return col === root ? row + 1 : 0
+    }
+
+    // The decremented final column, with the bad root's upper rows attached.
+    const lv = lastV.slice(0, top + 1).map(n => n - 1)
+    const lpc = pc[last].slice(0, top + 1), lpr = pr[last].slice(0, top + 1)
+    const lrc = refC[last].slice(0, top + 1), lrr = refR[last].slice(0, top + 1)
+    const labels = []
+    for (let r = 0; r <= top; r++) labels.push(label(last, r))
+    if (top < lastV.length - 1) {
+        const parent = lpc[top], row = lpr[top]
+        lpc[top] = pc[parent][row]
+        lpr[top] = pr[parent][row]
+    }
+    for (let r = rootRow + 1; r < v[root].length; r++) {
+        lv.push(v[root][r])
+        lpc.push(pc[root][r])
+        lpr.push(pr[root][r])
+        lrc.push(root)
+        lrr.push(r)
+        labels.push(r + 1)
+    }
+
+    // The first source is immediately after the bad root. Its nonzero
+    // reference labels therefore point to that root, whose shifted copy is
+    // the modified last column. No other copied-column IDs are needed.
+    const source = root + 1
+    const sv = source === last ? lv : v[source]
+    const spc = source === last ? lpc : pc[source]
+    const spr = source === last ? lpr : pr[source]
+    const src = source === last ? lrc : refC[source]
+    const srr = source === last ? lrr : refR[source]
+    let rows = 0, sum = 0, previousParent = 0, bottom = 0
+    for (let r = 0; r < sv.length; r++) {
+        let parent = spc[r], parentRow = spr[r]
+        if (sv[r] <= 1 && r > 0) {
+            parent = src[r]
+            parentRow = srr[r]
+            while (parent >= 0 && v[parent][parentRow] > 1) {
+                const nextCol = refC[parent][parentRow], nextRow = refR[parent][parentRow]
+                parent = nextCol
+                parentRow = nextRow
+            }
+        }
+        let endRow = r
+        const no = source === last ? labels[r] : label(source, r)
+        if (no > 0) {
+            const refId = srr[r] + 1
+            let index = 0
+            while (index + 1 < labels.length && labels[index + 1] <= refId) index++
+            endRow = index + r - srr[r]
+        }
+        const shiftedParent = parent >= root ? last + 1 + parent - source : parent
+        const pv = shiftedParent === last ? lv : v[shiftedParent]
+        for (; rows <= endRow; rows++) {
+            sum += previousParent
+            // The bottom cell's parent is not used by reconstruction.
+            previousParent = pv ? pv[Math.min(rows, pv.length - 1)] : 0
+            bottom = sv[r]
+        }
+    }
+    const firstCopied = bottom + sum
+    // With bad-part length one, FS[2] is exactly the length-budget endpoint.
+    // At base 2 that endpoint is excluded because it maximizes to arr itself.
+    return firstCopied - (last - root === 1 && base === 2 ? 1 : 0)
+}
+
+// A unit difference to the nearest smaller parent restores the root column
+// exactly when decremented. Its FS repeats [root value, intervening columns]
+// without changing any values. The two-cell raw difference column makes this
+// independent of higher-dimensional ancestry or skipped-tower conventions.
+function ordinal_walk_unit_fs_batch(arr, base, limit, raw = false) {
+    const length = arr.length
+    if (length < 2) return null
+    let root = length - 2
+    while (root >= 0 && arr[root] >= arr[length - 1]) root--
+    if (root < 0 || arr[length - 1] !== arr[root] + 1) return null
+    const width = length - 1 - root
+    const out = []
+    for (let k = 1; k <= base; k++) {
+        const size = Math.min(length - 1 + k * width + (raw ? 1 : 0), Number.isFinite(limit) ? limit + (raw ? 2 : 1) : Infinity)
+        const term = arr.slice(0, Math.min(size, length - 1))
+        while (term.length < size) term.push(arr[root + (term.length - (length - 1)) % width])
+        out.push(term)
+        if (term.length >= limit) break
+    }
+    return out
+}
+
+let ordinal_walk_get_fs_batch = function(hiArr, effBase, maxLen) {
+    const unit = ordinal_walk_unit_fs_batch(hiArr, effBase, maxLen)
+    if (unit) return unit
     const fast = ordinal_walk_fs_batch_arr(hiArr, effBase, maxLen)
     if (fast) return fast
+    const general = typeof ordinal_walk_higher_fs_batch === "function"
+        ? ordinal_walk_higher_fs_batch(hiArr, effBase, maxLen) : null
+    if (general) return general
     const s = hiArr.join(",")
     const out = []
     for (let k = 1; k <= effBase; k++) {
@@ -1104,12 +1319,12 @@ function ordinal_walk_get_fs_batch(hiArr, effBase, maxLen) {
     return out
 }
 
-//Bounded LRU cache of DP memos & full 1,1 -> 1,3 step totals per (maxTerms, base).
+//Bounded LRU cache of DP memos & full 1,1 -> 1,4 step totals per (maxTerms, base).
 const ordinal_walk_engine_caches = new Map()
 const ORDINAL_WALK_MAX_MEMO = 150000
 
 function ordinal_walk_get_engine_cache(effMax, effBase) {
-    const key = effMax + "|" + effBase
+    const key = ORDINAL_WALK_CAP_STR + "|" + effMax + "|" + effBase
     let entry = ordinal_walk_engine_caches.get(key)
     if (entry) {
         ordinal_walk_engine_caches.delete(key)
@@ -1125,17 +1340,198 @@ function ordinal_walk_get_engine_cache(effMax, effBase) {
     return entry
 }
 
+// Below ε_0, a Y sequence is the preorder depth word of a Cantor-normal-
+// form forest. Base maximization bounds every hereditary coefficient by base.
+// Instead of visiting those forests, count them by size with generating
+// functions. If a[j] exponents have size j, the forest polynomial is
+//   product_j (1 + x^(j+1) + ... + x^(base*(j+1)))^a[j].
+// Its logarithmic derivative gives all coefficients in quadratic time, even
+// when the number of represented sequences is far beyond Number precision.
+const ordinal_walk_cnf_indexes = new WeakMap()
+const ORDINAL_WALK_CNF_MAX_TERMS = 256
+
+function ordinal_walk_make_cnf_index(maxTerms, base) {
+    const ranks = new Map()
+    const products = new Map()
+    const zero = () => new Array(maxTerms + 1).fill(0n)
+    // Keep the coefficient budget bounded when supporting larger term limits.
+    const maxEntries = Math.min(256, Math.max(16, Math.floor(32768 / (maxTerms + 1))))
+
+    function product(hist) {
+        const sums = zero()
+        for (let w = 1; w <= maxTerms; w++) {
+            const a = hist[w - 1]
+            if (a === 0n) continue
+            const contribution = BigInt(w) * a
+            for (let n = w; n <= maxTerms; n += w) sums[n] += contribution
+            // Avoid multiplying a potentially very large base unless it fits.
+            if (base < maxTerms / w) {
+                const bw = (base + 1) * w
+                for (let n = bw; n <= maxTerms; n += bw) {
+                    sums[n] -= BigInt(base + 1) * contribution
+                }
+            }
+        }
+        const out = zero()
+        out[0] = 1n
+        for (let n = 1; n <= maxTerms; n++) {
+            let sum = 0n
+            for (let k = 1; k <= n; k++) sum += sums[k] * out[n - k]
+            out[n] = sum / BigInt(n)
+        }
+        return out
+    }
+
+    // Histograms count strictly smaller hereditary CNFs, including zero.
+    // They are independent of a caller's prefix, and can be shared by all
+    // interval counters used during rank/select descent.
+    function rank(arr) {
+        const key = arr.join(',')
+        const cached = ranks.get(key)
+        if (cached) return cached
+        const hist = zero()
+        let offset = 0
+        let fixed = true
+        for (let i = 0; i < arr.length;) {
+            let end = i + 1
+            while (end < arr.length && arr[end] > 1) end++
+            const exponent = arr.slice(i + 1, end).map(v => v - 1)
+            const expKey = exponent.join(',')
+            const weight = end - i
+            let count = 1
+            let next = end
+            while (next + weight <= arr.length) {
+                let same = true
+                for (let j = 0; j < weight; j++) {
+                    if (arr[next + j] !== arr[i + j]) { same = false; break }
+                }
+                if (!same) break
+                count++
+                next += weight
+            }
+            const sub = rank(exponent)
+            let lower = products.get(expKey)
+            if (!lower) {
+                lower = product(sub.hist)
+                if (products.size < maxEntries) products.set(expKey, lower)
+            }
+            const maxDigit = sub.fixed ? Math.min(count - 1, base) : 0
+            for (let digit = 0; digit <= maxDigit && offset + digit * weight <= maxTerms; digit++) {
+                const shift = offset + digit * weight
+                for (let n = 0; n + shift <= maxTerms; n++) hist[n + shift] += lower[n]
+            }
+            if (!sub.fixed || count > base) { fixed = false; break }
+            offset += count * weight
+            i = next
+            if (offset > maxTerms) {
+                // Equality cannot contribute within this term budget.
+                fixed = false
+                break
+            }
+        }
+        const result = { hist, fixed }
+        if (ranks.size < maxEntries) ranks.set(key, result)
+        return result
+    }
+
+    // ε_0[base] is the tower of height base+1. That tower itself is
+    // excluded (it maximizes to ε_0). When its height exceeds the size
+    // budget, no forest we can represent can reach the bound.
+    let ceiling = null
+    function belowEpsilon() {
+        if (!ceiling) {
+            if (base + 2 <= maxTerms) {
+                ceiling = rank(Array.from({ length: base + 2 }, (_, i) => i + 1)).hist
+            } else {
+                // Unrestricted-height forests: coefficient n only depends
+                // on exponent sizes < n, so solve the Euler transform online.
+                const hist = zero()
+                const sums = zero()
+                hist[0] = 1n
+                for (let n = 1; n <= maxTerms; n++) {
+                    const contribution = BigInt(n) * hist[n - 1]
+                    for (let k = n; k <= maxTerms; k += n) sums[k] += contribution
+                    if (base < maxTerms / n) {
+                        const bn = (base + 1) * n
+                        for (let k = bn; k <= maxTerms; k += bn) sums[k] -= BigInt(base + 1) * contribution
+                    }
+                    let sum = 0n
+                    for (let k = 1; k <= n; k++) sum += sums[k] * hist[n - k]
+                    hist[n] = sum / BigInt(n)
+                }
+                ceiling = hist
+            }
+        }
+        return ceiling
+    }
+
+    const tower = base + 2 <= maxTerms
+        ? Array.from({ length: base + 2 }, (_, i) => i + 1) : null
+    function cumulative(arr, inclusive) {
+        const epsilon = arr.length === 3 && arr[0] === 1 && arr[1] === 2 && arr[2] === 4
+        const clamped = epsilon || (tower && ordinal_walk_arr_cmp(arr, tower) >= 0)
+        const r = clamped ? null : rank(arr)
+        const hist = clamped ? belowEpsilon() : r.hist
+        let total = 0n
+        for (const n of hist) total += n
+        if (inclusive && ((epsilon && maxTerms >= 3) || (!clamped && r.fixed && arr.length <= maxTerms))) total++
+        return total
+    }
+    return { cumulative }
+}
+
+function ordinal_walk_cnf_interval(lo, hi, inclusive, maxTerms, base, memo) {
+    // Keep tiny leaves on the existing O(1) path, and bound polynomial memory.
+    if (maxTerms > ORDINAL_WALK_CNF_MAX_TERMS || lo.length > 512) return null
+    const epsilon = [1, 2, 4]
+    if (ordinal_walk_arr_cmp(hi, epsilon) > 0) return null
+    // A depth word may only rise by one. ε_0 is the one special endpoint.
+    for (const arr of [lo, hi]) {
+        if (ordinal_walk_arr_cmp(arr, epsilon) === 0) continue
+        for (let i = 0; i < arr.length; i++) {
+            if (arr[i] > (i === 0 ? 1 : arr[i - 1] + 1)) return null
+        }
+    }
+    let indexes = ordinal_walk_cnf_indexes.get(memo)
+    if (!indexes) {
+        indexes = new Map()
+        ordinal_walk_cnf_indexes.set(memo, indexes)
+    }
+    const key = maxTerms + '|' + base
+    let index = indexes.get(key)
+    if (!index) {
+        index = ordinal_walk_make_cnf_index(maxTerms, base)
+        if (indexes.size >= 8) indexes.delete(indexes.keys().next().value)
+        indexes.set(key, index)
+    }
+    return index.cumulative(hi, inclusive) - index.cumulative(lo, true)
+}
+
+let ordinal_walk_now = function() {
+    return typeof performance !== "undefined" ? performance.now() : Date.now()
+}
+
 //Internal chunkable FS-tree interval counter shared by both step counting and
 //reverse "+N steps" descent. When `stopAt` (BigInt) is provided, aborts early
 //as soon as the lower bound `runningMin >= stopAt` without corrupting `memo`.
-function ordinal_walk_make_interval_counter(loArr, hiArr, inclHi, remMax, effBase, memo, stopAt = null) {
+let ordinal_walk_make_interval_counter = function(loArr, hiArr, inclHi, remMax, effBase, memo, stopAt = null, selectAt = null) {
+    let remaining = selectAt
+    let selection = null
     function memoSet(k, v) {
         if (k === null) return
         if (memo.size >= ORDINAL_WALK_MAX_MEMO) return
         memo.set(k, v)
     }
 
-    function prepare(lo, hi, incl, rem) {
+    function prepare(lo, hi, incl, rem, prefix = []) {
+        const result = prepareCount(lo, hi, incl, rem, prefix)
+        if (selectAt !== null && typeof result === "bigint" && remaining <= result) {
+            selection = { lo, hi, incl, rem, prefix, remaining }
+        }
+        return result
+    }
+
+    function prepareCount(lo, hi, incl, rem, prefix) {
         while (true) {
             if (rem <= 0) return 0n
             if (ordinal_walk_arr_cmp(lo, hi) >= 0) return 0n
@@ -1162,10 +1558,45 @@ function ordinal_walk_make_interval_counter(loArr, hiArr, inclHi, remMax, effBas
                 }
             }
             if (stripP !== -1) {
+                if (selectAt !== null) prefix = prefix.concat(hi.slice(0, stripP))
                 lo = lo.slice(stripP)
                 hi = hi.slice(stripP)
                 rem -= stripP
                 continue
+            }
+
+            // Batch nearby penultimate-column buckets without building a
+            // stack frame and FS tree for each predecessor. The bounded run
+            // keeps a single prepare() call short enough for UI time slicing.
+            if (hi.length === rem - 1 && lcp === rem - 2) {
+                const low = lo.length > lcp ? lo[lcp] : 0
+                const high = hi[lcp]
+                if (high - low > 32) {
+                    // Partition large terminal ranges into bounded sum blocks
+                    // instead of constructing an FS frame for each predecessor.
+                    // Explicit ordered children preserve selection and progress.
+                    const mid = hi.slice()
+                    mid[lcp] = low + 32
+                    return {
+                        key: null, acc: 0n, idx: 0, prefix,
+                        children: [[lo, mid, true, rem], [mid, hi, incl, rem]],
+                    }
+                }
+                if (high - low > 1 && high - low <= 32) {
+                    const candidate = hi.slice()
+                    let total = 0n, supported = true
+                    for (let value = low + 1; value <= high; value++) {
+                        let upper = 0
+                        if (value > 1) {
+                            candidate[lcp] = value
+                            upper = ordinal_walk_tail_upper(candidate, effBase)
+                            if (upper === null) { supported = false; break }
+                        }
+                        const subtract = value === low + 1 && lo.length >= rem ? lo[rem - 1] : 0
+                        total += BigInt(Math.max(0, upper - subtract)) + 1n
+                    }
+                    if (supported) return total - (incl ? 0n : 1n)
+                }
             }
 
             //O(1)-FS leaf shortcut at length rem - 1 when lo starts with [pre, v - 1].
@@ -1173,30 +1604,33 @@ function ordinal_walk_make_interval_counter(loArr, hiArr, inclHi, remMax, effBas
                 const v = hi[rem - 2]
                 const loTail = lo.length >= rem - 1 ? lo[rem - 2] : 0
                 if (loTail === v - 1) {
-                    const batch = ordinal_walk_get_fs_batch(hi, effBase, rem)
-                    const cLast = batch[batch.length - 1]
-                    if (cLast.length >= rem) {
+                    const upper = ordinal_walk_tail_upper(hi, effBase)
+                    if (upper !== null) {
                         const loVal = lo.length >= rem ? lo[rem - 1] : 0
-                        const hiVal = cLast[rem - 1]
-                        const isBaseExact = (batch.length === effBase && cLast.length === rem)
-                        const upper = isBaseExact ? hiVal - 1 : hiVal
                         const sub = upper > loVal ? BigInt(upper - loVal) : 0n
                         return sub + (incl ? 1n : 0n)
                     }
                 }
             }
 
+            if (rem - lcp >= 5) {
+                const bulk = ordinal_walk_cnf_interval(lo, hi, incl, rem, effBase, memo)
+                if (bulk !== null) return bulk
+            }
+
             const canMemo = hi.length < rem - 1
             const key = canMemo ? (lo.join(",") + "|" + hi.join(",") + "|" + (incl ? "1" : "0") + "|" + rem) : null
             if (key !== null) {
                 const cached = memo.get(key)
-                if (cached !== undefined) return cached
+                // A cached interval containing the requested rank cannot be
+                // skipped: descend through it, reusing its children's totals.
+                if (cached !== undefined && (selectAt === null || cached < remaining)) return cached
             }
 
             const pre = hi.slice(0, -1)
             if (pre.length > 0 && ordinal_walk_arr_cmp(lo, pre) < 0) {
                 return {
-                    key, acc: 0n, idx: 0,
+                    key, acc: 0n, idx: 0, prefix,
                     children: [
                         [lo, pre, true, rem],
                         [pre, hi, incl, rem],
@@ -1214,7 +1648,7 @@ function ordinal_walk_make_interval_counter(loArr, hiArr, inclHi, remMax, effBas
             const stepDown = pre.concat([vLast - 1])
             if (ordinal_walk_arr_cmp(lo, stepDown) < 0) {
                 return {
-                    key, acc: 0n, idx: 0,
+                    key, acc: 0n, idx: 0, prefix,
                     children: [
                         [lo, stepDown, true, rem],
                         [stepDown, hi, incl, rem],
@@ -1239,7 +1673,10 @@ function ordinal_walk_make_interval_counter(loArr, hiArr, inclHi, remMax, effBas
                 memoSet(key, baseAcc)
                 return baseAcc
             }
-            return { key, acc: baseAcc, idx: 0, children }
+            return {
+                key, acc: selectAt === null ? baseAcc : 0n, idx: 0, children, prefix,
+                self: selectAt !== null && baseAcc > 0n ? prefix.concat(hi) : null,
+            }
         }
     }
 
@@ -1250,6 +1687,7 @@ function ordinal_walk_make_interval_counter(loArr, hiArr, inclHi, remMax, effBas
     const init = prepare(loArr, hiArr, inclHi, remMax)
     if (typeof init === "bigint") {
         finalVal = init
+        if (selectAt !== null && !selection) remaining -= init
         if (stopAt !== null && init >= stopAt) exceeded = true
     } else {
         runningMin = init.acc
@@ -1262,12 +1700,25 @@ function ordinal_walk_make_interval_counter(loArr, hiArr, inclHi, remMax, effBas
     }
 
     return {
-        step(budget = Infinity) {
+        step(budget = Infinity, deadline = Infinity) {
             let used = 0
-            while (stack.length > 0 && used < budget) {
+            while (!selection && stack.length > 0 && used < budget) {
+                if ((used & 63) === 0 && ordinal_walk_now() >= deadline) break
                 used++
                 const top = stack[stack.length - 1]
                 if (top.idx >= top.children.length) {
+                    // The interval's upper endpoint follows all FS children
+                    // in ordinal order; do not count it ahead of those children.
+                    if (top.self) {
+                        if (remaining === 1n) {
+                            selection = { sequence: top.self }
+                            break
+                        }
+                        remaining--
+                        runningMin++
+                        top.acc++
+                        top.self = null
+                    }
                     memoSet(top.key, top.acc)
                     stack.pop()
                     if (stack.length > 0) {
@@ -1279,31 +1730,166 @@ function ordinal_walk_make_interval_counter(loArr, hiArr, inclHi, remMax, effBas
                     continue
                 }
                 const ch = top.children[top.idx++]
-                const res = prepare(ch[0], ch[1], ch[2], ch[3])
+                const res = prepare(ch[0], ch[1], ch[2], ch[3], top.prefix)
+                if (selection) break
                 if (typeof res === "bigint") {
+                    if (selectAt !== null) remaining -= res
                     top.acc += res
                     runningMin += res
                     if (stopAt !== null && runningMin >= stopAt) {
                         exceeded = true
                         stack.length = 0
-                        return { done: true, exceeded: true, val: runningMin, used }
+                        return { done: true, exceeded: true, val: runningMin, used, countedSteps: runningMin }
                     }
                 } else {
                     runningMin += res.acc
                     if (stopAt !== null && runningMin >= stopAt) {
                         exceeded = true
                         stack.length = 0
-                        return { done: true, exceeded: true, val: runningMin, used }
+                        return { done: true, exceeded: true, val: runningMin, used, countedSteps: runningMin }
                     }
                     stack.push(res)
                 }
             }
+            const countedSteps = selectAt !== null ? selectAt - remaining : (finalVal ?? runningMin)
+            if (selection) return { done: true, selection, used, countedSteps }
             if (stack.length === 0) {
-                return { done: true, exceeded, val: finalVal, used }
+                return { done: true, exceeded, val: finalVal, used, countedSteps }
             }
-            return { done: false, exceeded: false, val: null, used }
+            return { done: false, exceeded: false, val: null, used, countedSteps }
         },
     }
+}
+
+// In an untruncated hereditary base B=base+1 walk below ε_0, replacing
+// ω with B maps each fixed point to its natural-number index. We can use this
+// index directly ONLY after proving that every point up to the desired index
+// fits the requested term budget. This avoids the old >128-term performance
+// cliff without ignoring the user's length limit or altering their settings.
+const ORDINAL_WALK_HEREDITARY_LIMIT = 1n << 512n
+const ORDINAL_WALK_DIRECT_OUTPUT_LIMIT = 4096
+
+function ordinal_walk_make_hereditary_index(base) {
+    if (!Number.isSafeInteger(base) || base < 2) return null
+    const B = BigInt(base) + 1n
+    const limit = ORDINAL_WALK_HEREDITARY_LIMIT
+    const sizes = new Map([[0n, 0n]])
+    function powCapped(exponent, cap) {
+        let value = 1n, power = B
+        while (exponent > 0n) {
+            if (exponent & 1n) {
+                value *= power
+                if (value >= cap) return cap
+            }
+            exponent >>= 1n
+            if (exponent > 0n) {
+                power *= power
+                if (power > cap) power = cap
+            }
+        }
+        return value
+    }
+    function rank(arr) {
+        if (arr.length > 512) return null
+        function forest(from, to, depth) {
+            let value = 0n, previous = null, coefficient = 0
+            for (let i = from; i < to;) {
+                if (arr[i] !== depth) return null
+                let end = i + 1
+                while (end < to && arr[end] > depth) end++
+                const exponent = forest(i + 1, end, depth + 1)
+                if (exponent === null || (previous !== null && exponent > previous)) return null
+                coefficient = exponent === previous ? coefficient + 1 : 1
+                if (coefficient > base) return null
+                previous = exponent
+                value += powCapped(exponent, limit)
+                if (value >= limit) return null
+                i = end
+            }
+            return value
+        }
+        return forest(0, arr.length, 1)
+    }
+    function size(n) {
+        const cached = sizes.get(n)
+        if (cached !== undefined) return cached
+        let total = 0n, index = 0n
+        for (let rest = n; rest > 0n; rest /= B, index++) {
+            total += (rest % B) * (1n + size(index))
+        }
+        sizes.set(n, total)
+        return total
+    }
+    function maxPrefixSize(n) {
+        const digits = [], lower = [0n]
+        for (let rest = n; rest > 0n; rest /= B) digits.push(rest % B)
+        for (let i = 0; i < digits.length; i++) {
+            lower.push(lower[i] + BigInt(base) * (1n + size(BigInt(i))))
+        }
+        let maximum = 0n, prefix = 0n
+        // A smaller leading digit permits every lower digit to be maximal.
+        // Consider every first differing digit, then equality with n itself.
+        for (let i = digits.length - 1; i >= 0; i--) {
+            const weight = 1n + size(BigInt(i))
+            if (digits[i] > 0n) {
+                const candidate = prefix + (digits[i] - 1n) * weight + lower[i]
+                if (candidate > maximum) maximum = candidate
+            }
+            prefix += digits[i] * weight
+        }
+        return prefix > maximum ? prefix : maximum
+    }
+    function beforeEpsilon(n) {
+        let tower = 1n
+        const cap = n + 1n
+        for (let height = 0; height <= base; height++) {
+            tower = powCapped(tower, cap)
+            if (tower >= cap) return true
+        }
+        return false
+    }
+    function fits(n, terms) {
+        return n < limit && beforeEpsilon(n) && maxPrefixSize(n) <= BigInt(terms)
+    }
+    function sequence(n) {
+        if (size(n) > BigInt(ORDINAL_WALK_DIRECT_OUTPUT_LIMIT)) return null
+        function forest(value, depth) {
+            const digits = []
+            for (let rest = value; rest > 0n; rest /= B) digits.push(Number(rest % B))
+            const out = []
+            for (let i = digits.length - 1; i >= 0; i--) {
+                if (!digits[i]) continue
+                const block = [depth, ...forest(BigInt(i), depth + 1)]
+                for (let k = 0; k < digits[i]; k++) out.push(...block)
+            }
+            return out
+        }
+        return forest(n, 1)
+    }
+    return { rank, size, maxPrefixSize, fits, sequence }
+}
+
+function ordinal_walk_direct_advance(start, steps, maxTerms, base) {
+    const index = ordinal_walk_make_hereditary_index(base)
+    if (!index || start.length > maxTerms) return null
+    const from = index.rank(start)
+    if (from === null) return null
+    const to = from + steps
+    if (!index.fits(to, maxTerms)) return null
+    return index.sequence(to)
+}
+
+function ordinal_walk_direct_count(start, target, maxTerms, base) {
+    const index = ordinal_walk_make_hereditary_index(base)
+    if (!index || start.length > maxTerms || target.length > maxTerms) return null
+    const from = index.rank(start), to = index.rank(target)
+    if (from === null || to === null || to < from || !index.fits(to, maxTerms)) return null
+    return to - from
+}
+
+function ordinal_walk_finished_worker(result) {
+    const tick = { done: true, result, work: 0, countedSteps: result.steps }
+    return { step() { return tick } }
 }
 
 //Create an incremental, exact BigInt step counter for the +1 walk from `start`
@@ -1316,7 +1902,7 @@ function ordinal_walk_create_counter(start, target, maxTerms = ordinal_walk_limi
     if (!parsedStart.ok) {
         return {
             step() {
-                return { done: true, result: { status: "invalid_start", reason: parsedStart.reason }, work: 0 }
+                return { done: true, result: { status: "invalid_start", reason: parsedStart.reason }, work: 0, countedSteps: 0n }
             },
         }
     }
@@ -1324,7 +1910,7 @@ function ordinal_walk_create_counter(start, target, maxTerms = ordinal_walk_limi
     if (!parsedTarget.ok) {
         return {
             step() {
-                return { done: true, result: { status: "invalid_target", reason: parsedTarget.reason }, work: 0 }
+                return { done: true, result: { status: "invalid_target", reason: parsedTarget.reason }, work: 0, countedSteps: 0n }
             },
         }
     }
@@ -1333,7 +1919,7 @@ function ordinal_walk_create_counter(start, target, maxTerms = ordinal_walk_limi
     if (!isFinite(effMax) || effMax < 2) {
         return {
             step() {
-                return { done: true, result: { status: "invalid_max_terms" }, work: 0 }
+                return { done: true, result: { status: "invalid_max_terms" }, work: 0, countedSteps: 0n }
             },
         }
     }
@@ -1341,7 +1927,7 @@ function ordinal_walk_create_counter(start, target, maxTerms = ordinal_walk_limi
     if (!isFinite(effBase) || effBase < 2) {
         return {
             step() {
-                return { done: true, result: { status: "invalid_base" }, work: 0 }
+                return { done: true, result: { status: "invalid_base" }, work: 0, countedSteps: 0n }
             },
         }
     }
@@ -1365,6 +1951,7 @@ function ordinal_walk_create_counter(start, target, maxTerms = ordinal_walk_limi
                         base: effBase,
                     },
                     work: 0,
+                    countedSteps: 0n,
                 }
             },
         }
@@ -1383,6 +1970,7 @@ function ordinal_walk_create_counter(start, target, maxTerms = ordinal_walk_limi
                         base: effBase,
                     },
                     work: 0,
+                    countedSteps: 0n,
                 }
             },
         }
@@ -1392,14 +1980,40 @@ function ordinal_walk_create_counter(start, target, maxTerms = ordinal_walk_limi
     const skippedTarget = effTargetStr !== targetStr
     const startArr = parsedStart.arr
     const targetArr = effTargetStr.split(",").map(Number)
+    if (effMax > 128) {
+        const direct = ordinal_walk_direct_count(startArr, targetArr, effMax, effBase)
+        if (direct !== null) return ordinal_walk_finished_worker({
+            status: "ok", steps: direct, start: startStr, target: targetStr,
+            effectiveTarget: effTargetStr, skippedTarget, maxTerms: effMax, base: effBase,
+        })
+    }
     const memo = sharedMemo || new Map()
-    const sub = ordinal_walk_make_interval_counter(startArr, targetArr, true, effMax, effBase, memo, null)
-    let work = 0
+    const fallback = () => ordinal_walk_make_interval_counter(startArr, targetArr, true, effMax, effBase, memo, null)
+    const tryCompiled = () => typeof ordinal_walk_compiled_counter === "function"
+        ? ordinal_walk_compiled_counter(startArr, targetArr, effMax, effBase, fallback) : null
+    const compiled = tryCompiled()
+    let sub = compiled || fallback()
+    let attempted = !!compiled, proven = 0n, work = 0
 
     return {
-        step(budget = Infinity) {
-            const tick = sub.step(budget)
+        get workBudgetScale() { return sub.compiled ? 8 : 1 },
+        get engine() {
+            if (sub.compiled) return "compiled"
+            return typeof ordinal_walk_higher_fs_batch === "function" && Number.isSafeInteger(effBase) && effMax <= 128 &&
+                ordinal_walk_arr_cmp(targetArr, ORDINAL_WALK_1D_CAP) > 0
+                ? "batched JavaScript" : "JavaScript"
+        },
+        step(budget = Infinity, deadline = Infinity) {
+            // Loading is optional and non-blocking. A job started before the
+            // module arrived can upgrade on its next slice; keep the proven
+            // progress lower bound while the faster engine catches up.
+            if (!attempted) {
+                const ready = tryCompiled()
+                if (ready) { sub = ready; attempted = true }
+            }
+            const tick = sub.step(budget, deadline)
             work += tick.used
+            if (tick.countedSteps > proven) proven = tick.countedSteps
             if (tick.done) {
                 return {
                     done: true,
@@ -1414,9 +2028,10 @@ function ordinal_walk_create_counter(start, target, maxTerms = ordinal_walk_limi
                         base: effBase,
                     },
                     work,
+                    countedSteps: tick.val,
                 }
             }
-            return { done: false, result: null, work }
+            return { done: false, result: null, work, countedSteps: proven }
         },
     }
 }
@@ -1426,22 +2041,66 @@ function ordinal_walk_count_steps(start, target, maxTerms = ordinal_walk_limit()
     const counter = ordinal_walk_create_counter(start, target, maxTerms, base)
     const tick = counter.step(maxWork > 0 ? maxWork : Infinity)
     if (!tick.done) {
-        return { status: "limit_exceeded", work: tick.work }
+        return { status: "limit_exceeded", work: tick.work, countedSteps: tick.countedSteps }
     }
     return tick.result
+}
+
+// Select a large step index in one ordered traversal. Completed left-hand
+// intervals are skipped once; unlike repeated stopAt probes, their partial
+// counts are never thrown away and recomputed at every ancestor.
+function ordinal_walk_create_selector(start, startArr, steps, maxTerms, base, memo) {
+    const counter = ordinal_walk_make_interval_counter(startArr, ORDINAL_WALK_CAP, true, maxTerms, base, memo, null, steps)
+    let selectorWork = 0, skipped = 0n, descent = null, result = null, descentWork = 0
+    function finish(sequence, stepsToCap = null) {
+        result = {
+            status: stepsToCap === null ? "ok" : "exceeds_cap",
+            start, result: sequence, steps, maxTerms, base,
+        }
+        if (stepsToCap !== null) result.stepsToCap = stepsToCap
+    }
+    return {
+        step(budget = Infinity, deadline = Infinity) {
+            if (!result && !descent) {
+                const tick = counter.step(budget, deadline)
+                selectorWork += tick.used
+                skipped = tick.countedSteps
+                if (tick.done) {
+                    if (!tick.selection) finish(ORDINAL_WALK_CAP_STR, tick.val)
+                    else if (tick.selection.sequence) finish(tick.selection.sequence.join(","))
+                    else {
+                        descent = ordinal_walk_create_advancer(start, tick.selection.remaining, maxTerms, base, memo, tick.selection)
+                    }
+                }
+                budget -= tick.used
+            }
+            let countedSteps = skipped
+            if (descent && !result) {
+                const tick = descent.step(Math.max(0, budget), deadline)
+                descentWork = tick.work
+                countedSteps += tick.countedSteps
+                if (tick.done) {
+                    if (tick.result.status === "ok") finish(tick.result.result)
+                    else finish(ORDINAL_WALK_CAP_STR, skipped + tick.result.stepsToCap)
+                }
+            }
+            if (result) countedSteps = result.status === "ok" ? steps : result.stepsToCap
+            return { done: result !== null, result, work: selectorWork + descentWork, countedSteps }
+        },
+    }
 }
 
 //Create an incremental, exact "+N steps" advancer: starting from `start`, find
 //the exact sequence reached after `steps` presses of `+1` under `maxTerms` and
 //`base` (without walking step-by-step). Uses left-to-right FS-tree descent with
 //`runningMin >= remK` early pruning so small/medium N finish in milliseconds
-//even when the full 1,1 -> 1,3 walk has astronomically many steps.
-function ordinal_walk_create_advancer(start, steps, maxTerms = ordinal_walk_limit(), base = ordinal_walk_base_limit(), sharedMemo = null) {
+//even when the full 1,1 -> 1,4 walk has astronomically many steps.
+function ordinal_walk_create_advancer(start, steps, maxTerms = ordinal_walk_limit(), base = ordinal_walk_base_limit(), sharedMemo = null, range = null) {
     const parsedStart = ordinal_walk_parse_sequence(start)
     if (!parsedStart.ok) {
         return {
             step() {
-                return { done: true, result: { status: "invalid_start", reason: parsedStart.reason }, work: 0 }
+                return { done: true, result: { status: "invalid_start", reason: parsedStart.reason }, work: 0, countedSteps: 0n }
             },
         }
     }
@@ -1449,7 +2108,7 @@ function ordinal_walk_create_advancer(start, steps, maxTerms = ordinal_walk_limi
     if (!parsedSteps.ok) {
         return {
             step() {
-                return { done: true, result: { status: "invalid_steps", reason: parsedSteps.reason }, work: 0 }
+                return { done: true, result: { status: "invalid_steps", reason: parsedSteps.reason }, work: 0, countedSteps: 0n }
             },
         }
     }
@@ -1458,7 +2117,7 @@ function ordinal_walk_create_advancer(start, steps, maxTerms = ordinal_walk_limi
     if (!isFinite(effMax) || effMax < 2) {
         return {
             step() {
-                return { done: true, result: { status: "invalid_max_terms" }, work: 0 }
+                return { done: true, result: { status: "invalid_max_terms" }, work: 0, countedSteps: 0n }
             },
         }
     }
@@ -1466,7 +2125,7 @@ function ordinal_walk_create_advancer(start, steps, maxTerms = ordinal_walk_limi
     if (!isFinite(effBase) || effBase < 2) {
         return {
             step() {
-                return { done: true, result: { status: "invalid_base" }, work: 0 }
+                return { done: true, result: { status: "invalid_base" }, work: 0, countedSteps: 0n }
             },
         }
     }
@@ -1487,18 +2146,31 @@ function ordinal_walk_create_advancer(start, steps, maxTerms = ordinal_walk_limi
                         base: effBase,
                     },
                     work: 0,
+                    countedSteps: 0n,
                 }
             },
         }
     }
 
+    if (!range && effMax > 128) {
+        const direct = ordinal_walk_direct_advance(parsedStart.arr, targetSteps, effMax, effBase)
+        if (direct !== null) return ordinal_walk_finished_worker({
+            status: "ok", start: startStr, result: direct.join(","), steps: targetSteps,
+            maxTerms: effMax, base: effBase,
+        })
+    }
     const memo = sharedMemo || new Map()
+    // Small jumps benefit from early probes; large jumps avoid repeated
+    // ancestor probes with a single pass. `range` is an internal leaf handoff.
+    if (!range && targetSteps >= 100000n) {
+        return ordinal_walk_create_selector(startStr, parsedStart.arr, targetSteps, effMax, effBase, memo)
+    }
     let totalWork = 0
-    let prefix = []
-    let loArr = parsedStart.arr
-    let hiArr = ORDINAL_WALK_CAP.slice()
-    let inclHi = true
-    let remMax = effMax
+    let prefix = range ? range.prefix : []
+    let loArr = range ? range.lo : parsedStart.arr
+    let hiArr = range ? range.hi : ORDINAL_WALK_CAP.slice()
+    let inclHi = range ? range.incl : true
+    let remMax = range ? range.rem : effMax
     let remK = targetSteps
     let consumed = 0n
     let pendingChildren = null
@@ -1522,7 +2194,7 @@ function ordinal_walk_create_advancer(start, steps, maxTerms = ordinal_walk_limi
         doneResult = {
             status: "exceeds_cap",
             start: startStr,
-            result: "1,3",
+            result: ORDINAL_WALK_CAP_STR,
             steps: targetSteps,
             stepsToCap,
             maxTerms: effMax,
@@ -1571,13 +2243,9 @@ function ordinal_walk_create_advancer(start, steps, maxTerms = ordinal_walk_limi
                 const v = hiArr[remMax - 2]
                 const loTail = loArr.length >= remMax - 1 ? loArr[remMax - 2] : 0
                 if (loTail === v - 1) {
-                    const batch = ordinal_walk_get_fs_batch(hiArr, effBase, remMax)
-                    const cLast = batch[batch.length - 1]
-                    if (cLast.length >= remMax) {
+                    const upper = ordinal_walk_tail_upper(hiArr, effBase)
+                    if (upper !== null) {
                         const loVal = loArr.length >= remMax ? loArr[remMax - 1] : 0
-                        const hiVal = cLast[remMax - 1]
-                        const isBaseExact = (batch.length === effBase && cLast.length === remMax)
-                        const upper = isBaseExact ? hiVal - 1 : hiVal
                         const sub = upper > loVal ? BigInt(upper - loVal) : 0n
                         const totalHere = sub + (inclHi ? 1n : 0n)
                         if (remK <= sub) {
@@ -1642,14 +2310,15 @@ function ordinal_walk_create_advancer(start, steps, maxTerms = ordinal_walk_limi
     }
 
     return {
-        step(budget = Infinity) {
+        step(budget = Infinity, deadline = Infinity) {
             let remBudget = budget
             while (doneResult === null && remBudget > 0) {
+                if (ordinal_walk_now() >= deadline) break
                 if (!activeSub) {
                     advanceDescent()
                     if (doneResult !== null) break
                 }
-                const tick = activeSub.step(remBudget)
+                const tick = activeSub.step(remBudget, deadline)
                 totalWork += tick.used
                 remBudget -= Math.max(1, tick.used)
                 if (!tick.done) break
@@ -1685,8 +2354,9 @@ function ordinal_walk_create_advancer(start, steps, maxTerms = ordinal_walk_limi
                 }
             }
             return doneResult !== null
-                ? { done: true, result: doneResult, work: totalWork }
-                : { done: false, result: null, work: totalWork }
+                ? { done: true, result: doneResult, work: totalWork,
+                    countedSteps: doneResult.status === "ok" ? targetSteps : doneResult.stepsToCap }
+                : { done: false, result: null, work: totalWork, countedSteps: consumed }
         },
     }
 }
@@ -1696,25 +2366,25 @@ function ordinal_walk_advance_steps(start, steps, maxTerms = ordinal_walk_limit(
     const advancer = ordinal_walk_create_advancer(start, steps, maxTerms, base)
     const tick = advancer.step(maxWork > 0 ? maxWork : Infinity)
     if (!tick.done) {
-        return { status: "limit_exceeded", work: tick.work }
+        return { status: "limit_exceeded", work: tick.work, countedSteps: tick.countedSteps }
     }
     return tick.result
 }
 
-//Pure, side-effect-free LNGI numeric value in [2, 4] for a standard ω-Y
-//sequence <= 1,3 (matches search_time() without mutating Analyzer DOM).
+//Pure, side-effect-free LNGI numeric value in [2, 5] for a standard ω-Y
+//sequence <= 1,4 (matches search_time() without mutating Analyzer DOM).
 function ordinal_walk_lngi_value(seqOrArr) {
     const l = Array.isArray(seqOrArr) ? seqOrArr : String(seqOrArr).split(",").map(Number)
     if (l.length < 2) return 2
     let r = l[1] + 1
-    if (l.length === 2) return Math.max(2, Math.min(4, r))
+    if (l.length === 2) return Math.max(2, Math.min(ORDINAL_WALK_LNGI_CEILING, r))
     let seq = `1,${l[1] + 1}`
     let i = 1
     let check = 2
     let safe = 1
     while (i > 1e-14) {
         const aseq = seq
-        const expanded = Y_Sequence.fs(seq, safe + 1).split(",").slice(0, check + safe)
+        const expanded = ordinal_walk_raw_fs_prefix(seq, safe + 1, check + safe)
         const d = Number(expanded[expanded.length - 1]) - l[check + safe - 1]
         if (d < 0) return null
         i = i / (2 ** (d + 1))
@@ -1730,13 +2400,13 @@ function ordinal_walk_lngi_value(seqOrArr) {
         }
         if (l.length === check + safe - 1) break
     }
-    return Math.max(2, Math.min(4, r))
+    return Math.max(2, Math.min(ORDINAL_WALK_LNGI_CEILING, r))
 }
 
 function ordinal_walk_lngi_percent(seqOrArr) {
     const val = ordinal_walk_lngi_value(seqOrArr)
     if (val === null || !isFinite(val)) return null
-    return Math.max(0, Math.min(100, (val - 2) * 50))
+    return Math.max(0, Math.min(100, (val - 2) / (ORDINAL_WALK_LNGI_CEILING - 2) * 100))
 }
 
 function ordinal_compare_format_pct(pct) {
@@ -1768,6 +2438,34 @@ let ordinal_compare_mode = "count"
 let ordinal_compare_job_id = 0
 let ordinal_compare_timer = null
 let ordinal_compare_share_timer = null
+let ordinal_compare_channel = null
+let ordinal_compare_next_task = 0
+const ordinal_compare_tasks = new Map()
+
+// Message tasks yield to the browser without the 4 ms minimum delay imposed
+// on deeply nested setTimeout calls. Keep a cancellable timeout fallback.
+function ordinal_compare_schedule(callback) {
+    if (typeof MessageChannel !== "function") return setTimeout(callback, 0)
+    if (!ordinal_compare_channel) {
+        ordinal_compare_channel = new MessageChannel()
+        ordinal_compare_channel.port1.onmessage = event => {
+            const task = ordinal_compare_tasks.get(event.data)
+            ordinal_compare_tasks.delete(event.data)
+            if (task) task()
+        }
+    }
+    const id = ++ordinal_compare_next_task
+    ordinal_compare_tasks.set(id, callback)
+    ordinal_compare_channel.port2.postMessage(id)
+    return { messageTask: id }
+}
+
+function ordinal_compare_clear_schedule(handle) {
+    if (handle && typeof handle === "object" && "messageTask" in handle) {
+        ordinal_compare_tasks.delete(handle.messageTask)
+    } else if (typeof clearTimeout === "function") clearTimeout(handle)
+}
+
 
 function ordinal_compare_set_running(running) {
     const cancelBtn = document.getElementById("compare_cancel")
@@ -1804,7 +2502,7 @@ function ordinal_compare_preview_one(inputId, previewId) {
     const parsed = ordinal_walk_parse_sequence(raw)
     if (!parsed.ok) {
         let msg = "Invalid sequence"
-        if (parsed.reason === "above_cap") msg = "Exceeds walk limit 1,3"
+        if (parsed.reason === "above_cap") msg = "Exceeds walk limit 1,4"
         else if (parsed.reason === "non_standard") msg = "Not a standard ω-Y sequence"
         previewEl.innerHTML = `<span class="compare-preview-invalid">${ordinal_compare_escape(msg)}</span>`
         return
@@ -1813,7 +2511,7 @@ function ordinal_compare_preview_one(inputId, previewId) {
     const pct = ordinal_walk_lngi_percent(parsed.arr)
     const parts = []
     if (notation) parts.push(`<span class="compare-result-notation">${notation}</span>`)
-    if (pct !== null) parts.push(`<span class="compare-result-pct">(${ordinal_compare_format_pct(pct)} to 1,3)</span>`)
+    if (pct !== null) parts.push(`<span class="compare-result-pct">(${ordinal_compare_format_pct(pct)} to 1,4)</span>`)
     previewEl.innerHTML = parts.join(" ")
 }
 
@@ -1875,7 +2573,7 @@ function ordinal_compare_open_in_analyzer(seq) {
 
 function ordinal_compare_seq_row_html(label, seq, pct) {
     const notation = ordinal_compare_notation_html(seq)
-    const pctStr = pct !== null ? ` <span class="compare-result-pct">(${ordinal_compare_format_pct(pct)} to 1,3)</span>` : ""
+    const pctStr = pct !== null ? ` <span class="compare-result-pct">(${ordinal_compare_format_pct(pct)} to 1,4)</span>` : ""
     const notationStr = notation ? ` <span class="compare-result-notation">= ${notation}</span>` : ""
     return `<div class="compare-result-row"><span class="compare-result-row-label">${ordinal_compare_escape(label)}:</span><span class="compare-result-seq">${ordinal_compare_escape(seq)}</span>${notationStr}${pctStr}</div>`
 }
@@ -1886,7 +2584,7 @@ function ordinal_compare_progress_bar_html(startPct, endPct, shareText) {
     const width = Math.max(0, right - left)
     const delta = endPct !== null && startPct !== null ? Math.max(0, endPct - startPct) : null
     const lngiLabel = (startPct !== null && endPct !== null)
-        ? `Ordinal progress (1,1 → 1,3): ${ordinal_compare_format_pct(startPct)} → ${ordinal_compare_format_pct(endPct)} (+${ordinal_compare_format_pct(delta)})`
+        ? `Ordinal progress (1,1 → 1,4): ${ordinal_compare_format_pct(startPct)} → ${ordinal_compare_format_pct(endPct)} (+${ordinal_compare_format_pct(delta)})`
         : ""
     return (
         `<div class="compare-progress-wrap">` +
@@ -1905,7 +2603,7 @@ function ordinal_compare_progress_bar_html(startPct, endPct, shareText) {
 function ordinal_compare_share_text(steps, fullWalkSteps, prefixLabel = "Walk share") {
     if (fullWalkSteps === null || fullWalkSteps === undefined) return ""
     const pct = ordinal_compare_format_ratio_pct(steps, fullWalkSteps)
-    return `${prefixLabel}: ${pct} of ${ordinal_compare_format_bigint(fullWalkSteps)} total steps (1,1 → 1,3)`
+    return `${prefixLabel}: ${pct} of ${ordinal_compare_format_bigint(fullWalkSteps)} total steps (1,1 → 1,4)`
 }
 
 function ordinal_compare_render_validation_error(res) {
@@ -1916,7 +2614,7 @@ function ordinal_compare_render_validation_error(res) {
         const label = res.status === "invalid_start" ? "Start" : "Target"
         let msg
         if (res.reason === "empty") msg = `Please enter a ${label.toLowerCase()} ω-Y sequence (for example, 1,1).`
-        else if (res.reason === "above_cap") msg = `${label} sequence exceeds the walk limit 1,3.`
+        else if (res.reason === "above_cap") msg = `${label} sequence exceeds the walk limit 1,4.`
         else if (res.reason === "non_standard") msg = `${label} sequence is not a standard ω-Y sequence.`
         else msg = `${label} sequence must be comma-separated positive integers with at least 2 terms (for example, 1,2).`
         resultEl.innerHTML = `<div class="compare-result-error">${ordinal_compare_escape(msg)}</div>`
@@ -2002,7 +2700,7 @@ function ordinal_compare_render_advance_result(res, fullWalkSteps = null) {
     if (res.status === "ok") {
         const stepsFmt = ordinal_compare_format_bigint(res.steps)
         const unit = res.steps === 1n ? "step" : "steps"
-        const sharePrefix = res.start === "1,1" ? "Position on 1,1 → 1,3" : "Step span"
+        const sharePrefix = res.start === "1,1" ? "Position on 1,1 → 1,4" : "Step span"
         const shareText = res.steps > 0n ? ordinal_compare_share_text(res.steps, fullWalkSteps, sharePrefix) : ""
         const html =
             `<div class="compare-result-header">` +
@@ -2029,34 +2727,34 @@ function ordinal_compare_render_advance_result(res, fullWalkSteps = null) {
         const shareText = res.stepsToCap > 0n ? ordinal_compare_share_text(res.stepsToCap, fullWalkSteps) : ""
         const html =
             `<div class="compare-result-header">` +
-            `<div class="compare-result-steps">1,3 (walk limit reached)</div>` +
+            `<div class="compare-result-steps">1,4 (walk limit reached)</div>` +
             `<div class="compare-result-meta">Maximum terms: ${res.maxTerms}, Base: ${res.base}</div>` +
             `</div>` +
             `<div class="compare-result-grid">` +
             ordinal_compare_seq_row_html("Start", res.start, startPct) +
-            ordinal_compare_seq_row_html("Cap", "1,3", 100) +
+            ordinal_compare_seq_row_html("Cap", "1,4", 100) +
             `</div>` +
             ordinal_compare_progress_bar_html(startPct, 100, shareText) +
-            `<div class="compare-result-note">Walk reaches the limit 1,3 after ${capFmt} ${unit} (+${reqFmt} requested exceeds 1,3 by ${overFmt} ${res.steps - res.stepsToCap === 1n ? "step" : "steps"}).</div>` +
+            `<div class="compare-result-note">Walk reaches the limit 1,4 after ${capFmt} ${unit} (+${reqFmt} requested exceeds 1,4 by ${overFmt} ${res.steps - res.stepsToCap === 1n ? "step" : "steps"}).</div>` +
             `<div class="compare-result-actions">` +
-            `<button type="button" class="compare-helper-btn" onclick="ordinal_compare_open_in_analyzer('1,3')">Open 1,3 in Analyzer</button>` +
+            `<button type="button" class="compare-helper-btn" onclick="ordinal_compare_open_in_analyzer('1,4')">Open 1,4 in Analyzer</button>` +
             `</div>`
         resultEl.innerHTML = html
     }
 }
 
-//Non-blocking background computation of the full 1,1 -> 1,3 step count so the
+//Non-blocking background computation of the full 1,1 -> 1,4 step count so the
 //result can show exact walk share without slowing down the main answer.
 function ordinal_compare_fill_full_share(res, mode, jobId) {
     if (!res || (res.status !== "ok" && res.status !== "exceeds_cap")) return
     const cache = ordinal_walk_get_engine_cache(res.maxTerms, res.base)
     const stepsNum = res.status === "exceeds_cap" ? res.stepsToCap : res.steps
     const prefixLabel = (mode === "advance" && res.status === "ok" && res.start === "1,1")
-        ? "Position on 1,1 → 1,3"
+        ? "Position on 1,1 → 1,4"
         : (mode === "advance" ? "Step span" : "Walk share")
 
-    //If the query itself already computed 1,1 -> 1,3, record it directly.
-    if (res.start === "1,1" && (res.effectiveTarget === "1,3" || res.result === "1,3")) {
+    //If the query itself already computed 1,1 -> 1,4, record it directly.
+    if (res.start === "1,1" && (res.effectiveTarget === "1,4" || res.result === "1,4")) {
         cache.fullWalkSteps = stepsNum
         const slot = document.getElementById("compare_share_slot")
         if (slot && stepsNum > 0n) slot.textContent = ordinal_compare_share_text(stepsNum, cache.fullWalkSteps, prefixLabel)
@@ -2071,9 +2769,12 @@ function ordinal_compare_fill_full_share(res, mode, jobId) {
     }
     if (cache.fullWalkSkipped) return
 
-    const fullCounter = ordinal_walk_create_counter("1,1", "1,3", res.maxTerms, res.base, cache.memo)
+    const fullCounter = ordinal_walk_create_counter("1,1", "1,4", res.maxTerms, res.base, cache.memo)
     const AUTO_SHARE_BUDGET = 250000
-    const first = fullCounter.step(2000)
+    let shareCpuMs = 0
+    let shareStarted = ordinal_walk_now()
+    const first = fullCounter.step(2000, shareStarted + 8)
+    shareCpuMs += ordinal_walk_now() - shareStarted
     if (first.done && first.result && first.result.status === "ok") {
         cache.fullWalkSteps = first.result.steps
         const slot = document.getElementById("compare_share_slot")
@@ -2087,7 +2788,9 @@ function ordinal_compare_fill_full_share(res, mode, jobId) {
 
     function pumpShare() {
         if (jobId !== ordinal_compare_job_id) return
-        const tick = fullCounter.step(8000)
+        shareStarted = ordinal_walk_now()
+        const tick = fullCounter.step(8000, shareStarted + 8)
+        shareCpuMs += ordinal_walk_now() - shareStarted
         if (tick.done && tick.result && tick.result.status === "ok") {
             ordinal_compare_share_timer = null
             cache.fullWalkSteps = tick.result.steps
@@ -2095,27 +2798,27 @@ function ordinal_compare_fill_full_share(res, mode, jobId) {
             if (slot) slot.textContent = ordinal_compare_share_text(stepsNum, cache.fullWalkSteps, prefixLabel)
             return
         }
-        if (tick.work >= AUTO_SHARE_BUDGET) {
+        if (tick.work >= AUTO_SHARE_BUDGET || shareCpuMs >= 40) {
             ordinal_compare_share_timer = null
             cache.fullWalkSkipped = true
             const slot = document.getElementById("compare_share_slot")
             if (slot) slot.textContent = ""
             return
         }
-        ordinal_compare_share_timer = setTimeout(pumpShare, 0)
+        ordinal_compare_share_timer = ordinal_compare_schedule(pumpShare)
     }
 
-    ordinal_compare_share_timer = setTimeout(pumpShare, 0)
+    ordinal_compare_share_timer = ordinal_compare_schedule(pumpShare)
 }
 
 function ordinal_compare_cancel(showMessage = true) {
     ordinal_compare_job_id++
-    if (ordinal_compare_timer !== null && typeof clearTimeout === "function") {
-        clearTimeout(ordinal_compare_timer)
+    if (ordinal_compare_timer !== null) {
+        ordinal_compare_clear_schedule(ordinal_compare_timer)
         ordinal_compare_timer = null
     }
-    if (ordinal_compare_share_timer !== null && typeof clearTimeout === "function") {
-        clearTimeout(ordinal_compare_share_timer)
+    if (ordinal_compare_share_timer !== null) {
+        ordinal_compare_clear_schedule(ordinal_compare_share_timer)
         ordinal_compare_share_timer = null
     }
     ordinal_compare_set_running(false)
@@ -2125,6 +2828,19 @@ function ordinal_compare_cancel(showMessage = true) {
             resultEl.innerHTML = `<div class="compare-result-meta">Comparison cancelled.</div>`
         }
     }
+}
+
+// Scale only the foreground work budget, never the mathematical step count.
+// Read on every slice so a running job can be sped up or slowed down live.
+function ordinal_compare_speed() {
+    const input = document.getElementById("compare_speed")
+    const value = input ? Number(input.value) : 1
+    return Number.isFinite(value) && value > 0 ? Math.max(0.25, Math.min(8, value)) : 1
+}
+
+function ordinal_compare_slice(worker, initial = false) {
+    const speed = ordinal_compare_speed()
+    return worker.step(Math.floor((initial ? 2500 : 8000) * speed * (worker.workBudgetScale || 1)), ordinal_walk_now() + 8 * speed)
 }
 
 function ordinal_compare_run() {
@@ -2152,6 +2868,7 @@ function ordinal_compare_run() {
         : null
     const sharedMemo = cache ? cache.memo : null
 
+    const startedAt = ordinal_walk_now()
     const worker = mode === "advance"
         ? ordinal_walk_create_advancer(startVal, stepsVal, maxVal, baseVal, sharedMemo)
         : ordinal_walk_create_counter(startVal, targetVal, maxVal, baseVal, sharedMemo)
@@ -2166,7 +2883,7 @@ function ordinal_compare_run() {
         ordinal_compare_fill_full_share(res, mode, jobId)
     }
 
-    const first = worker.step(2500)
+    const first = ordinal_compare_slice(worker, true)
     if (first.done) {
         finish(first.result)
         return first.result
@@ -2178,35 +2895,45 @@ function ordinal_compare_run() {
         return rest.result
     }
 
-    const startedAt = Date.now()
     ordinal_compare_set_running(true)
+    let lastProgressAt = -Infinity
 
-    function renderProgress(work) {
+    function renderProgress(tick) {
         if (!resultEl) return
-        const elapsed = ((Date.now() - startedAt) / 1000).toFixed(1)
-        const workFmt = ordinal_compare_format_bigint(work)
+        const now = ordinal_walk_now()
+        if (now - lastProgressAt < 80) return
+        lastProgressAt = now
+        const elapsedMs = Math.max(1, now - startedAt)
+        const elapsed = (elapsedMs / 1000).toFixed(1)
+        const counted = tick.countedSteps ?? 0n
+        const stepsFmt = ordinal_compare_format_bigint(counted)
+        const rate = ordinal_compare_format_bigint(counted * 1000n / BigInt(Math.max(1, Math.floor(elapsedMs))))
+        const requested = mode === "advance" ? ordinal_walk_parse_steps(stepsVal).steps : null
+        const progress = mode === "advance"
+            ? `${stepsFmt} / ${ordinal_compare_format_bigint(requested)} steps resolved (${ordinal_compare_format_ratio_pct(counted, requested)})`
+            : `At least ${stepsFmt} steps counted`
         const desc = mode === "advance"
             ? `Advancing +${ordinal_compare_escape(String(stepsVal).trim())} steps from ${ordinal_compare_escape(String(startVal).trim())}...`
             : `Calculating steps from ${ordinal_compare_escape(String(startVal).trim())} to ${ordinal_compare_escape(String(targetVal).trim())}...`
-        resultEl.innerHTML = `<div class="compare-result-meta">${desc} (${workFmt} subproblems, ${elapsed}s)</div>`
+        resultEl.innerHTML = `<div class="compare-result-meta">${desc} (${progress}, ${elapsed}s; ${rate} steps/s; work rate ×${ordinal_compare_speed()}${worker.engine ? `; ${worker.engine} engine` : ""})</div>`
     }
 
-    renderProgress(first.work)
+    renderProgress(first)
 
     function pump() {
         if (jobId !== ordinal_compare_job_id) return
-        const tick = worker.step(8000)
+        const tick = ordinal_compare_slice(worker)
         if (tick.done) {
             ordinal_compare_timer = null
             ordinal_compare_set_running(false)
             finish(tick.result)
             return
         }
-        renderProgress(tick.work)
-        ordinal_compare_timer = setTimeout(pump, 0)
+        renderProgress(tick)
+        ordinal_compare_timer = ordinal_compare_schedule(pump)
     }
 
-    ordinal_compare_timer = setTimeout(pump, 0)
+    ordinal_compare_timer = ordinal_compare_schedule(pump)
     return null
 }
 
@@ -2225,6 +2952,12 @@ for (const compareInputId of ["compare_start", "compare_target", "compare_steps"
         }
     })
 }
+
+const ordinalCompareSpeedEl = document.getElementById("compare_speed")
+if (ordinalCompareSpeedEl) ordinalCompareSpeedEl.addEventListener("change", () => {
+    ordinalCompareSpeedEl.value = String(ordinal_compare_speed())
+    if (typeof saveAllSettings === "function") saveAllSettings()
+})
 
 window.addEventListener("DOMContentLoaded", () => {
     ordinal_compare_update_previews()

@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <title>Termiunsfinity's Y LNGI</title>
-    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="style.css?v=y-analyzer-1">
     </link>
 </head>
 
@@ -26,6 +26,8 @@
                 <button id="btn_search_progress">Search Progress</button>
                 <button id="btn_search">Analyzer</button>
                 <button id="btn_compare">Compare</button>
+                <button id="btn_y_compare">Y Compare</button>
+                <button id="btn_y_analyzer">Y Analyzer</button>
                 <button id="mountain_btn">Visualizer</button>
                 <button id="settings_btn">Settings</button>
             </div>
@@ -58,7 +60,7 @@
             <span>
                 Progress of the ordinal searched in the Analyzer tab:
                 <span id="search_progress_source"></span><br>
-                <small><i>The top bar always targets 1,3. Below it, the original LNGI milestone bars
+                <small><i>The top bar always targets 1,4. Below it, the original LNGI milestone bars
                     follow this searched sequence, including +1 changes. Max ω-Y Terms in
                     Settings limits their depth (0 means unlimited); it does not change the input.</i></small>
             </span>
@@ -111,9 +113,10 @@
                 <input type="text" id="search_input" oninput="search_time()"
                     title="The analysis part shows this ordinal (1,1 when nothing valid is searched)">
                 <button type="button" id="ordinal_plus_one" onclick="ordinal_plus_one()"
-                    title="Add +1 (successor) to the ω-Y sequence and automatically maximize when the base limit or maximum terms limit is reached. After 1,3, start again at 1,1.">+1</button>
+                    title="Add +1 (successor) to the ω-Y sequence and automatically maximize when the base limit or maximum terms limit is reached. After 1,4, start again at 1,1.">+1</button>
             </div>
             <div class="ordinal-walk-settings">
+                <span id="ordinal_walk_ceiling">Walk limit: <strong>1,4</strong></span>
                 <label for="ordinal_walk_max_terms">Maximum terms for +1:</label>
                 <input id="ordinal_walk_max_terms" type="number" min="2" step="1" value="10"
                     title="Maximum number of ω-Y terms for +1 (at least 2). Automatically maximizes when exceeded, and restarts when changed.">
@@ -182,6 +185,8 @@
 
     <div id="compare-mode" hidden>
         <div class="fmilestone-box2 compare-box">
+            <p id="compare_walk_limit" class="compare-help">Walk limit: <strong>1,4</strong>.
+                The walk continues past 1,3 and restarts at 1,1 only after 1,4.</p>
             <div class="compare-mode-tabs" role="tablist" aria-label="Comparison mode">
                 <button type="button" id="compare_mode_count" class="compare-mode-tab active"
                     onclick="ordinal_compare_set_mode('count')">Count Steps (Start → Target)</button>
@@ -192,7 +197,7 @@
                 <div class="compare-input-row">
                     <label for="compare_start">Start sequence:</label>
                     <input type="text" id="compare_start" value="1,1" placeholder="e.g. 1,1"
-                        title="Starting ω-Y sequence (standard sequence at or below 1,3)">
+                        title="Starting ω-Y sequence (standard sequence at or below 1,4)">
                     <button type="button" id="compare_start_from_analyzer" class="compare-helper-btn"
                         onclick="ordinal_compare_use_analyzer('start')"
                         title="Copy the current sequence from the Analyzer tab">Use Analyzer</button>
@@ -203,7 +208,7 @@
                 <div class="compare-input-row">
                     <label for="compare_target">Target sequence:</label>
                     <input type="text" id="compare_target" value="1,2,2" placeholder="e.g. 1,2,2"
-                        title="Target ω-Y sequence to reach (standard sequence at or below 1,3)">
+                        title="Target ω-Y sequence to reach (standard sequence at or below 1,4)">
                     <button type="button" id="compare_target_from_analyzer" class="compare-helper-btn"
                         onclick="ordinal_compare_use_analyzer('target')"
                         title="Copy the current sequence from the Analyzer tab">Use Analyzer</button>
@@ -228,13 +233,115 @@
                 <label for="compare_base">Base:</label>
                 <input id="compare_base" type="number" min="2" step="1" value="3"
                     title="Base of the sequence for +1 maximization (at least 2).">
+                <label for="compare_speed">Work rate ×:</label>
+                <input id="compare_speed" type="number" min="0.25" max="8" step="0.25" value="1"
+                    aria-describedby="compare_speed_help"
+                    title="CPU work-budget multiplier (0.25×–8×). Changes calculation scheduling, not the answer. Actual throughput depends on the sequence and your device.">
                 <button type="button" id="compare_sync_analyzer" class="compare-helper-btn"
                     onclick="ordinal_compare_sync_analyzer()"
                     title="Copy Maximum terms and Base from the Analyzer tab">Sync Analyzer</button>
                 <button type="button" id="compare_run" onclick="ordinal_compare_run()">Compare</button>
                 <button type="button" id="compare_cancel" onclick="ordinal_compare_cancel()" hidden>Cancel</button>
             </div>
+            <div id="compare_speed_help" class="compare-speed-help">Higher work rates run longer calculation slices; controls may feel less responsive. This is a CPU-budget multiplier, not a guaranteed speedup. Exact step counts are unchanged.</div>
             <div id="compare_result" class="compare-result">Enter a start and target sequence, then click Compare.</div>
+        </div>
+    </div>
+
+    <div id="y-compare-mode" hidden>
+        <div class="fmilestone-box2 compare-box">
+            <h2>Y Compare</h2>
+            <p class="compare-help">Y-only walk limit: <strong>1,6</strong>. Every term must be at least 1 higher than the previous term.
+                Uses the same standardness and Base rules as Compare, but skips non-increasing sequences.
+                Each arrow counts as one Y step: with Maximum terms 4 and Base 3,
+                <strong>1,2 → 1,2,3 → 1,2,3,4 → 1,2,4</strong>.
+                The original Compare and Analyzer remain capped at 1,4.</p>
+            <div class="compare-mode-tabs" role="tablist" aria-label="Y comparison mode">
+                <button type="button" role="tab" aria-selected="true" id="y_compare_mode_count" class="compare-mode-tab active"
+                    onclick="y_compare_set_mode('count')">Count Steps (Start → Target)</button>
+                <button type="button" role="tab" aria-selected="false" id="y_compare_mode_advance" class="compare-mode-tab"
+                    onclick="y_compare_set_mode('advance')">Step Forward (Start + N steps)</button>
+            </div>
+            <div class="compare-field-group">
+                <div class="compare-input-row">
+                    <label for="y_compare_start">Start sequence:</label>
+                    <input id="y_compare_start" type="text" value="1,2" placeholder="e.g. 1,2">
+                </div>
+            </div>
+            <div id="y_compare_target_group" class="compare-field-group">
+                <div class="compare-input-row">
+                    <label for="y_compare_target">Target sequence:</label>
+                    <input id="y_compare_target" type="text" value="1,2,4" placeholder="e.g. 1,2,4">
+                    <button type="button" class="compare-helper-btn" onclick="y_compare_swap()">⇅ Swap</button>
+                </div>
+            </div>
+            <div id="y_compare_steps_group" class="compare-field-group" hidden>
+                <div class="compare-input-row">
+                    <label for="y_compare_steps">Y steps (+N):</label>
+                    <input id="y_compare_steps" type="text" inputmode="numeric" value="3" placeholder="e.g. 1,000">
+                </div>
+            </div>
+            <div class="compare-settings">
+                <label for="y_compare_max_terms">Maximum terms:</label>
+                <input id="y_compare_max_terms" type="number" min="2" step="1" value="4">
+                <label for="y_compare_base">Base:</label>
+                <input id="y_compare_base" type="number" min="2" step="1" value="3">
+                <label for="y_compare_speed">Work rate ×:</label>
+                <input id="y_compare_speed" type="number" min="0.25" max="8" step="0.25" value="1" aria-describedby="y_compare_speed_help">
+                <button type="button" class="compare-helper-btn" onclick="y_compare_sync()">Sync Analyzer</button>
+                <button type="button" id="y_compare_run" onclick="y_compare_run()">Compare</button>
+                <button type="button" id="y_compare_cancel" onclick="y_compare_cancel()" hidden>Cancel</button>
+            </div>
+            <p id="y_compare_speed_help" class="compare-speed-help">Work rate changes the calculation budget, not the count.
+                Y steps are counted exactly; long walks may take time. +N stops at 1,6 without wrapping.</p>
+            <div id="y_compare_result" class="compare-result" role="status" aria-live="polite">Enter a start and target sequence, then click Compare.</div>
+        </div>
+    </div>
+
+    <div id="y-analyzer-mode" hidden>
+        <div class="fmilestone-box2 compare-box">
+            <h2>Y Analyzer</h2>
+            <p class="compare-help">Analyze strictly increasing standard Y sequences, starting at <strong>1,2</strong>,
+                with a Y-only ceiling of <strong>1,6</strong>. Every term must be at least 1 higher than the previous term.
+                The original Analyzer and Compare remain unchanged at 1,4.</p>
+            <div class="compare-field-group">
+                <div class="compare-input-row">
+                    <label for="y_analyzer_input">Y sequence:</label>
+                    <input id="y_analyzer_input" type="text" value="1,2" placeholder="e.g. 1,3,9,10" aria-describedby="y_analyzer_help">
+                    <button type="button" onclick="y_analyzer_cancel(false); y_analyzer_analyze()">Analyze</button>
+                    <button type="button" id="y_analyzer_plus_one" onclick="y_analyzer_plus_one()">+1</button>
+                    <button type="button" class="compare-helper-btn" onclick="y_analyzer_reset()">Reset to 1,2</button>
+                    <button type="button" id="y_analyzer_cancel" onclick="y_analyzer_cancel()" hidden>Cancel</button>
+                </div>
+            </div>
+            <div class="compare-settings">
+                <label for="y_analyzer_max_terms">Maximum terms for +1:</label>
+                <input id="y_analyzer_max_terms" type="number" min="2" step="1" value="4">
+                <label for="y_analyzer_base">Base:</label>
+                <input id="y_analyzer_base" type="number" min="2" step="1" value="3">
+                <span id="y_analyzer_clicks">Y +1 clicks: 0</span>
+            </div>
+            <p id="y_analyzer_help" class="compare-help">At length 4 / Base 3:
+                1,2 → 1,2,3 → 1,2,3,4 → 1,2,4. +1 skips non-increasing sequences and stops at 1,6.
+                Editing the sequence, Base, or Maximum terms resets the click counter, not the input.</p>
+            <div id="y_analyzer_result" class="compare-result" role="status" aria-live="polite">Enter a Y sequence to analyze.</div>
+            <div id="y_analyzer_details" class="compare-help"></div>
+            <div class="compare-input-row">
+                <label for="y_analyzer_notation">Notation view:</label>
+                <select id="y_analyzer_notation">
+                    <option value="Y">Y sequence</option>
+                    <option value="DBMS">DBMS</option>
+                    <option value="BMS">BMS</option>
+                    <option value="EcOCF">Extended cOCF</option>
+                </select>
+            </div>
+            <div id="y_analyzer_notation_result" class="compare-result"></div>
+            <p class="compare-help">Notation conversions use the existing converter ranges and term-display settings.
+                No Y-specific achievement date or time scale is assigned.</p>
+            <div class="compare-input-row">
+                <button type="button" class="compare-helper-btn" onclick="y_analyzer_use_compare('start')">Use as Y Compare Start</button>
+                <button type="button" class="compare-helper-btn" onclick="y_analyzer_use_compare('target')">Use as Y Compare Target</button>
+            </div>
         </div>
     </div>
 
@@ -357,10 +464,14 @@
     window._nativeDateNow = Date.now;
 </script>
 <script src="proxy.js" type="module"></script>
-<script src="ui.js"></script>
+<script src="ui.js?v=y-analyzer-1"></script>
 <script src="conv.js"></script>
-<script src="search.js"></script>
-<script src="lngi.js"></script>
+<script src="compare-kernel.js?v=saturated-1"></script>
+<script src="compare-higher.js?v=higher-2"></script>
+<script src="search.js?v=cap-1-4-higher-2-y-1-saturated-1"></script>
+<script src="compare-y.js?v=y-saturated-1"></script>
+<script src="analyzer-y.js?v=y-analyzer-1"></script>
+<script src="lngi.js?v=cap-1-4"></script>
 <script src="visualizer.js"></script>
 <script src="final_load.js" defer></script>
 

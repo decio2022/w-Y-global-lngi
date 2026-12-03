@@ -1,0 +1,475 @@
+# Exact bulk comparison
+
+Both **Start → Target** and **Start + N steps** use a size-generating-function
+index for intervals up to ε₀ (`1,2,4`). It also accelerates those intervals
+inside higher-order searches. Public counts remain `BigInt`; the JS index also uses `BigInt` intermediate
+arithmetic. The optional compiled full-walk counter described below uses checked
+64-bit integers with arbitrary-precision fallback. Neither uses sampling or
+floating-point approximation.
+
+A Y sequence below ε₀ encodes a Cantor-normal-form forest. Base maximization
+bounds each hereditary coefficient by the configured base. If `a[j]` exponents
+have size `j`, all possible forests have generating function
+
+```
+P(x) = product_j (1 + x^(j+1) + ... + x^(base*(j+1)))^a[j]
+```
+
+The logarithmic derivative computes its coefficients without enumerating the
+forests. Digit ranking supplies histograms for arbitrary interval endpoints;
+the same interval counts guide the existing +N selection descent. The base-th
+ε₀ tower is excluded because the walk maximizes it to ε₀. Length limits, open
+boundaries, additive prefixes, and non-fixed starting sequences retain their
+existing semantics.
+
+Polynomial indexes are bounded and shared with the existing per-settings memo.
+The shortcut currently supports remaining term budgets up to 256; tiny leaf
+intervals keep their cheaper constant-time calculation. Higher-order intervals
+and larger budgets without a proven direct index retain the exact, incremental FS-tree fallback. **This is
+not a guarantee of instantaneous comparison for every sequence or setting.**
+In particular, a full `1,1 → 1,3` comparison at base 3 still needs that fallback.
+
+Foreground fallback slices have an approximately 8 ms time budget, checked
+between batches of 64 subproblems. Optional full-walk-share calculations stop
+after about 40 ms of CPU work rather than spending seconds behind an already
+completed answer. Cancellation and progress reporting remain available. An
+individual polynomial calculation or FS expansion can outlast a slice.
+
+## Verify
+
+```sh
+node --test tests/*.test.cjs
+node scripts/benchmark-compare.cjs
+```
+
+The benchmark asserts the exact results and reports engine time, excluding DOM
+rendering. It uses a fresh memo for each operation and includes a slower
+higher-order case so that the fast-path results are not mistaken for a
+universal throughput claim. A representative local run counts
+`42,863,925,628,988,350` steps in a few milliseconds, and resolves a `+1 trillion`
+lookup in tens of milliseconds. Actual times depend on hardware and inputs.
+
+Tests check literal +1-walk agreement across multiple bases and length limits,
+open endpoints, the epsilon tower cutoff, non-fixed starts, large step
+round-trips beyond `Number.MAX_SAFE_INTEGER`, and fallback deadline/resume
+behavior. Timing is reported by the benchmark, not used as a flaky CI assertion;
+work-budget assertions ensure trillion-scale cases do not silently enumerate
+sequences.
+
+## Further higher-order and validation optimizations
+
+The FS-tree fallback now also:
+
+- Reuses the common prefix of adjacent difference mountains, including parent
+  and reference links, instead of rebuilding each whole mountain. Only one
+  immutable mountain of up to 512 columns is retained. Expansion copies its
+  modified final column so interleaved jobs cannot corrupt cached data.
+- Computes a terminal bound from just the first copied column when only one
+  output term remains. It no longer constructs an entire FS batch for that
+  leaf. The base-2 excluded endpoint is handled explicitly.
+- Aggregates runs of at most 32 adjacent penultimate-column buckets without
+  constructing a separate FS tree for each predecessor.
+- Uses bounded raw FS prefixes for standardness validation and progress, and
+  array expansion for canonical FS terms used by maximization. Unsupported
+  higher-dimensional inputs still use the original raw engine.
+
+Representative before/after measurements in the same local process:
+
+| Exact operation | Previous implementation | Optimized implementation |
+| --- | ---: | ---: |
+| Full `1,1 → 1,3`, 10 terms, base 3 | 743 ms / 165,356 subproblems | 263 ms / 63,785 subproblems |
+| Full `1,1 → 1,3`, 10 terms, base 4 | 6,944 ms / 1,371,543 subproblems | 1,651 ms / 360,516 subproblems |
+| Full `1,1 → 1,3`, 11 terms, base 3 | 4,951 ms / 1,006,831 subproblems | 1,361 ms / 379,690 subproblems |
+
+Counting back to the trillion-step result also dropped from approximately
+30 ms to 4 ms by avoiding full raw expansions during validation/maximization.
+Timings vary; the deterministic tree-work reductions are asserted in tests.
+The remaining higher-order search is still not constant-time.
+
+Run the larger benchmarks with:
+
+```sh
+node scripts/benchmark-compare.cjs --extended
+```
+
+Additional regression tests compare raw prefixes and canonical expansions
+against `Y_Sequence.fs`, check terminal bounds independently across bases 2,
+3 and 7, compare validation of valid/invalid words with full raw expansion,
+and verify cache immutability and multi-million-step totals. These oracle
+checks deliberately do not call the optimized canonical helper for expected
+values.
+
+## Actual step progress and the 10-million-step target
+
+Progress no longer displays the internal subproblem total as the user-facing
+counter. Incremental worker ticks expose two distinct metrics:
+
+- `countedSteps` is an exact `BigInt` count of steps already accounted for. While
+  counting it is a proven lower bound (the UI says “At least … steps counted”);
+  during +N selection it counts resolved/skipped steps toward the requested N.
+  On successful completion it equals `result.steps`. If the cap is exceeded,
+  it equals `result.stepsToCap`, not the larger requested N.
+- `work` still counts internal tree subproblems for profiling and work budgets.
+  It is deliberately **not** renamed or padded to equal the step count: one
+  shortcut can account for billions of actual steps with very little work.
+
+Large +N lookups (N ≥ 100,000) now use one ordered traversal instead of repeatedly
+probing and recounting partially explored ancestors. Complete left intervals
+are skipped exactly once; a final small/bulk interval is resolved with bounded
+descent. Inclusive upper endpoints are visited after their children, preserving
+ordinal order. Cached counts, additive prefixes and cap boundaries are retained.
+
+Browser work slices now use cancellable `MessageChannel` tasks when available,
+removing the repeated 4 ms nested-timeout delay. Older environments retain the
+cancellable timeout fallback. Progress DOM updates are limited to once every
+80 ms instead of rebuilding the progress element after every work slice.
+Elapsed time includes worker construction and the first slice.
+
+A representative local **10-million-step lookup, 10 terms, base 5**, finishes in
+approximately 2.5–2.8 seconds with a cold memo, and independently counting back
+to its result is in the same range. Run both exact-result benchmarks with:
+
+```sh
+node scripts/benchmark-compare.cjs --ten-million
+```
+
+Three seconds is a performance target, **not a hard time limit or a guarantee
+for all settings/hardware**. The number of actual steps does not uniquely
+determine difficulty; for example the 11-term/base-4 10-million lookup remains
+slower. No answer is approximated, no progress number is fabricated, and no
+artificial delay is added to make fast cases take three seconds.
+
+## Adjustable work rate and a 100-million-step benchmark
+
+The Compare tab now has **Work rate ×** (0.25×–8×, default 1×). The value is
+saved with the other settings and is read again before every foreground slice,
+so it can be changed without cancelling/restarting a running calculation.
+
+| Work rate | Normal slice work budget | Approximate slice deadline |
+| --- | ---: | ---: |
+| 0.25× | 2,000 subproblems | 2 ms |
+| 1× | 8,000 subproblems | 8 ms |
+| 2× | 16,000 subproblems | 16 ms |
+| 4× | 32,000 subproblems | 32 ms |
+| 8× | 64,000 subproblems | 64 ms |
+
+The initial slice uses the existing smaller 2,500-subproblem budget, scaled by
+the same multiplier. The deadline is checked periodically, not a hard preemption
+limit. Higher values can reduce yield overhead but make interaction less
+responsive. Optional background walk-share work keeps its original small budget.
+
+This setting scales **CPU scheduling budgets**, not the answer, requested N,
+base, term limit or displayed count. It does not guarantee an x-fold throughput
+increase: an already CPU-bound calculation may see little benefit. The UI shows
+the measured average accounted steps/s from the actual `countedSteps` and elapsed
+time, without multiplying it by the work-rate setting. Hot engine helpers also
+use lexical bindings to reduce repeated global-object lookup overhead.
+
+Reproduce the exact hundred-million-step benchmark with:
+
+```sh
+node scripts/benchmark-compare.cjs --hundred-million
+```
+
+It uses start `1,1`, maximum terms **30**, base **3**, and a cold memo for each
+operation. The +100,000,000 lookup and independent Start → Target count both
+finish in milliseconds locally. Tests verify exactly 100,000,000 steps and the
+same resulting sequence at 0.25×, 1×, 4× and 8×, with bounded internal work.
+
+**Scope:** this benchmark uses the existing CNF combinatorial fast path. It is
+not evidence that every higher-order 100-million-step case finishes in three
+seconds, nor that the new multiplier makes the CPU eight times faster. Harder
+inputs still use the exact fallback and may take longer. Some lower-term/base
+configurations reach the `1,3` cap before 100 million steps; those continue to
+report the real cap distance rather than pretending to complete the request.
+
+## Large-term performance cliff and reproducible failures
+
+The polynomial cutoff previously disabled bulk counting above 128 terms. It is
+now 256, with a bounded coefficient-cache budget. In addition, for term limits
+above 128 a hereditary base-`base+1` index can directly count/select below ε₀
+when it proves **all** preceding indices fit the configured term budget.
+Checking only the output length is incorrect: +100 million from `1,1` at base 3
+needs a maximum preceding length of 183, even though its output is shorter.
+The 129-term walk therefore must use the length-bounded algorithm and has a
+different answer from the 200-term walk. No setting is rounded up.
+
+The direct method retains BigInt arithmetic and declines non-fixed inputs,
+the epsilon tower cutoff, ranks of 512 bits or more, and output materialization
+above 4,096 terms. Unsupported cases retain the existing exact fallback.
+Tests compare it with literal walks and, independently, length-bounded
+polynomial counts for the full 100-million-step operation.
+
+In a local engine-only measurement, +100 million at base 3 dropped from about
+142 ms to 1 ms at 200 terms, and from 85 ms to below 1 ms at 1,000 terms.
+These settings were already below three seconds on this machine; this is a
+real optimization, **not a resolution of the outstanding higher-order target**.
+
+To expose rather than hide difficult settings, run:
+
+```sh
+node scripts/benchmark-compare.cjs --hundred-million-matrix
+```
+
+This tests 129/200/1,000 terms at base 3, plus 10/base 5, 11/base 4 and
+12/base 4, each with a three-second deadline including construction. It prints
+PASS only when exactly 100 million steps complete within that deadline; a cap
+or unfinished traversal is a MISS. Any MISS produces a nonzero exit status.
+A deadline is cooperative and may overrun during a single expansion. The
+matrix still misses harder higher-order cases; the requested universal
+100-million-in-three-seconds target is **not yet met**. The confirmed slow case and the targeted compiled implementation are described below.
+
+## Confirmed case: 1,1 → 1,3, 15 terms, base 3
+
+The user confirmed these exact settings. This is a **full higher-order count**,
+not the earlier easy +100-million CNF lookup. The optional freestanding C/WASM
+kernel now handles that count without changing the start, target, base, terms,
+requested progress, or work-rate setting. Its source, build instructions and
+bounded-memory/exactness details are in [`native/README.md`](../native/README.md).
+
+A representative local run through the actual UI slice wrapper at **1×**:
+
+| Measurement | Result |
+| --- | ---: |
+| Exact full count | **3,784,390,156 steps** |
+| First 100 million | **3.41 s** |
+| Complete count, including worker construction and scheduling yields | **77.11 s** |
+| Whole-run average | **49,074,762 steps/s** |
+| Average time per 100 million | **2.04 s** |
+
+An engine-only full run took 73.88 s. For comparison, the original JS path
+accounted for 2,666,614 steps in a separate three-second cold run. These are
+local measurements, not universal guarantees. The first 100 million still
+slightly missed a strict three-second deadline, although the whole-run average
+exceeded the requested 33.3 million steps/s. The full count itself is **not** a
+three-second operation.
+
+```sh
+node scripts/benchmark-compare-15.cjs --js   # unchanged settings, JS, 3 s
+node scripts/benchmark-compare-15.cjs        # unchanged settings, WASM, 3 s
+node scripts/benchmark-compare-15.cjs --full # full result, UI slices/yields
+```
+
+The module preloads automatically from a relative URL on static hosting. A job
+started before loading completes upgrades on its next slice without decreasing
+accounted progress. The progress display identifies the **compiled engine** or
+**JavaScript engine**, so a failed asset load is not mistaken for acceleration.
+Reload the updated page to pick up the new script and runtime asset. Browsers
+without the required WASM features retain exact JS functionality.
+
+Kernel tests compare full counts with the original JS path across bases 2/3
+and term budgets through 11, plus the independently verified 12-term total
+12,254,592; compare sampled 15-term higher-order intervals including open
+boundaries; and check FS terms against the original raw Y engine. They also
+cover concurrent instances, deadlines, cancellation, live speed changes,
+late-loading upgrades, loading failures and checked-failure fallback. The
+full 15-term benchmark asserts the final result without adding a 77-second
+wall-clock requirement to every correctness test run.
+
+## Walk ceiling raised to 1,4
+
+The walk and Compare ceiling is now **`1,4`**. `1,3` remains an intermediate
+milestone: +1 continues above it and wraps to `1,1` only after `1,4`. Validation,
+maximization, +N cap results, full-walk-share denominators, tooltips, page title,
+and progress bars use the new ceiling. LNGI progress is rescaled from values
+2–5, so `1,3` is approximately 66.67% and `1,4` is 100%; ordinal progress is
+still distinct from exact step share.
+
+The 1-Y pure-array FS domain and compiled counter have **not** been widened.
+The compiled implementation continues to support the explicit `1,1 → 1,3`
+subrange; it must never return that total for a full `1,1 → 1,4` request.
+Higher-dimensional sequences above `1,3` use the exact incremental JS counter,
+now with general-dimensional batching where supported (see below), and retain
+the original raw Y engine as fallback. The earlier 15-term/base-3 throughput measurements
+therefore apply only to the old `1,3` endpoint, not the larger `1,4` count.
+Large counts in the new range may be substantially slower.
+
+`tests/compare-cap.test.cjs` checks the new range against literal +1 walks with
+the optimized FS engine disabled, validates higher-dimensional FS terms against
+`Y_Sequence.fs`, and covers crossing `1,3`, reaching/exceeding `1,4`, wraparound,
+large-N ordered selection, progress, full-walk-share caching and kernel dispatch.
+
+
+## Faster higher-dimensional comparisons above 1,3
+
+`compare-higher.js` batches the general Y engine's canonical FS terms in one
+expansion rather than rebuilding the same mountain separately for each base
+term. It reuses the mountain already built for root selection, retains a
+bounded private shared-prefix node arena with immutable restoration descriptors,
+and stops after the required output prefix is known. Raw validation prefixes
+and +N selection use the same path. General terminal bounds require just the
+first copied column; a final unit difference often needs no mountain at all.
+
+This is a **JavaScript** optimization of the higher-dimensional rules, not a
+widening of the old 1-Y/WASM kernel. It preserves row/dimension ancestry and does
+not apply the 1-Y skipped-tower convention above `1,3`. Inputs outside the
+bounded optimized domain (up to 128 input columns and 32 useful expansion copies), unsafe
+integer reconstruction, or the 100,000-cell expansion budget decline to the
+original raw path. Public step counts remain exact BigInt. Cancellation,
+work-rate scheduling, the `1,4` ceiling, and truthful progress are unchanged.
+The running count UI identifies the eligible path as **batched JavaScript engine**.
+
+Reproduce with actual UI slices and event-loop yields at **1×**, base **3**:
+
+```sh
+node scripts/benchmark-compare-higher.cjs
+node scripts/benchmark-compare-higher.cjs --reference
+node scripts/benchmark-compare-higher.cjs --advance
+node scripts/benchmark-compare-higher.cjs --reference --advance
+```
+
+Representative local measurements, each using a fresh DP memo:
+
+| Operation | Raw higher-dimensional reference | Batched |
+| --- | ---: | ---: |
+| `1,3 → 1,4`, 8 terms, three-second counting window | 313,358 steps/s | **1,750,889 steps/s** |
+| `1,3 → 1,4`, 10 terms, three-second counting window | 230,534 steps/s | **1,090,966 steps/s** |
+| `1,3,2 → 1,4`, 15 terms, three-second counting window | 1,467,683 steps/s | **1,515,584 steps/s** |
+| `1,3 + 1,000,000`, 8 terms | 3,062 ms | **785 ms** |
+| `1,3 + 1,000,000`, 10 terms | 4,801 ms | **963 ms** |
+| `1,3,2 + 1,000,000`, 15 terms | 1,052 ms | **855 ms** |
+
+The million-step results were independently reproduced with the raw reference
+path, and count-backs assert exactly 1,000,000 steps. The three-second counting
+windows remain unfinished full `1,4` comparisons; their reported progress is a
+proven accounted-step lower bound, not a full-result claim. The 15-term example
+spends much of its early work in additive subranges already covered by the 1-Y
+optimizations, so its improvement is smaller. These are measured rates, **not a
+guarantee for every sequence, device or one-second interval**; some cold runs
+still slightly exceed one second for a million-step lookup.
+
+Tests compare thousands of raw/canonical prefix batches against unchanged
+`Y_Sequence.fs`, terminal bounds against full untruncated raw expansions, and
+full higher-dimensional counts across bases and term budgets. They also cover
+private-cache isolation, caller mutation, fallback after unsafe reconstruction,
+large exact jumps/count-backs, and browser script ordering.
+
+
+## High bases above 1,3
+
+For bounded output prefixes, the higher-dimensional engine now computes only
+copies that can affect that prefix, rather than expanding to the configured
+base. Safe-integer bases above 32 can therefore use the batched path when the
+useful-copy budget fits. Tail-bound queries need only the first copied column.
+The original base is still used for base-th endpoint exclusion: this does **not**
+clamp the base or change the maximum term length. Unbounded expansions that
+exceed the copy budget still decline to the reference implementation.
+
+Wide penultimate-column intervals are split into ordered blocks of 32 values,
+so the existing exact terminal-sum shortcut can handle them instead of building
+one FS frame per predecessor. Open boundaries, ordered +N selection, BigInt
+counts, deadlines and cancellation retain their existing semantics.
+
+Reproduce against the previous batched implementation (`14936d8`):
+
+```sh
+node scripts/benchmark-compare-high-base.cjs --previous
+node scripts/benchmark-compare-high-base.cjs
+node scripts/benchmark-compare-high-base.cjs --previous --advance
+node scripts/benchmark-compare-high-base.cjs --advance
+```
+
+Local three-second count windows, all starting at `1,3`, targeting `1,4`, at
+1× work rate with UI slices/yields and a fresh DP memo:
+
+| Maximum terms / base | Previous steps/s | Optimized steps/s |
+| --- | ---: | ---: |
+| 8 / 16 | 1,204,902 | 1,254,528 |
+| 8 / 64 | 492,487 | **1,733,071** |
+| 15 / 100 | 868,725 | 880,665 |
+
+These are unfinished count windows, not completed `1,4` totals. The strongest
+measured gain here is **3.5× at 8 terms/base 64**. At the same settings,
++1,000,000 improved from 1,823 ms to 722 ms, and a cold count-back improved
+from 1,705 ms to 813 ms. Both return exactly 1,000,000 steps with endpoint
+`1,3,7,14,27,50,33,3`.
+
+The 15-term/base-100 case spends much of this workload in lower/additive
+subranges and shows **no reliable improvement**: its million-step operation
+retains 403,049 internal subproblems, and the optimized cold run was slower
+(1,408 ms versus 1,006 ms). Timing depends on warm-up and hardware; this change
+does not promise a speedup for every base greater than the length, nor
+100 million steps in three seconds.
+
+`tests/compare-high-base.test.cjs` compares bounded prefixes with full original
+raw FS at bases 16, 33 and 64; checks real-base endpoint exclusion through base
+1,000,000,000; compares full counts and independent million-step count-backs;
+and exercises ordered block selection, open intervals, deadlines and progress.
+
+
+## Saturated terms and the 10-billion-steps/s target
+
+Two new exact shortcuts target repeated/maxed terms:
+
+1. **Y saturated final columns:** once a Y sequence reaches Maximum terms,
+   descend the bounded FS partition from the Y-only `1,6` cap to prove the
+   integer run containing its final value. Respect **all ancestor base-th
+   endpoints**, not only the local standardness bound. Count or select any
+   requested portion of that run in one BigInt batch, then resume ordinary
+   Y advancement for carries and non-saturated sequences. No omega-Y totals
+   are reused for the filtered Y walk.
+2. **Unit-parent FS copies in JS and WASM:** when the final value is one above
+   its nearest smaller parent, decrementing it restores the root column.
+   Repeat `[root value, intervening columns]` directly instead of building a
+   mountain, detecting ancestry, and reconstructing every copied row. This
+   applies to non-adjacent roots too. Retain the extra prefix column needed
+   to preserve base-th endpoint exclusion under truncation.
+
+Reproduce with the exact prior sources and binary (`8c53334`), no checkout or
+settings changes. Normal runs stop unfinished cases after three seconds:
+
+```sh
+node scripts/benchmark-compare-saturated.cjs --previous
+node scripts/benchmark-compare-saturated.cjs
+# Full original supplied operation, with exact final-count assertion:
+node scripts/benchmark-compare-saturated.cjs --previous --full-kernel
+node scripts/benchmark-compare-saturated.cjs --full-kernel
+```
+
+All measurements include worker construction/validation, use 1× UI-sized
+slices with event-loop yields, and report actual proven steps rather than
+internal node visits. Fresh operation-local memos are used. Local measurements:
+
+| Workload | Before | Optimized |
+| --- | ---: | ---: |
+| Original `1,1 → 1,3`, 15 terms/Base 3, first 100M (full run) | 3,441 ms | **2,528 ms** |
+| Same full exact 3,784,390,156-step count | 77,968 ms | **69,153 ms** |
+| Same whole-run average | 48.54 million/s | **54.72 million/s** |
+| Ordinary `1,3 → 1,4`, 8 terms/Base 64, 3s window | 1.964 million/s | **2.170 million/s** |
+| Y `1,3 → 1,4`, 5 terms/Base 3, exact 1,636 steps | 400 ms / 3,350 probes | **87 ms / 467 probes** |
+| Y `1,3 → 1,4`, 8 terms/Base 64, 3s window | 3,180/s | **8,750/s** |
+
+The ordinary higher and Y eight-term windows are **unfinished**, not full
+`1,4` totals. Short/cold timings vary considerably with warm-up and hardware.
+The full-kernel measurements are separate full runs, not extrapolated windows.
+
+### Where the 10-billion target is actually exceeded
+
+A real saturated **15-term/Base-64 Y** interval is derived from full raw
+`Y_Sequence.fs('1,4',12)` with its final value plus one appended:
+
+```text
+1,3,10,37,151,674,3263,17007,94828,562595,3535027,23430840,163254885,1192059223,1192059224
+```
+
+The independently expanded raw next-column bound is **9,097,183,602**. Advancing
+exactly **7,000,000,000** steps changes only the final value to **8,192,059,224**,
+which remains below that bound and fixed under the configured Base. The
+optimized worker resolves the actual 7-billion-step interval in **one batch**.
+One local run measured **12.27 ms** for +7 billion (~570 billion steps/s) and
+**18.65 ms** for a fresh count-back (~375 billion steps/s). Before optimization,
+the same operations were still unfinished after three seconds, with only
+341 / 353 steps resolved; no prior full-completion time is claimed.
+
+**This meets 10 billion steps/s only for suitable saturated integer runs.** It
+does not make every sequence, every carry, the full 15-term/Base-3 kernel, or
+the full `1,4` / Y `1,6` walks run at that rate. Displayed progress increases by
+the number of *proven* skipped steps, never by a speed multiplier. Settings,
+exact BigInt counts, cancellation, fallback and all existing caps are unchanged.
+
+`tests/compare-saturated.test.cjs` checks raw FS identities in multiple
+dimensions and at non-adjacent roots, WASM parity, truncation markers, ancestor
+cutoffs (including the regression `1,3,4,7,8` whose true run ends at 11, not
+17), arbitrary starts, partial skips, carries, deadlines, and the independently
+bounded seven-billion-step advance/count-back. The full benchmark separately
+asserts the original kernel's exact total.

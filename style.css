@@ -557,7 +557,9 @@ h2 {
     background: #ffd84d;
 }
 
-#compare-mode {
+#compare-mode,
+#y-compare-mode,
+#y-analyzer-mode {
     flex-direction: column;
     gap: 10px;
     width: 100%;
@@ -667,11 +669,19 @@ h2 {
 }
 
 #compare_max_terms,
-#compare_base {
+#compare_base,
+#compare_speed,
+#y_compare_max_terms,
+#y_compare_base,
+#y_compare_speed,
+#y_analyzer_max_terms,
+#y_analyzer_base {
     width: 5em;
 }
 
-#compare_run {
+#compare_run,
+#y_compare_run,
+#y_analyzer_plus_one {
     flex: 0 0 auto;
     padding: 4px 14px;
     border: 1px solid #bbb;
@@ -682,15 +692,20 @@ h2 {
     font-weight: bold;
 }
 
-#compare_run:hover {
+#compare_run:hover,
+#y_compare_run:hover,
+#y_analyzer_plus_one:hover {
     background: #ffe680;
 }
 
-#compare_run:active {
+#compare_run:active,
+#y_compare_run:active {
     background: #ffd84d;
 }
 
-#compare_cancel {
+#compare_cancel,
+#y_compare_cancel,
+#y_analyzer_cancel {
     flex: 0 0 auto;
     padding: 4px 12px;
     border: 1px solid #bbb;
@@ -701,7 +716,8 @@ h2 {
     white-space: nowrap;
 }
 
-#compare_cancel:hover {
+#compare_cancel:hover,
+#y_compare_cancel:hover {
     background: #f1b0b7;
 }
 
@@ -876,5 +892,16 @@ h2 {
 
 .milestone_sub_box {
     flex: 1;
+    overflow-wrap: anywhere;
+}
+.compare-speed-help {
+    max-width: 70em;
+    margin-top: 6px;
+    color: #555;
+    font-size: 0.85em;
+    line-height: 1.4;
+}
+
+#y_analyzer_notation_result {
     overflow-wrap: anywhere;
 }
