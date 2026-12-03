@@ -136,3 +136,47 @@ for all settings/hardware**. The number of actual steps does not uniquely
 determine difficulty; for example the 11-term/base-4 10-million lookup remains
 slower. No answer is approximated, no progress number is fabricated, and no
 artificial delay is added to make fast cases take three seconds.
+
+## Adjustable work rate and a 100-million-step benchmark
+
+The Compare tab now has **Work rate ×** (0.25×–8×, default 1×). The value is
+saved with the other settings and is read again before every foreground slice,
+so it can be changed without cancelling/restarting a running calculation.
+
+| Work rate | Normal slice work budget | Approximate slice deadline |
+| --- | ---: | ---: |
+| 0.25× | 2,000 subproblems | 2 ms |
+| 1× | 8,000 subproblems | 8 ms |
+| 2× | 16,000 subproblems | 16 ms |
+| 4× | 32,000 subproblems | 32 ms |
+| 8× | 64,000 subproblems | 64 ms |
+
+The initial slice uses the existing smaller 2,500-subproblem budget, scaled by
+the same multiplier. The deadline is checked periodically, not a hard preemption
+limit. Higher values can reduce yield overhead but make interaction less
+responsive. Optional background walk-share work keeps its original small budget.
+
+This setting scales **CPU scheduling budgets**, not the answer, requested N,
+base, term limit or displayed count. It does not guarantee an x-fold throughput
+increase: an already CPU-bound calculation may see little benefit. The UI shows
+the measured average accounted steps/s from the actual `countedSteps` and elapsed
+time, without multiplying it by the work-rate setting. Hot engine helpers also
+use lexical bindings to reduce repeated global-object lookup overhead.
+
+Reproduce the exact hundred-million-step benchmark with:
+
+```sh
+node scripts/benchmark-compare.cjs --hundred-million
+```
+
+It uses start `1,1`, maximum terms **30**, base **3**, and a cold memo for each
+operation. The +100,000,000 lookup and independent Start → Target count both
+finish in milliseconds locally. Tests verify exactly 100,000,000 steps and the
+same resulting sequence at 0.25×, 1×, 4× and 8×, with bounded internal work.
+
+**Scope:** this benchmark uses the existing CNF combinatorial fast path. It is
+not evidence that every higher-order 100-million-step case finishes in three
+seconds, nor that the new multiplier makes the CPU eight times faster. Harder
+inputs still use the exact fallback and may take longer. Some lower-term/base
+configurations reach the `1,3` cap before 100 million steps; those continue to
+report the real cap distance rather than pretending to complete the request.

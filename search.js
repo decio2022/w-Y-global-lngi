@@ -836,8 +836,10 @@ if (ordinalWalkBaseEl) ordinalWalkBaseEl.addEventListener("input", () => {
 })
 
 // --- Comparison mode: exact +1 step counter & step-forward lookup ---
+// Lexical bindings on hot helpers avoid repeated global-object lookups in the
+// FS loop. Keep them mutable so diagnostic hooks can still instrument them.
 
-function ordinal_walk_arr_cmp(a, b) {
+let ordinal_walk_arr_cmp = function(a, b) {
     const n = a.length < b.length ? a.length : b.length
     for (let i = 0; i < n; i++) {
         if (a[i] !== b[i]) return a[i] < b[i] ? -1 : 1
@@ -845,7 +847,7 @@ function ordinal_walk_arr_cmp(a, b) {
     return a.length === b.length ? 0 : (a.length < b.length ? -1 : 1)
 }
 
-function ordinal_walk_lcp_len(a, b) {
+let ordinal_walk_lcp_len = function(a, b) {
     const n = a.length < b.length ? a.length : b.length
     let i = 0
     while (i < n && a[i] === b[i]) i++
@@ -907,7 +909,7 @@ function ordinal_compare_escape(s) {
 let ordinal_walk_last_mountain = null
 const ORDINAL_WALK_MOUNTAIN_CACHE_TERMS = 512
 
-function ordinal_walk_get_mountain(arr) {
+let ordinal_walk_get_mountain = function(arr) {
     const previous = ordinal_walk_last_mountain
     const shared = previous ? ordinal_walk_lcp_len(previous.arr, arr) : 0
     const v = previous ? previous.v.slice(0, shared) : []
@@ -983,7 +985,7 @@ function ordinal_walk_get_mountain(arr) {
 //expansion at maxLen + 1. Returns null to fall back to ordinal_walk_fs if a
 //higher-dimensional case is ever encountered. In raw mode, preserve the final
 //column and use the unshifted Y_Sequence.fs index (for prefix validation).
-function ordinal_walk_fs_batch_arr(arr, maxK, maxLen, raw = false) {
+let ordinal_walk_fs_batch_arr = function(arr, maxK, maxLen, raw = false) {
     const L = arr.length
     if (L === 0 || arr[L - 1] <= 1) {
         return [arr.slice(0, -1)]
@@ -1139,7 +1141,7 @@ function ordinal_walk_fs_batch_arr(arr, maxK, maxLen, raw = false) {
 // At the penultimate term budget, counting only needs the first column
 // copied by an FS expansion, not a whole batch of expanded sequences. Rebuild
 // that one value from the last/source columns and their cached references.
-function ordinal_walk_tail_upper(arr, base) {
+let ordinal_walk_tail_upper = function(arr, base) {
     const mountain = ordinal_walk_get_mountain(arr)
     if (!mountain) return null
     const { v, pc, pr, refC, refR } = mountain
@@ -1231,7 +1233,7 @@ function ordinal_walk_tail_upper(arr, base) {
     return firstCopied - (last - root === 1 && base === 2 ? 1 : 0)
 }
 
-function ordinal_walk_get_fs_batch(hiArr, effBase, maxLen) {
+let ordinal_walk_get_fs_batch = function(hiArr, effBase, maxLen) {
     const fast = ordinal_walk_fs_batch_arr(hiArr, effBase, maxLen)
     if (fast) return fast
     const s = hiArr.join(",")
@@ -1430,14 +1432,14 @@ function ordinal_walk_cnf_interval(lo, hi, inclusive, maxTerms, base, memo) {
     return index.cumulative(hi, inclusive) - index.cumulative(lo, true)
 }
 
-function ordinal_walk_now() {
+let ordinal_walk_now = function() {
     return typeof performance !== "undefined" ? performance.now() : Date.now()
 }
 
 //Internal chunkable FS-tree interval counter shared by both step counting and
 //reverse "+N steps" descent. When `stopAt` (BigInt) is provided, aborts early
 //as soon as the lower bound `runningMin >= stopAt` without corrupting `memo`.
-function ordinal_walk_make_interval_counter(loArr, hiArr, inclHi, remMax, effBase, memo, stopAt = null, selectAt = null) {
+let ordinal_walk_make_interval_counter = function(loArr, hiArr, inclHi, remMax, effBase, memo, stopAt = null, selectAt = null) {
     let remaining = selectAt
     let selection = null
     function memoSet(k, v) {
@@ -2578,6 +2580,19 @@ function ordinal_compare_cancel(showMessage = true) {
     }
 }
 
+// Scale only the foreground work budget, never the mathematical step count.
+// Read on every slice so a running job can be sped up or slowed down live.
+function ordinal_compare_speed() {
+    const input = document.getElementById("compare_speed")
+    const value = input ? Number(input.value) : 1
+    return Number.isFinite(value) && value > 0 ? Math.max(0.25, Math.min(8, value)) : 1
+}
+
+function ordinal_compare_slice(worker, initial = false) {
+    const speed = ordinal_compare_speed()
+    return worker.step(Math.floor((initial ? 2500 : 8000) * speed), ordinal_walk_now() + 8 * speed)
+}
+
 function ordinal_compare_run() {
     ordinal_compare_cancel(false)
     const jobId = ordinal_compare_job_id
@@ -2618,7 +2633,7 @@ function ordinal_compare_run() {
         ordinal_compare_fill_full_share(res, mode, jobId)
     }
 
-    const first = worker.step(2500, ordinal_walk_now() + 8)
+    const first = ordinal_compare_slice(worker, true)
     if (first.done) {
         finish(first.result)
         return first.result
@@ -2638,9 +2653,11 @@ function ordinal_compare_run() {
         const now = ordinal_walk_now()
         if (now - lastProgressAt < 80) return
         lastProgressAt = now
-        const elapsed = ((now - startedAt) / 1000).toFixed(1)
+        const elapsedMs = Math.max(1, now - startedAt)
+        const elapsed = (elapsedMs / 1000).toFixed(1)
         const counted = tick.countedSteps ?? 0n
         const stepsFmt = ordinal_compare_format_bigint(counted)
+        const rate = ordinal_compare_format_bigint(counted * 1000n / BigInt(Math.max(1, Math.floor(elapsedMs))))
         const requested = mode === "advance" ? ordinal_walk_parse_steps(stepsVal).steps : null
         const progress = mode === "advance"
             ? `${stepsFmt} / ${ordinal_compare_format_bigint(requested)} steps resolved (${ordinal_compare_format_ratio_pct(counted, requested)})`
@@ -2648,14 +2665,14 @@ function ordinal_compare_run() {
         const desc = mode === "advance"
             ? `Advancing +${ordinal_compare_escape(String(stepsVal).trim())} steps from ${ordinal_compare_escape(String(startVal).trim())}...`
             : `Calculating steps from ${ordinal_compare_escape(String(startVal).trim())} to ${ordinal_compare_escape(String(targetVal).trim())}...`
-        resultEl.innerHTML = `<div class="compare-result-meta">${desc} (${progress}, ${elapsed}s)</div>`
+        resultEl.innerHTML = `<div class="compare-result-meta">${desc} (${progress}, ${elapsed}s; ${rate} steps/s; work rate ×${ordinal_compare_speed()})</div>`
     }
 
     renderProgress(first)
 
     function pump() {
         if (jobId !== ordinal_compare_job_id) return
-        const tick = worker.step(8000, ordinal_walk_now() + 8)
+        const tick = ordinal_compare_slice(worker)
         if (tick.done) {
             ordinal_compare_timer = null
             ordinal_compare_set_running(false)
@@ -2685,6 +2702,12 @@ for (const compareInputId of ["compare_start", "compare_target", "compare_steps"
         }
     })
 }
+
+const ordinalCompareSpeedEl = document.getElementById("compare_speed")
+if (ordinalCompareSpeedEl) ordinalCompareSpeedEl.addEventListener("change", () => {
+    ordinalCompareSpeedEl.value = String(ordinal_compare_speed())
+    if (typeof saveAllSettings === "function") saveAllSettings()
+})
 
 window.addEventListener("DOMContentLoaded", () => {
     ordinal_compare_update_previews()

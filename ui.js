@@ -187,6 +187,11 @@ function updatefontfamily() {
 
 player_time = 0
 
+function normalizeCompareSpeed(value) {
+    const speed = Number(value);
+    return Number.isFinite(speed) && speed > 0 ? Math.max(0.25, Math.min(8, speed)) : 1;
+}
+
 // Function to save all settings on the page to localStorage
 //actually stores all local data (because why not, i will confuse him until he gives up the contributor rank)
 function saveAllSettings() {
@@ -210,6 +215,7 @@ function saveAllSettings() {
         compare_start: document.getElementById("compare_start") ? document.getElementById("compare_start").value : "1,1",
         compare_target: document.getElementById("compare_target") ? document.getElementById("compare_target").value : "1,2,2",
         compare_steps: document.getElementById("compare_steps") ? document.getElementById("compare_steps").value : "100",
+        compare_speed: normalizeCompareSpeed(document.getElementById("compare_speed") ? document.getElementById("compare_speed").value : 1),
         compare_max_terms: document.getElementById("compare_max_terms") && Number(document.getElementById("compare_max_terms").value) >= 2
             ? Math.floor(Number(document.getElementById("compare_max_terms").value)) : 10,
         compare_base: document.getElementById("compare_base") && Number(document.getElementById("compare_base").value) >= 2
@@ -283,6 +289,7 @@ function loadAllSettings() {
         setVal("compare_start", settings.compare_start);
         setVal("compare_target", settings.compare_target);
         setVal("compare_steps", settings.compare_steps);
+        setVal("compare_speed", normalizeCompareSpeed(settings.compare_speed));
         setVal("compare_max_terms", settings.compare_max_terms);
         setVal("compare_base", settings.compare_base);
         if (typeof ordinal_compare_set_mode === "function" && (settings.compare_mode === "count" || settings.compare_mode === "advance")) {
@@ -320,7 +327,7 @@ function attachAutoSaveListeners() {
     const selectorIds = [
         "font_family", "font_size", "compress_bms", "format_cOCF",
         "Y_Terms", "BMS_Terms", "ordinal_walk_max_terms", "ordinal_walk_base",
-        "compare_start", "compare_target", "compare_steps", "compare_max_terms", "compare_base",
+        "compare_start", "compare_target", "compare_steps", "compare_max_terms", "compare_base", "compare_speed",
         "Scratch_bar_height",
         "ROWHEIGHT", "COLUMNWIDTH", "LINETHICKNESS", "NUMBERSIZE", "NUMBERTHICKNESS",
         "MAXDIMENSIONS", "MaxTerms", "STACKMODE", "HIGHLIGHT", "EXTRADIVIDER", "_UPDATEMODE"

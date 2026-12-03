@@ -667,7 +667,8 @@ h2 {
 }
 
 #compare_max_terms,
-#compare_base {
+#compare_base,
+#compare_speed {
     width: 5em;
 }
 
@@ -877,4 +878,11 @@ h2 {
 .milestone_sub_box {
     flex: 1;
     overflow-wrap: anywhere;
+}
+.compare-speed-help {
+    max-width: 70em;
+    margin-top: 6px;
+    color: #555;
+    font-size: 0.85em;
+    line-height: 1.4;
 }

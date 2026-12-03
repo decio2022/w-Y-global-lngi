@@ -417,6 +417,8 @@ test('comparison mode UI renders step count & status, supports cancel, and wires
     assert.ok(html.includes('id="compare_target"'));
     assert.ok(html.includes('id="compare_max_terms"'));
     assert.ok(html.includes('id="compare_base"'));
+    assert.ok(html.includes('id="compare_speed"'));
+    assert.ok(html.includes('id="compare_speed_help"'));
     assert.ok(html.includes('id="compare_run"'));
     assert.ok(html.includes('id="compare_cancel"'));
     assert.ok(html.includes('id="compare_result"'));
@@ -471,6 +473,7 @@ test('comparison mode UI renders step count & status, supports cancel, and wires
     uiEl('compare_steps').value = '2500';
     uiEl('compare_max_terms').value = '12';
     uiEl('compare_base').value = '4';
+    uiEl('compare_speed').value = '4';
     uiCtx.ordinal_compare_mode = 'advance';
     let restoredMode = null;
     uiCtx.ordinal_compare_set_mode = m => { restoredMode = m; };
@@ -480,13 +483,28 @@ test('comparison mode UI renders step count & status, supports cancel, and wires
     uiEl('compare_steps').value = '';
     uiEl('compare_max_terms').value = '';
     uiEl('compare_base').value = '';
+    uiEl('compare_speed').value = '';
     vm.runInContext('loadAllSettings()', uiCtx);
     assert.equal(uiEl('compare_start').value, '1,2');
     assert.equal(uiEl('compare_target').value, '1,2,4');
     assert.equal(uiEl('compare_steps').value, '2500');
     assert.equal(String(uiEl('compare_max_terms').value), '12');
     assert.equal(String(uiEl('compare_base').value), '4');
+    assert.equal(String(uiEl('compare_speed').value), '4');
     assert.equal(restoredMode, 'advance');
+    // Legacy saves default to 1x. Corrupt/out-of-range speed values are safe.
+    const settings = JSON.parse(uiStorage.get('lngi_app_settings'));
+    for (const [value, expected] of [[undefined,1], ['bad',1], [null,1], [-3,1], [99,8], [0.01,0.25]]) {
+        if (value === undefined) delete settings.compare_speed;
+        else settings.compare_speed = value;
+        uiStorage.set('lngi_app_settings', JSON.stringify(settings));
+        vm.runInContext('loadAllSettings()', uiCtx);
+        assert.equal(Number(uiEl('compare_speed').value), expected);
+    }
+    uiEl('compare_speed').value = '2';
+    vm.runInContext('attachAutoSaveListeners()', uiCtx);
+    uiListeners.get('compare_speed:input')();
+    assert.equal(JSON.parse(uiStorage.get('lngi_app_settings')).compare_speed, 2);
 });
 
 test('step-forward (+N steps) lookup, fast batch FS, notation, progress %, and helpers', () => {

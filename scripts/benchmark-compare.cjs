@@ -61,3 +61,21 @@ if (process.argv.includes('--ten-million')) {
             return `${r.countedSteps} actual steps counted; ${r.work} internal subproblems`;
         });
 }
+
+if (process.argv.includes('--hundred-million')) {
+    const hundredMillion = measure('Advance exactly 100 million (30 terms, base 3, cold memo)',
+        `ordinal_walk_create_advancer('1,1',100000000n,30,3).step(500)`, r => {
+            assert.equal(r.done, true);
+            assert.equal(r.result.status, 'ok');
+            assert.equal(r.countedSteps, 100000000n);
+            assert.equal(r.result.result, '1,2,3,4,3,4,3,4,3,2,1,2,3,4,3,4,3,3,3,2,3,2,2,1,2,2,1,1,1');
+            return `${r.countedSteps} actual steps; ${r.work} internal subproblems (CNF fast path)`;
+        });
+    measure('Count exactly 100 million back (30 terms, base 3, cold memo)',
+        `ordinal_walk_create_counter('1,1','${hundredMillion.result.result}',30,3).step(500)`, r => {
+            assert.equal(r.done, true);
+            assert.equal(r.result.steps, 100000000n);
+            assert.equal(r.countedSteps, r.result.steps);
+            return `${r.countedSteps} actual steps counted`;
+        });
+}

@@ -228,12 +228,17 @@
                 <label for="compare_base">Base:</label>
                 <input id="compare_base" type="number" min="2" step="1" value="3"
                     title="Base of the sequence for +1 maximization (at least 2).">
+                <label for="compare_speed">Work rate ×:</label>
+                <input id="compare_speed" type="number" min="0.25" max="8" step="0.25" value="1"
+                    aria-describedby="compare_speed_help"
+                    title="CPU work-budget multiplier (0.25×–8×). Changes calculation scheduling, not the answer. Actual throughput depends on the sequence and your device.">
                 <button type="button" id="compare_sync_analyzer" class="compare-helper-btn"
                     onclick="ordinal_compare_sync_analyzer()"
                     title="Copy Maximum terms and Base from the Analyzer tab">Sync Analyzer</button>
                 <button type="button" id="compare_run" onclick="ordinal_compare_run()">Compare</button>
                 <button type="button" id="compare_cancel" onclick="ordinal_compare_cancel()" hidden>Cancel</button>
             </div>
+            <div id="compare_speed_help" class="compare-speed-help">Higher work rates run longer calculation slices; controls may feel less responsive. This is a CPU-budget multiplier, not a guaranteed speedup. Exact step counts are unchanged.</div>
             <div id="compare_result" class="compare-result">Enter a start and target sequence, then click Compare.</div>
         </div>
     </div>
