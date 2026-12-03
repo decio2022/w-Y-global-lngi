@@ -557,7 +557,8 @@ h2 {
     background: #ffd84d;
 }
 
-#compare-mode {
+#compare-mode,
+#y-compare-mode {
     flex-direction: column;
     gap: 10px;
     width: 100%;
@@ -668,11 +669,15 @@ h2 {
 
 #compare_max_terms,
 #compare_base,
-#compare_speed {
+#compare_speed,
+#y_compare_max_terms,
+#y_compare_base,
+#y_compare_speed {
     width: 5em;
 }
 
-#compare_run {
+#compare_run,
+#y_compare_run {
     flex: 0 0 auto;
     padding: 4px 14px;
     border: 1px solid #bbb;
@@ -683,15 +688,18 @@ h2 {
     font-weight: bold;
 }
 
-#compare_run:hover {
+#compare_run:hover,
+#y_compare_run:hover {
     background: #ffe680;
 }
 
-#compare_run:active {
+#compare_run:active,
+#y_compare_run:active {
     background: #ffd84d;
 }
 
-#compare_cancel {
+#compare_cancel,
+#y_compare_cancel {
     flex: 0 0 auto;
     padding: 4px 12px;
     border: 1px solid #bbb;
@@ -702,7 +710,8 @@ h2 {
     white-space: nowrap;
 }
 
-#compare_cancel:hover {
+#compare_cancel:hover,
+#y_compare_cancel:hover {
     background: #f1b0b7;
 }
 

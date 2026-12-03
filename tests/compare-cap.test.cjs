@@ -98,6 +98,6 @@ test('the shipped page visibly identifies the new cap and versions cap-dependent
     const html=fs.readFileSync(path.join(__dirname,'../main.html'),'utf8');
     assert.match(html,/id="compare_walk_limit"[^>]*>Walk limit: <strong>1,4<\/strong>/);
     assert.match(html,/id="ordinal_walk_ceiling">Walk limit: <strong>1,4<\/strong>/);
-    assert.match(html,/src="search\.js\?v=cap-1-4-higher-2"/);
+    assert.match(html,/src="search\.js\?v=cap-1-4-higher-2-y-1"/);
     assert.match(html,/src="lngi\.js\?v=cap-1-4"/);
 });

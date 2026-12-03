@@ -80,7 +80,7 @@ if (Scratch_bar_height) Scratch_bar_height.addEventListener("input", function ()
     );
 });
 
-let page = 2; // 0: main, 1: progress, 2: milestone (and 3: some cool mountain), 4: real milestones, 5: buddy, 6: credits, 7: progress of the searched ordinal, 8: compare
+let page = 2; // 0: main, 1: progress, 2: milestone (and 3: some cool mountain), 4: real milestones, 5: buddy, 6: credits, 7: progress of the searched ordinal, 8: compare, 9: Y compare
 //did u even do that
 //just compress it into a SINGLE FUNCTION thats so good :3
 
@@ -123,6 +123,14 @@ if (btn_compare) {
 
 
 
+const btn_y_compare = document.getElementById("btn_y_compare");
+if (btn_y_compare) {
+    btn_y_compare.addEventListener("click", () => {
+        page = 9;
+        update_page();
+    });
+}
+
 const btn_mountain = document.getElementById("mountain_btn");
 
 btn_mountain.addEventListener("click", () => {
@@ -147,6 +155,10 @@ function update_page() {
     if (document.getElementById("compare-mode")) {
         document.getElementById("compare-mode").hidden = (page != 8)
         document.getElementById("compare-mode").style.display = page == 8 ? "flex" : "none"
+    }
+    if (document.getElementById("y-compare-mode")) {
+        document.getElementById("y-compare-mode").hidden = (page != 9)
+        document.getElementById("y-compare-mode").style.display = page == 9 ? "flex" : "none"
     }
     if (document.getElementById("mountain")) document.getElementById("mountain").hidden = (page != 3)
 }
@@ -209,6 +221,15 @@ function saveAllSettings() {
         BMS_Terms: Number(document.getElementById("BMS_Terms").value),
         ordinal_walk_max_terms: Number(document.getElementById("ordinal_walk_max_terms").value),
         ordinal_walk_base: Number(document.getElementById("ordinal_walk_base").value),
+
+        // Separate Y Compare settings; never overwrite the omega-Y controls.
+        y_compare_mode: typeof y_compare_mode === "string" ? y_compare_mode : "count",
+        y_compare_start: document.getElementById("y_compare_start") ? document.getElementById("y_compare_start").value : "1,2",
+        y_compare_target: document.getElementById("y_compare_target") ? document.getElementById("y_compare_target").value : "1,2,4",
+        y_compare_steps: document.getElementById("y_compare_steps") ? document.getElementById("y_compare_steps").value : "3",
+        y_compare_max_terms: document.getElementById("y_compare_max_terms") ? document.getElementById("y_compare_max_terms").value : "4",
+        y_compare_base: document.getElementById("y_compare_base") ? document.getElementById("y_compare_base").value : "3",
+        y_compare_speed: document.getElementById("y_compare_speed") ? document.getElementById("y_compare_speed").value : "1",
 
         // Compare Mode Settings
         compare_mode: typeof ordinal_compare_mode === "string" ? ordinal_compare_mode : "count",
@@ -286,6 +307,15 @@ function loadAllSettings() {
         setVal("BMS_Terms", settings.BMS_Terms);
         setVal("ordinal_walk_max_terms", settings.ordinal_walk_max_terms);
         setVal("ordinal_walk_base", settings.ordinal_walk_base);
+        setVal("y_compare_start", settings.y_compare_start);
+        setVal("y_compare_target", settings.y_compare_target);
+        setVal("y_compare_steps", settings.y_compare_steps);
+        setVal("y_compare_max_terms", settings.y_compare_max_terms);
+        setVal("y_compare_base", settings.y_compare_base);
+        setVal("y_compare_speed", settings.y_compare_speed);
+        if (typeof y_compare_set_mode === "function" && (settings.y_compare_mode === "count" || settings.y_compare_mode === "advance")) {
+            y_compare_set_mode(settings.y_compare_mode, false);
+        }
         setVal("compare_start", settings.compare_start);
         setVal("compare_target", settings.compare_target);
         setVal("compare_steps", settings.compare_steps);
@@ -328,6 +358,7 @@ function attachAutoSaveListeners() {
         "font_family", "font_size", "compress_bms", "format_cOCF",
         "Y_Terms", "BMS_Terms", "ordinal_walk_max_terms", "ordinal_walk_base",
         "compare_start", "compare_target", "compare_steps", "compare_max_terms", "compare_base", "compare_speed",
+        "y_compare_start", "y_compare_target", "y_compare_steps", "y_compare_max_terms", "y_compare_base", "y_compare_speed",
         "Scratch_bar_height",
         "ROWHEIGHT", "COLUMNWIDTH", "LINETHICKNESS", "NUMBERSIZE", "NUMBERTHICKNESS",
         "MAXDIMENSIONS", "MaxTerms", "STACKMODE", "HIGHLIGHT", "EXTRADIVIDER", "_UPDATEMODE"

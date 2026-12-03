@@ -594,7 +594,7 @@ function ordinal_walk_fs(seq, n) {
     return Y_Sequence.fs(seq, n)
 }
 
-//Descend from the 1,4 ceiling via canonical ω-Y fundamental sequences and
+//Descend from the supplied ceiling (default 1,4) via canonical ω-Y FS and
 //return `currentordinal` once `ord` reaches its `base`-th FS term
 //(`ord >= ordinal_walk_fs(currentordinal, base)`).
 //For example, at base 3:
@@ -605,12 +605,13 @@ function ordinal_walk_fs(seq, n) {
 //Uses the exact properties that ordinal_walk_fs([pre, v], 0) === [pre] and
 //ordinal_walk_fs([pre, v], 1) always starts with [pre, v - 1] to fast-skip
 //exact n=0 and (for base >= 2) n=1 descent chains in O(1).
-function maximizeordinal_base(ord, base) {
-    if (base <= 0) return ORDINAL_WALK_CAP_STR
-    if (Y_Sequence.cmp(ord, ORDINAL_WALK_CAP_STR) >= 0) return ORDINAL_WALK_CAP_STR
+function maximizeordinal_base(ord, base, cap = ORDINAL_WALK_CAP) {
+    const capStr = cap.join(",")
+    if (base <= 0) return capStr
+    if (Y_Sequence.cmp(ord, capStr) >= 0) return capStr
 
     const ordArr = ord.split(",").map(Number)
-    let currentordinal = ORDINAL_WALK_CAP_STR
+    let currentordinal = capStr
     let guard = 0
 
     while (Y_Sequence.cmp(ord, currentordinal) < 0 && guard < 10000) {
@@ -699,37 +700,40 @@ function maximizeordinal_base(ord, base) {
     return currentordinal
 }
 
-//Smallest standard ω-Y sequence >= `seq` (capped at 1,4) with at most `maxTerms` terms.
-function maximizeordinal_terms(seq, maxTerms) {
+//Smallest standard ω-Y sequence >= `seq` with at most `maxTerms` terms.
+//Only Y Compare supplies a different cap; all existing callers retain 1,4.
+function maximizeordinal_terms(seq, maxTerms, cap = ORDINAL_WALK_CAP) {
     if (seq.length <= maxTerms) return seq
     var carry = seq.slice(0, maxTerms)
     while (carry.length >= 2) {
         const raised = carry.slice()
         raised[raised.length - 1]++
-        if (ordinal_walk_le(raised, ORDINAL_WALK_CAP) && ordinal_walk_standard(raised)) {
+        if (ordinal_walk_le(raised, cap) && ordinal_walk_standard(raised)) {
             return raised
         }
         carry.pop()
     }
-    return ORDINAL_WALK_CAP.slice()
+    return cap.slice()
 }
 
 //Maximize `ord` upward until it satisfies both the `base` limit and the
-//`pathmaxlength` (maximum ω-Y terms) limit, staying at or below 1,4.
-function maximizeordinal(ord, base = ordinal_walk_base_limit(), pathmaxlength = ordinal_walk_limit()) {
+//`pathmaxlength` (maximum ω-Y terms) limit, staying below the supplied cap.
+//The default remains 1,4; the isolated Y Compare walk explicitly supplies 1,6.
+function maximizeordinal(ord, base = ordinal_walk_base_limit(), pathmaxlength = ordinal_walk_limit(), cap = ORDINAL_WALK_CAP) {
+    const capStr = cap.join(",")
     let cur = Array.isArray(ord) ? ord.join(",") : String(ord).trim()
-    if (!cur || Y_Sequence.cmp(cur, ORDINAL_WALK_CAP_STR) >= 0) return ORDINAL_WALK_CAP_STR
+    if (!cur || Y_Sequence.cmp(cur, capStr) >= 0) return capStr
 
     const maxTerms = Math.max(2, Math.floor(Number(pathmaxlength) || 2))
     const effBase = Math.max(1, Math.floor(Number(base) || 2))
 
     for (let iter = 0; iter < 64; iter++) {
         let arr = cur.split(",").map(Number)
-        let next = arr.length > maxTerms ? maximizeordinal_terms(arr, maxTerms).join(",") : cur
-        next = maximizeordinal_base(next, effBase)
+        let next = arr.length > maxTerms ? maximizeordinal_terms(arr, maxTerms, cap).join(",") : cur
+        next = maximizeordinal_base(next, effBase, cap)
         let nextArr = next.split(",").map(Number)
         if (nextArr.length > maxTerms) {
-            next = maximizeordinal_terms(nextArr, maxTerms).join(",")
+            next = maximizeordinal_terms(nextArr, maxTerms, cap).join(",")
         }
         if (next === cur) return cur
         cur = next

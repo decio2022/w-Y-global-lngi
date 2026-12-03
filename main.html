@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <title>Termiunsfinity's Y LNGI</title>
-    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="style.css?v=y-compare-1">
     </link>
 </head>
 
@@ -26,6 +26,7 @@
                 <button id="btn_search_progress">Search Progress</button>
                 <button id="btn_search">Analyzer</button>
                 <button id="btn_compare">Compare</button>
+                <button id="btn_y_compare">Y Compare</button>
                 <button id="mountain_btn">Visualizer</button>
                 <button id="settings_btn">Settings</button>
             </div>
@@ -246,6 +247,56 @@
         </div>
     </div>
 
+    <div id="y-compare-mode" hidden>
+        <div class="fmilestone-box2 compare-box">
+            <h2>Y Compare</h2>
+            <p class="compare-help">Y-only walk limit: <strong>1,6</strong>. Every term must be at least 1 higher than the previous term.
+                Uses the same standardness and Base rules as Compare, but skips non-increasing sequences.
+                Each arrow counts as one Y step: with Maximum terms 4 and Base 3,
+                <strong>1,2 → 1,2,3 → 1,2,3,4 → 1,2,4</strong>.
+                The original Compare and Analyzer remain capped at 1,4.</p>
+            <div class="compare-mode-tabs" role="tablist" aria-label="Y comparison mode">
+                <button type="button" role="tab" aria-selected="true" id="y_compare_mode_count" class="compare-mode-tab active"
+                    onclick="y_compare_set_mode('count')">Count Steps (Start → Target)</button>
+                <button type="button" role="tab" aria-selected="false" id="y_compare_mode_advance" class="compare-mode-tab"
+                    onclick="y_compare_set_mode('advance')">Step Forward (Start + N steps)</button>
+            </div>
+            <div class="compare-field-group">
+                <div class="compare-input-row">
+                    <label for="y_compare_start">Start sequence:</label>
+                    <input id="y_compare_start" type="text" value="1,2" placeholder="e.g. 1,2">
+                </div>
+            </div>
+            <div id="y_compare_target_group" class="compare-field-group">
+                <div class="compare-input-row">
+                    <label for="y_compare_target">Target sequence:</label>
+                    <input id="y_compare_target" type="text" value="1,2,4" placeholder="e.g. 1,2,4">
+                    <button type="button" class="compare-helper-btn" onclick="y_compare_swap()">⇅ Swap</button>
+                </div>
+            </div>
+            <div id="y_compare_steps_group" class="compare-field-group" hidden>
+                <div class="compare-input-row">
+                    <label for="y_compare_steps">Y steps (+N):</label>
+                    <input id="y_compare_steps" type="text" inputmode="numeric" value="3" placeholder="e.g. 1,000">
+                </div>
+            </div>
+            <div class="compare-settings">
+                <label for="y_compare_max_terms">Maximum terms:</label>
+                <input id="y_compare_max_terms" type="number" min="2" step="1" value="4">
+                <label for="y_compare_base">Base:</label>
+                <input id="y_compare_base" type="number" min="2" step="1" value="3">
+                <label for="y_compare_speed">Work rate ×:</label>
+                <input id="y_compare_speed" type="number" min="0.25" max="8" step="0.25" value="1" aria-describedby="y_compare_speed_help">
+                <button type="button" class="compare-helper-btn" onclick="y_compare_sync()">Sync Analyzer</button>
+                <button type="button" id="y_compare_run" onclick="y_compare_run()">Compare</button>
+                <button type="button" id="y_compare_cancel" onclick="y_compare_cancel()" hidden>Cancel</button>
+            </div>
+            <p id="y_compare_speed_help" class="compare-speed-help">Work rate changes the calculation budget, not the count.
+                Y steps are counted exactly; long walks may take time. +N stops at 1,6 without wrapping.</p>
+            <div id="y_compare_result" class="compare-result" role="status" aria-live="polite">Enter a start and target sequence, then click Compare.</div>
+        </div>
+    </div>
+
     <div id="mountain" hidden>
         <div style="display: flex; align-items: center; gap: 8px; width: 100%; margin-bottom: 10px;">
             <b style="white-space: nowrap;">Y-sequence input : </b>
@@ -365,11 +416,12 @@
     window._nativeDateNow = Date.now;
 </script>
 <script src="proxy.js" type="module"></script>
-<script src="ui.js"></script>
+<script src="ui.js?v=y-compare-1"></script>
 <script src="conv.js"></script>
 <script src="compare-kernel.js"></script>
 <script src="compare-higher.js?v=higher-2"></script>
-<script src="search.js?v=cap-1-4-higher-2"></script>
+<script src="search.js?v=cap-1-4-higher-2-y-1"></script>
+<script src="compare-y.js?v=y-compare-1"></script>
 <script src="lngi.js?v=cap-1-4"></script>
 <script src="visualizer.js"></script>
 <script src="final_load.js" defer></script>
