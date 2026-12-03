@@ -246,6 +246,23 @@ static int fs(Seq *s, int maxlen, Seq *out) {
         }
         return count;
     }
+    // A unit difference to the nearest smaller parent has a two-cell last
+    // column. Decrementing it restores the root column exactly, so the bad
+    // part repeats unchanged: [root value, intervening columns]. No mountain
+    // construction, ancestry scan or copied-row reconstruction is necessary.
+    int unitroot = L - 2;
+    while (unitroot >= 0 && s->a[unitroot] >= s->a[L - 1]) unitroot--;
+    if (unitroot >= 0 && s->a[L - 1] == s->a[unitroot] + 1) {
+        int count = 0, width = L - 1 - unitroot;
+        for (int k = 1; k <= base; k++) {
+            Seq *dst = &out[count++];
+            dst->n = min(L - 1 + k * width, maxlen + 1);
+            for (int i = 0; i < dst->n; i++)
+                dst->a[i] = i < L - 1 ? s->a[i] : s->a[unitroot + (i - (L - 1)) % width];
+            if (dst->n >= maxlen) break;
+        }
+        return count;
+    }
     if (!mountain(s)) {
         failed = 1;
         return 0;

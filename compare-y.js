@@ -62,8 +62,47 @@ function y_compare_next(arr, maxTerms, base) {
     return tick.value
 }
 
-// Exact incremental enumeration, intentionally separate from omega-Y's DP:
-// those cached totals include non-increasing words and cannot be reused here.
+// Follow the actual bounded FS partition to the saturated final-column leaf.
+// All ancestors participate, so a base-th ancestor endpoint cannot be skipped.
+// A terminal integer interval contains only increasing words when its prefix
+// is increasing and the lower endpoint is the current increasing word.
+function y_compare_saturated_run(arr, maxTerms, base) {
+    if (arr.length !== maxTerms || arr.length < 3 ||
+        ordinal_walk_arr_cmp(arr, Y_COMPARE_CAP) >= 0) return null
+    let hi = Y_COMPARE_CAP.slice(), inclusive = true
+    for (let guard = 0; guard < 10000; guard++) {
+        const common = ordinal_walk_lcp_len(arr, hi)
+        if (common >= arr.length) return arr[arr.length - 1]
+        if (common === arr.length - 1) {
+            const upper = hi[common] - (hi.length === arr.length && !inclusive ? 1 : 0)
+            return Number.isSafeInteger(upper) && upper >= arr[common] ? upper : null
+        }
+        if (ordinal_walk_arr_cmp(arr, hi) >= 0) return null
+        const pre = hi.slice(0, -1)
+        if (ordinal_walk_arr_cmp(arr, pre) <= 0) { hi = pre; inclusive = true; continue }
+        const last = hi.length - 1
+        // Exact n=1 prefix shortcut, as in base maximization. It also avoids
+        // materializing irrelevant high-cap expansions for a lower input.
+        if (arr.length > hi.length && arr[last] < hi[last] - 1) {
+            hi = pre.concat(arr[last] + 1); inclusive = true; continue
+        }
+        const down = pre.concat(hi[last] - 1)
+        if (ordinal_walk_arr_cmp(arr, down) < 0) { hi = down; inclusive = true; continue }
+        const batch = ordinal_walk_get_fs_batch(hi, base, maxTerms)
+        let child = null
+        for (let i = 0; i < batch.length; i++) {
+            if (ordinal_walk_arr_cmp(arr, batch[i]) <= 0) {
+                child = batch[i]; inclusive = i + 1 < base; break
+            }
+        }
+        if (!child || !child.every(Number.isSafeInteger)) return null
+        hi = child
+    }
+    return null // Resource guard declines to the original exact step engine.
+}
+
+// Incremental Y enumeration with exact saturated-column skips. It remains
+// separate from omega-Y DP totals, which include non-increasing words.
 function y_compare_create_worker(mode, start, targetOrSteps, maxTerms, base) {
     const parsed = y_compare_parse(start)
     let error = parsed.ok ? null : `Start: ${parsed.reason}`
@@ -93,7 +132,25 @@ function y_compare_create_worker(mode, start, targetOrSteps, maxTerms, base) {
                             finish("ok"); break
                         }
                         if (ordinal_walk_arr_cmp(current, Y_COMPARE_CAP) >= 0) { finish("cap"); break }
-                        if (!pending) pending = y_compare_next_generator(current, max, effBase)
+                        if (!pending) {
+                            const upper = y_compare_saturated_run(current, max, effBase)
+                            if (upper !== null) {
+                                const last = current.length - 1
+                                let end = upper
+                                if (mode !== "advance" && target.arr.length === current.length &&
+                                    ordinal_walk_lcp_len(current, target.arr) >= last) end = Math.min(end, target.arr[last])
+                                let jump = BigInt(end - current[last])
+                                if (mode === "advance" && jump > target.steps - steps) jump = target.steps - steps
+                                if (jump > 0n) {
+                                    current = current.slice()
+                                    current[last] += Number(jump)
+                                    steps += jump
+                                    used++; work++
+                                    continue
+                                }
+                            }
+                            pending = y_compare_next_generator(current, max, effBase)
+                        }
                         const tick = pending.next()
                         used++; work++
                         if (tick.done) {

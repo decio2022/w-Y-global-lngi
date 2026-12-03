@@ -395,3 +395,81 @@ does not promise a speedup for every base greater than the length, nor
 raw FS at bases 16, 33 and 64; checks real-base endpoint exclusion through base
 1,000,000,000; compares full counts and independent million-step count-backs;
 and exercises ordered block selection, open intervals, deadlines and progress.
+
+
+## Saturated terms and the 10-billion-steps/s target
+
+Two new exact shortcuts target repeated/maxed terms:
+
+1. **Y saturated final columns:** once a Y sequence reaches Maximum terms,
+   descend the bounded FS partition from the Y-only `1,6` cap to prove the
+   integer run containing its final value. Respect **all ancestor base-th
+   endpoints**, not only the local standardness bound. Count or select any
+   requested portion of that run in one BigInt batch, then resume ordinary
+   Y advancement for carries and non-saturated sequences. No omega-Y totals
+   are reused for the filtered Y walk.
+2. **Unit-parent FS copies in JS and WASM:** when the final value is one above
+   its nearest smaller parent, decrementing it restores the root column.
+   Repeat `[root value, intervening columns]` directly instead of building a
+   mountain, detecting ancestry, and reconstructing every copied row. This
+   applies to non-adjacent roots too. Retain the extra prefix column needed
+   to preserve base-th endpoint exclusion under truncation.
+
+Reproduce with the exact prior sources and binary (`8c53334`), no checkout or
+settings changes. Normal runs stop unfinished cases after three seconds:
+
+```sh
+node scripts/benchmark-compare-saturated.cjs --previous
+node scripts/benchmark-compare-saturated.cjs
+# Full original supplied operation, with exact final-count assertion:
+node scripts/benchmark-compare-saturated.cjs --previous --full-kernel
+node scripts/benchmark-compare-saturated.cjs --full-kernel
+```
+
+All measurements include worker construction/validation, use 1× UI-sized
+slices with event-loop yields, and report actual proven steps rather than
+internal node visits. Fresh operation-local memos are used. Local measurements:
+
+| Workload | Before | Optimized |
+| --- | ---: | ---: |
+| Original `1,1 → 1,3`, 15 terms/Base 3, first 100M (full run) | 3,441 ms | **2,528 ms** |
+| Same full exact 3,784,390,156-step count | 77,968 ms | **69,153 ms** |
+| Same whole-run average | 48.54 million/s | **54.72 million/s** |
+| Ordinary `1,3 → 1,4`, 8 terms/Base 64, 3s window | 1.964 million/s | **2.170 million/s** |
+| Y `1,3 → 1,4`, 5 terms/Base 3, exact 1,636 steps | 400 ms / 3,350 probes | **87 ms / 467 probes** |
+| Y `1,3 → 1,4`, 8 terms/Base 64, 3s window | 3,180/s | **8,750/s** |
+
+The ordinary higher and Y eight-term windows are **unfinished**, not full
+`1,4` totals. Short/cold timings vary considerably with warm-up and hardware.
+The full-kernel measurements are separate full runs, not extrapolated windows.
+
+### Where the 10-billion target is actually exceeded
+
+A real saturated **15-term/Base-64 Y** interval is derived from full raw
+`Y_Sequence.fs('1,4',12)` with its final value plus one appended:
+
+```text
+1,3,10,37,151,674,3263,17007,94828,562595,3535027,23430840,163254885,1192059223,1192059224
+```
+
+The independently expanded raw next-column bound is **9,097,183,602**. Advancing
+exactly **7,000,000,000** steps changes only the final value to **8,192,059,224**,
+which remains below that bound and fixed under the configured Base. The
+optimized worker resolves the actual 7-billion-step interval in **one batch**.
+One local run measured **12.27 ms** for +7 billion (~570 billion steps/s) and
+**18.65 ms** for a fresh count-back (~375 billion steps/s). Before optimization,
+the same operations were still unfinished after three seconds, with only
+341 / 353 steps resolved; no prior full-completion time is claimed.
+
+**This meets 10 billion steps/s only for suitable saturated integer runs.** It
+does not make every sequence, every carry, the full 15-term/Base-3 kernel, or
+the full `1,4` / Y `1,6` walks run at that rate. Displayed progress increases by
+the number of *proven* skipped steps, never by a speed multiplier. Settings,
+exact BigInt counts, cancellation, fallback and all existing caps are unchanged.
+
+`tests/compare-saturated.test.cjs` checks raw FS identities in multiple
+dimensions and at non-adjacent roots, WASM parity, truncation markers, ancestor
+cutoffs (including the regression `1,3,4,7,8` whose true run ends at 11, not
+17), arbitrary starts, partial skips, carries, deadlines, and the independently
+bounded seven-billion-step advance/count-back. The full benchmark separately
+asserts the original kernel's exact total.

@@ -48,10 +48,15 @@ It explicitly supplies its own cap to the common maximization helpers; their
 default remains `1,4`. The new engine does not reuse omega-Y DP totals or WASM
 counts, because those include non-increasing sequences.
 
-This initial engine enumerates the retained Y steps incrementally. It is not
-a million-step-per-second rank/unrank implementation, and long walks near the
-larger ceiling may take substantial time. Individual raw FS expansion probes
+The engine enumerates retained Y steps incrementally **except for saturated
+final-column runs**, which it counts/selects with exact integer arithmetic.
+A bounded FS-tree descent proves the run endpoint against every ancestor's
+base-th cutoff before skipping any steps. This can resolve billions of steps
+at once when the input is already at Maximum terms. It is not a general
+constant-time rank/unrank implementation: non-saturated walks near the larger
+ceiling may still take substantial time. Individual raw FS expansion probes
 are synchronous, as in the reference engine; yielding occurs between probes.
+See the saturated-range measurements in [Compare performance](compare-performance.md).
 
 Run:
 

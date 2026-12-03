@@ -1008,6 +1008,8 @@ let ordinal_walk_fs_batch_arr = function(arr, maxK, maxLen, raw = false) {
     if (L === 0 || arr[L - 1] <= 1) {
         return [arr.slice(0, -1)]
     }
+    const unit = ordinal_walk_unit_fs_batch(arr, maxK, maxLen, raw)
+    if (unit) return unit
     if (L === 2 && arr[0] === 1 && arr[1] === 3) {
         const out = []
         for (let k = 1; k <= maxK; k++) {
@@ -1277,7 +1279,31 @@ let ordinal_walk_tail_upper = function(arr, base) {
     return firstCopied - (last - root === 1 && base === 2 ? 1 : 0)
 }
 
+// A unit difference to the nearest smaller parent restores the root column
+// exactly when decremented. Its FS repeats [root value, intervening columns]
+// without changing any values. The two-cell raw difference column makes this
+// independent of higher-dimensional ancestry or skipped-tower conventions.
+function ordinal_walk_unit_fs_batch(arr, base, limit, raw = false) {
+    const length = arr.length
+    if (length < 2) return null
+    let root = length - 2
+    while (root >= 0 && arr[root] >= arr[length - 1]) root--
+    if (root < 0 || arr[length - 1] !== arr[root] + 1) return null
+    const width = length - 1 - root
+    const out = []
+    for (let k = 1; k <= base; k++) {
+        const size = Math.min(length - 1 + k * width + (raw ? 1 : 0), Number.isFinite(limit) ? limit + (raw ? 2 : 1) : Infinity)
+        const term = arr.slice(0, Math.min(size, length - 1))
+        while (term.length < size) term.push(arr[root + (term.length - (length - 1)) % width])
+        out.push(term)
+        if (term.length >= limit) break
+    }
+    return out
+}
+
 let ordinal_walk_get_fs_batch = function(hiArr, effBase, maxLen) {
+    const unit = ordinal_walk_unit_fs_batch(hiArr, effBase, maxLen)
+    if (unit) return unit
     const fast = ordinal_walk_fs_batch_arr(hiArr, effBase, maxLen)
     if (fast) return fast
     const general = typeof ordinal_walk_higher_fs_batch === "function"

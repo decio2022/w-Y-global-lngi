@@ -68,3 +68,37 @@ the complete count took **77.1 seconds**, averaging **49.1 million steps/s**
 (about **2.0 seconds per 100 million**). Initial and later tree intervals have
 different costs; neither a flat instantaneous rate nor identical performance on
 other hardware is promised. This is not a three-second full-count claim.
+
+
+## Unit-parent saturated-copy optimization
+
+When the final value is exactly one greater than its nearest smaller parent,
+the final difference column has two cells. Decrementing it restores the root
+column exactly. The canonical FS therefore repeats `[root value, intervening
+columns]`, including non-adjacent roots, without building a mountain or
+reconstructing copied rows. This is an exact identity, not a translation or a
+skipped-tower heuristic. Prefix truncation retains an extra column when needed
+to distinguish a longer endpoint from an exact base-th endpoint.
+
+The same identity is used in JavaScript. Dispatch, checked integer arithmetic,
+instance isolation, fallback behavior and the kernel's 1-Y domain are unchanged.
+The browser versions both the loader and WASM asset to avoid stale binaries.
+
+Measured against `8c53334`, using actual 1× UI slices/yields and unchanged
+`1,1 → 1,3`, 15 terms, Base 3:
+
+| Operation | Before | Optimized |
+| --- | ---: | ---: |
+| First 100 million steps | 3,441 ms | 2,528 ms |
+| Full exact 3,784,390,156-step count | 77,968 ms | 69,153 ms |
+| Whole-run average | 48.54 million/s | 54.72 million/s |
+
+These are local measurements, not a universal guarantee. In particular this
+full-range kernel is **not** processing 10 billion steps/s. The separate Y
+saturated-column shortcut can exceed that rate on provable integer runs, but
+its rate must not be attributed to this general full-walk count.
+
+```sh
+node scripts/benchmark-compare-saturated.cjs --previous --full-kernel
+node scripts/benchmark-compare-saturated.cjs --full-kernel
+```

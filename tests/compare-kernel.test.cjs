@@ -141,8 +141,8 @@ test('late kernel loading upgrades a running job without decreasing progress', (
 
 test('the actual 15-term UI uses the compiled path and remains cancellable', () => {
     const html=fs.readFileSync(path.join(__dirname,'../main.html'),'utf8');
-    assert.ok(html.indexOf('src="compare-kernel.js"') < html.indexOf('src="search.js'));
-    assert.match(html,/src="compare-kernel.js"/);
+    assert.ok(html.indexOf('src="compare-kernel.js?v=saturated-1"') < html.indexOf('src="search.js'));
+    assert.match(html,/src="compare-kernel.js\?v=saturated-1"/);
     install();
     try {
         for(const [id,value] of Object.entries({compare_start:'1,1',compare_target:'1,3',compare_max_terms:'15',compare_base:'3',compare_speed:'1'}))element(id).value=value;
@@ -173,7 +173,7 @@ test('kernel download/compile failures resolve to a normal JS fallback', async (
         });
         vm.runInContext(source,sandbox);
         assert.equal(await vm.runInContext('ordinal_walk_kernel_ready',sandbox),!fails);
-        assert.equal(fetched,'https://example.test/app/native/compare-count.wasm');
+        assert.equal(fetched,'https://example.test/app/native/compare-count.wasm?v=saturated-1');
         assert.equal(vm.runInContext('ordinal_walk_kernel_module!==null',sandbox),!fails);
     }
 });

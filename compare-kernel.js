@@ -5,7 +5,7 @@ const ordinal_walk_kernel_ready = (async () => {
     if (typeof WebAssembly === "undefined" || typeof fetch !== "function" ||
         typeof document === "undefined" || !document.currentScript) return false
     try {
-        const url = new URL("native/compare-count.wasm", document.currentScript.src)
+        const url = new URL("native/compare-count.wasm?v=saturated-1", document.currentScript.src)
         const response = await fetch(url)
         if (!response.ok) return false
         // arrayBuffer also works on hosts that don't serve application/wasm.
