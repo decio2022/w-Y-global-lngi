@@ -265,3 +265,25 @@ cover concurrent instances, deadlines, cancellation, live speed changes,
 late-loading upgrades, loading failures and checked-failure fallback. The
 full 15-term benchmark asserts the final result without adding a 77-second
 wall-clock requirement to every correctness test run.
+
+## Walk ceiling raised to 1,4
+
+The walk and Compare ceiling is now **`1,4`**. `1,3` remains an intermediate
+milestone: +1 continues above it and wraps to `1,1` only after `1,4`. Validation,
+maximization, +N cap results, full-walk-share denominators, tooltips, page title,
+and progress bars use the new ceiling. LNGI progress is rescaled from values
+2–5, so `1,3` is approximately 66.67% and `1,4` is 100%; ordinal progress is
+still distinct from exact step share.
+
+The 1-Y pure-array FS domain and compiled counter have **not** been widened.
+The compiled implementation continues to support the explicit `1,1 → 1,3`
+subrange; it must never return that total for a full `1,1 → 1,4` request.
+Higher-dimensional sequences above `1,3` use the raw Y engine and exact
+incremental JS counter. The earlier 15-term/base-3 throughput measurements
+therefore apply only to the old `1,3` endpoint, not the larger `1,4` count.
+Large counts in the new range may be substantially slower.
+
+`tests/compare-cap.test.cjs` checks the new range against literal +1 walks with
+the optimized FS engine disabled, validates higher-dimensional FS terms against
+`Y_Sequence.fs`, and covers crossing `1,3`, reaching/exceeding `1,4`, wraparound,
+large-N ordered selection, progress, full-walk-share caching and kernel dispatch.

@@ -343,10 +343,10 @@ window.addEventListener("DOMContentLoaded", () => {
 //
 // Each press takes the successor (+1, i.e. appending ",1") of the current
 // standard ω-Y sequence and automatically maximizes it whenever either:
-//   · a fundamental-sequence step from 1,3 reaches the configured base, OR
+//   · a fundamental-sequence step from 1,4 reaches the configured base, OR
 //   · the sequence exceeds the configured maximum number of ω-Y terms.
 //
-// 1,3 is the ceiling: the press after 1,3 wraps back to 1,1.
+// 1,4 is the ceiling: the press after 1,4 wraps back to 1,1.
 //
 // For example, with base 3 and 10 terms:
 //   1,1 → 1,1,1 → 1,2 → 1,2,1 → 1,2,1,1 → 1,2,1,1,1 → 1,2,1,2 → …
@@ -361,8 +361,12 @@ window.addEventListener("DOMContentLoaded", () => {
 // ---------------------------------------------------------------------------
 
 //the highest sequence the button ever reaches (also the Limit ceiling for maximization)
-const ORDINAL_WALK_CAP = [1, 3]
-const ORDINAL_WALK_CAP_STR = "1,3"
+const ORDINAL_WALK_CAP = [1, 4]
+const ORDINAL_WALK_CAP_STR = "1,4"
+const ORDINAL_WALK_LNGI_CEILING = ORDINAL_WALK_CAP[1] + 1
+// The pure-array mountain and compiled kernel are still restricted to 1-Y.
+// Raising the walk ceiling must not silently widen their mathematical domain.
+const ORDINAL_WALK_1D_CAP = [1, 3]
 
 //the term limit and base the walk currently runs with, so a change restarts it at 1,1
 var ordinal_walk_max = null
@@ -436,7 +440,7 @@ function ordinal_walk_le(a, b) {
 // the supported one-dimensional domain.
 function ordinal_walk_raw_fs_prefix(seq, n, length) {
     const arr = seq.split(",").map(Number)
-    if (n >= 1 && ordinal_walk_arr_cmp(arr, ORDINAL_WALK_CAP) <= 0) {
+    if (n >= 1 && ordinal_walk_arr_cmp(arr, ORDINAL_WALK_1D_CAP) <= 0) {
         const batch = ordinal_walk_fs_batch_arr(arr, n, length, true)
         if (batch) return batch[batch.length - 1].slice(0, length)
     }
@@ -493,6 +497,7 @@ function ordinal_walk_standard(l) {
 //ascent at the bad root b (a[b - 1] < a[b]).
 function ordinal_walk_is_skipped_tower(seq) {
     const a = seq.split(",").map(Number)
+    if (ordinal_walk_arr_cmp(a, ORDINAL_WALK_1D_CAP) > 0) return false
     if (a.length < 4 || a[a.length - 1] < 4) return false
 
     let cur = a.map(v => ({ v, p: -1 }))
@@ -562,7 +567,7 @@ function ordinal_walk_is_skipped_tower(seq) {
 function ordinal_walk_fs(seq, n) {
     if (n >= 1) {
         const arr = seq.split(",").map(Number)
-        if (ordinal_walk_arr_cmp(arr, ORDINAL_WALK_CAP) <= 0) {
+        if (ordinal_walk_arr_cmp(arr, ORDINAL_WALK_1D_CAP) <= 0) {
             const batch = ordinal_walk_fs_batch_arr(arr, n, Infinity)
             if (batch) return batch[batch.length - 1].join(",")
         }
@@ -581,7 +586,7 @@ function ordinal_walk_fs(seq, n) {
     return Y_Sequence.fs(seq, n)
 }
 
-//Descend from the 1,3 ceiling via canonical ω-Y fundamental sequences and
+//Descend from the 1,4 ceiling via canonical ω-Y fundamental sequences and
 //return `currentordinal` once `ord` reaches its `base`-th FS term
 //(`ord >= ordinal_walk_fs(currentordinal, base)`).
 //For example, at base 3:
@@ -686,7 +691,7 @@ function maximizeordinal_base(ord, base) {
     return currentordinal
 }
 
-//Smallest standard ω-Y sequence >= `seq` (capped at 1,3) with at most `maxTerms` terms.
+//Smallest standard ω-Y sequence >= `seq` (capped at 1,4) with at most `maxTerms` terms.
 function maximizeordinal_terms(seq, maxTerms) {
     if (seq.length <= maxTerms) return seq
     var carry = seq.slice(0, maxTerms)
@@ -702,7 +707,7 @@ function maximizeordinal_terms(seq, maxTerms) {
 }
 
 //Maximize `ord` upward until it satisfies both the `base` limit and the
-//`pathmaxlength` (maximum ω-Y terms) limit, staying at or below 1,3.
+//`pathmaxlength` (maximum ω-Y terms) limit, staying at or below 1,4.
 function maximizeordinal(ord, base = ordinal_walk_base_limit(), pathmaxlength = ordinal_walk_limit()) {
     let cur = Array.isArray(ord) ? ord.join(",") : String(ord).trim()
     if (!cur || Y_Sequence.cmp(cur, ORDINAL_WALK_CAP_STR) >= 0) return ORDINAL_WALK_CAP_STR
@@ -727,7 +732,7 @@ function maximizeordinal(ord, base = ordinal_walk_base_limit(), pathmaxlength = 
 
 //the sequence after `seq`: take the successor (+1, appending 1) and
 //automatically maximize if either the base limit or terms limit is reached.
-//After 1,3, wrap back to 1,1.
+//After 1,4, wrap back to 1,1.
 function ordinal_walk_next(seq, max = ordinal_walk_limit(), base = ordinal_walk_base_limit()) {
     if (Y_Sequence.cmp(seq, ORDINAL_WALK_CAP) >= 0) {
         return [1, 1]
@@ -737,7 +742,7 @@ function ordinal_walk_next(seq, max = ordinal_walk_limit(), base = ordinal_walk_
 }
 
 //what the input currently holds, or null when it isn't a sequence the walk can
-//continue from (empty, malformed, non-standard or already past 1,3)
+//continue from (empty, malformed, non-standard or already past 1,4)
 function ordinal_walk_current() {
     const t = String(document.getElementById("search_input").value ?? "").trim()
     if (!/^\d+(\s*,\s*\d+)*$/.test(t)) return null
@@ -986,6 +991,7 @@ let ordinal_walk_get_mountain = function(arr) {
 //higher-dimensional case is ever encountered. In raw mode, preserve the final
 //column and use the unshifted Y_Sequence.fs index (for prefix validation).
 let ordinal_walk_fs_batch_arr = function(arr, maxK, maxLen, raw = false) {
+    if (ordinal_walk_arr_cmp(arr, ORDINAL_WALK_1D_CAP) > 0) return null
     const L = arr.length
     if (L === 0 || arr[L - 1] <= 1) {
         return [arr.slice(0, -1)]
@@ -1246,12 +1252,12 @@ let ordinal_walk_get_fs_batch = function(hiArr, effBase, maxLen) {
     return out
 }
 
-//Bounded LRU cache of DP memos & full 1,1 -> 1,3 step totals per (maxTerms, base).
+//Bounded LRU cache of DP memos & full 1,1 -> 1,4 step totals per (maxTerms, base).
 const ordinal_walk_engine_caches = new Map()
 const ORDINAL_WALK_MAX_MEMO = 150000
 
 function ordinal_walk_get_engine_cache(effMax, effBase) {
-    const key = effMax + "|" + effBase
+    const key = ORDINAL_WALK_CAP_STR + "|" + effMax + "|" + effBase
     let entry = ordinal_walk_engine_caches.get(key)
     if (entry) {
         ordinal_walk_engine_caches.delete(key)
@@ -1977,7 +1983,7 @@ function ordinal_walk_create_selector(start, startArr, steps, maxTerms, base, me
                 selectorWork += tick.used
                 skipped = tick.countedSteps
                 if (tick.done) {
-                    if (!tick.selection) finish("1,3", tick.val)
+                    if (!tick.selection) finish(ORDINAL_WALK_CAP_STR, tick.val)
                     else if (tick.selection.sequence) finish(tick.selection.sequence.join(","))
                     else {
                         descent = ordinal_walk_create_advancer(start, tick.selection.remaining, maxTerms, base, memo, tick.selection)
@@ -1992,7 +1998,7 @@ function ordinal_walk_create_selector(start, startArr, steps, maxTerms, base, me
                 countedSteps += tick.countedSteps
                 if (tick.done) {
                     if (tick.result.status === "ok") finish(tick.result.result)
-                    else finish("1,3", skipped + tick.result.stepsToCap)
+                    else finish(ORDINAL_WALK_CAP_STR, skipped + tick.result.stepsToCap)
                 }
             }
             if (result) countedSteps = result.status === "ok" ? steps : result.stepsToCap
@@ -2005,7 +2011,7 @@ function ordinal_walk_create_selector(start, startArr, steps, maxTerms, base, me
 //the exact sequence reached after `steps` presses of `+1` under `maxTerms` and
 //`base` (without walking step-by-step). Uses left-to-right FS-tree descent with
 //`runningMin >= remK` early pruning so small/medium N finish in milliseconds
-//even when the full 1,1 -> 1,3 walk has astronomically many steps.
+//even when the full 1,1 -> 1,4 walk has astronomically many steps.
 function ordinal_walk_create_advancer(start, steps, maxTerms = ordinal_walk_limit(), base = ordinal_walk_base_limit(), sharedMemo = null, range = null) {
     const parsedStart = ordinal_walk_parse_sequence(start)
     if (!parsedStart.ok) {
@@ -2105,7 +2111,7 @@ function ordinal_walk_create_advancer(start, steps, maxTerms = ordinal_walk_limi
         doneResult = {
             status: "exceeds_cap",
             start: startStr,
-            result: "1,3",
+            result: ORDINAL_WALK_CAP_STR,
             steps: targetSteps,
             stepsToCap,
             maxTerms: effMax,
@@ -2282,13 +2288,13 @@ function ordinal_walk_advance_steps(start, steps, maxTerms = ordinal_walk_limit(
     return tick.result
 }
 
-//Pure, side-effect-free LNGI numeric value in [2, 4] for a standard ω-Y
-//sequence <= 1,3 (matches search_time() without mutating Analyzer DOM).
+//Pure, side-effect-free LNGI numeric value in [2, 5] for a standard ω-Y
+//sequence <= 1,4 (matches search_time() without mutating Analyzer DOM).
 function ordinal_walk_lngi_value(seqOrArr) {
     const l = Array.isArray(seqOrArr) ? seqOrArr : String(seqOrArr).split(",").map(Number)
     if (l.length < 2) return 2
     let r = l[1] + 1
-    if (l.length === 2) return Math.max(2, Math.min(4, r))
+    if (l.length === 2) return Math.max(2, Math.min(ORDINAL_WALK_LNGI_CEILING, r))
     let seq = `1,${l[1] + 1}`
     let i = 1
     let check = 2
@@ -2311,13 +2317,13 @@ function ordinal_walk_lngi_value(seqOrArr) {
         }
         if (l.length === check + safe - 1) break
     }
-    return Math.max(2, Math.min(4, r))
+    return Math.max(2, Math.min(ORDINAL_WALK_LNGI_CEILING, r))
 }
 
 function ordinal_walk_lngi_percent(seqOrArr) {
     const val = ordinal_walk_lngi_value(seqOrArr)
     if (val === null || !isFinite(val)) return null
-    return Math.max(0, Math.min(100, (val - 2) * 50))
+    return Math.max(0, Math.min(100, (val - 2) / (ORDINAL_WALK_LNGI_CEILING - 2) * 100))
 }
 
 function ordinal_compare_format_pct(pct) {
@@ -2413,7 +2419,7 @@ function ordinal_compare_preview_one(inputId, previewId) {
     const parsed = ordinal_walk_parse_sequence(raw)
     if (!parsed.ok) {
         let msg = "Invalid sequence"
-        if (parsed.reason === "above_cap") msg = "Exceeds walk limit 1,3"
+        if (parsed.reason === "above_cap") msg = "Exceeds walk limit 1,4"
         else if (parsed.reason === "non_standard") msg = "Not a standard ω-Y sequence"
         previewEl.innerHTML = `<span class="compare-preview-invalid">${ordinal_compare_escape(msg)}</span>`
         return
@@ -2422,7 +2428,7 @@ function ordinal_compare_preview_one(inputId, previewId) {
     const pct = ordinal_walk_lngi_percent(parsed.arr)
     const parts = []
     if (notation) parts.push(`<span class="compare-result-notation">${notation}</span>`)
-    if (pct !== null) parts.push(`<span class="compare-result-pct">(${ordinal_compare_format_pct(pct)} to 1,3)</span>`)
+    if (pct !== null) parts.push(`<span class="compare-result-pct">(${ordinal_compare_format_pct(pct)} to 1,4)</span>`)
     previewEl.innerHTML = parts.join(" ")
 }
 
@@ -2484,7 +2490,7 @@ function ordinal_compare_open_in_analyzer(seq) {
 
 function ordinal_compare_seq_row_html(label, seq, pct) {
     const notation = ordinal_compare_notation_html(seq)
-    const pctStr = pct !== null ? ` <span class="compare-result-pct">(${ordinal_compare_format_pct(pct)} to 1,3)</span>` : ""
+    const pctStr = pct !== null ? ` <span class="compare-result-pct">(${ordinal_compare_format_pct(pct)} to 1,4)</span>` : ""
     const notationStr = notation ? ` <span class="compare-result-notation">= ${notation}</span>` : ""
     return `<div class="compare-result-row"><span class="compare-result-row-label">${ordinal_compare_escape(label)}:</span><span class="compare-result-seq">${ordinal_compare_escape(seq)}</span>${notationStr}${pctStr}</div>`
 }
@@ -2495,7 +2501,7 @@ function ordinal_compare_progress_bar_html(startPct, endPct, shareText) {
     const width = Math.max(0, right - left)
     const delta = endPct !== null && startPct !== null ? Math.max(0, endPct - startPct) : null
     const lngiLabel = (startPct !== null && endPct !== null)
-        ? `Ordinal progress (1,1 → 1,3): ${ordinal_compare_format_pct(startPct)} → ${ordinal_compare_format_pct(endPct)} (+${ordinal_compare_format_pct(delta)})`
+        ? `Ordinal progress (1,1 → 1,4): ${ordinal_compare_format_pct(startPct)} → ${ordinal_compare_format_pct(endPct)} (+${ordinal_compare_format_pct(delta)})`
         : ""
     return (
         `<div class="compare-progress-wrap">` +
@@ -2514,7 +2520,7 @@ function ordinal_compare_progress_bar_html(startPct, endPct, shareText) {
 function ordinal_compare_share_text(steps, fullWalkSteps, prefixLabel = "Walk share") {
     if (fullWalkSteps === null || fullWalkSteps === undefined) return ""
     const pct = ordinal_compare_format_ratio_pct(steps, fullWalkSteps)
-    return `${prefixLabel}: ${pct} of ${ordinal_compare_format_bigint(fullWalkSteps)} total steps (1,1 → 1,3)`
+    return `${prefixLabel}: ${pct} of ${ordinal_compare_format_bigint(fullWalkSteps)} total steps (1,1 → 1,4)`
 }
 
 function ordinal_compare_render_validation_error(res) {
@@ -2525,7 +2531,7 @@ function ordinal_compare_render_validation_error(res) {
         const label = res.status === "invalid_start" ? "Start" : "Target"
         let msg
         if (res.reason === "empty") msg = `Please enter a ${label.toLowerCase()} ω-Y sequence (for example, 1,1).`
-        else if (res.reason === "above_cap") msg = `${label} sequence exceeds the walk limit 1,3.`
+        else if (res.reason === "above_cap") msg = `${label} sequence exceeds the walk limit 1,4.`
         else if (res.reason === "non_standard") msg = `${label} sequence is not a standard ω-Y sequence.`
         else msg = `${label} sequence must be comma-separated positive integers with at least 2 terms (for example, 1,2).`
         resultEl.innerHTML = `<div class="compare-result-error">${ordinal_compare_escape(msg)}</div>`
@@ -2611,7 +2617,7 @@ function ordinal_compare_render_advance_result(res, fullWalkSteps = null) {
     if (res.status === "ok") {
         const stepsFmt = ordinal_compare_format_bigint(res.steps)
         const unit = res.steps === 1n ? "step" : "steps"
-        const sharePrefix = res.start === "1,1" ? "Position on 1,1 → 1,3" : "Step span"
+        const sharePrefix = res.start === "1,1" ? "Position on 1,1 → 1,4" : "Step span"
         const shareText = res.steps > 0n ? ordinal_compare_share_text(res.steps, fullWalkSteps, sharePrefix) : ""
         const html =
             `<div class="compare-result-header">` +
@@ -2638,34 +2644,34 @@ function ordinal_compare_render_advance_result(res, fullWalkSteps = null) {
         const shareText = res.stepsToCap > 0n ? ordinal_compare_share_text(res.stepsToCap, fullWalkSteps) : ""
         const html =
             `<div class="compare-result-header">` +
-            `<div class="compare-result-steps">1,3 (walk limit reached)</div>` +
+            `<div class="compare-result-steps">1,4 (walk limit reached)</div>` +
             `<div class="compare-result-meta">Maximum terms: ${res.maxTerms}, Base: ${res.base}</div>` +
             `</div>` +
             `<div class="compare-result-grid">` +
             ordinal_compare_seq_row_html("Start", res.start, startPct) +
-            ordinal_compare_seq_row_html("Cap", "1,3", 100) +
+            ordinal_compare_seq_row_html("Cap", "1,4", 100) +
             `</div>` +
             ordinal_compare_progress_bar_html(startPct, 100, shareText) +
-            `<div class="compare-result-note">Walk reaches the limit 1,3 after ${capFmt} ${unit} (+${reqFmt} requested exceeds 1,3 by ${overFmt} ${res.steps - res.stepsToCap === 1n ? "step" : "steps"}).</div>` +
+            `<div class="compare-result-note">Walk reaches the limit 1,4 after ${capFmt} ${unit} (+${reqFmt} requested exceeds 1,4 by ${overFmt} ${res.steps - res.stepsToCap === 1n ? "step" : "steps"}).</div>` +
             `<div class="compare-result-actions">` +
-            `<button type="button" class="compare-helper-btn" onclick="ordinal_compare_open_in_analyzer('1,3')">Open 1,3 in Analyzer</button>` +
+            `<button type="button" class="compare-helper-btn" onclick="ordinal_compare_open_in_analyzer('1,4')">Open 1,4 in Analyzer</button>` +
             `</div>`
         resultEl.innerHTML = html
     }
 }
 
-//Non-blocking background computation of the full 1,1 -> 1,3 step count so the
+//Non-blocking background computation of the full 1,1 -> 1,4 step count so the
 //result can show exact walk share without slowing down the main answer.
 function ordinal_compare_fill_full_share(res, mode, jobId) {
     if (!res || (res.status !== "ok" && res.status !== "exceeds_cap")) return
     const cache = ordinal_walk_get_engine_cache(res.maxTerms, res.base)
     const stepsNum = res.status === "exceeds_cap" ? res.stepsToCap : res.steps
     const prefixLabel = (mode === "advance" && res.status === "ok" && res.start === "1,1")
-        ? "Position on 1,1 → 1,3"
+        ? "Position on 1,1 → 1,4"
         : (mode === "advance" ? "Step span" : "Walk share")
 
-    //If the query itself already computed 1,1 -> 1,3, record it directly.
-    if (res.start === "1,1" && (res.effectiveTarget === "1,3" || res.result === "1,3")) {
+    //If the query itself already computed 1,1 -> 1,4, record it directly.
+    if (res.start === "1,1" && (res.effectiveTarget === "1,4" || res.result === "1,4")) {
         cache.fullWalkSteps = stepsNum
         const slot = document.getElementById("compare_share_slot")
         if (slot && stepsNum > 0n) slot.textContent = ordinal_compare_share_text(stepsNum, cache.fullWalkSteps, prefixLabel)
@@ -2680,7 +2686,7 @@ function ordinal_compare_fill_full_share(res, mode, jobId) {
     }
     if (cache.fullWalkSkipped) return
 
-    const fullCounter = ordinal_walk_create_counter("1,1", "1,3", res.maxTerms, res.base, cache.memo)
+    const fullCounter = ordinal_walk_create_counter("1,1", "1,4", res.maxTerms, res.base, cache.memo)
     const AUTO_SHARE_BUDGET = 250000
     let shareCpuMs = 0
     let shareStarted = ordinal_walk_now()

@@ -1,4 +1,7 @@
-# Exact full-walk WebAssembly counter
+# Exact 1,1 → 1,3 WebAssembly counter
+
+The application ceiling is now **1,4**. This kernel remains limited to the
+explicit **1,3 endpoint**; it does not accelerate the newly allowed range.
 
 `compare-count.c` is the source of the checked-in, approximately 16 KB
 `compare-count.wasm` runtime asset. It has **no imports** and performs no network,

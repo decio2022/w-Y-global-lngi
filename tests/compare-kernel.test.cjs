@@ -141,7 +141,7 @@ test('late kernel loading upgrades a running job without decreasing progress', (
 
 test('the actual 15-term UI uses the compiled path and remains cancellable', () => {
     const html=fs.readFileSync(path.join(__dirname,'../main.html'),'utf8');
-    assert.ok(html.indexOf('src="compare-kernel.js"') < html.indexOf('src="search.js"'));
+    assert.ok(html.indexOf('src="compare-kernel.js"') < html.indexOf('src="search.js'));
     assert.match(html,/src="compare-kernel.js"/);
     install();
     try {

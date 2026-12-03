@@ -85,8 +85,8 @@ function progress_term_limit() {
 }
 
 function progress_model(value, maxTerms) {
-    const clamped = Math.max(2, Math.min(4, value))
-    if (clamped === 4) return { percent: 100, bars: [] }
+    const clamped = Math.max(2, Math.min(ORDINAL_WALK_LNGI_CEILING, value))
+    if (clamped === ORDINAL_WALK_LNGI_CEILING) return { percent: 100, bars: [] }
 
     // Use the original LNGI decomposition and its local milestone percentages.
     const decomposition = num_to_lngi(clamped, maxTerms)
@@ -94,9 +94,9 @@ function progress_model(value, maxTerms) {
         ordinal: ordinal + (index === super_list.length - 1 && !decomposition[3] ? ",1" : ""),
         depth,
         percent: Math.max(0, Math.min(100, (1 - remaining) * 100))
-    })).filter(bar => bar.ordinal !== "1,3" &&
+    })).filter(bar => bar.ordinal !== ORDINAL_WALK_CAP_STR &&
         (!maxTerms || bar.ordinal.split(",").length <= maxTerms))
-    return { percent: (clamped - 2) * 50, bars }
+    return { percent: (clamped - 2) / (ORDINAL_WALK_LNGI_CEILING - 2) * 100, bars }
 }
 
 let progress_render_key = null
@@ -116,7 +116,7 @@ function update_search_progress() {
     const mainBar = document.getElementById("main_lngi_bar")
     mainBar.style.width = `${model.percent}%`
     mainBar.style.backgroundColor = `hsl(${model.percent},90%,70%)`
-    mainBar.textContent = `${model.percent.toFixed(3)}% to 1,3 (final milestone)`
+    mainBar.textContent = `${model.percent.toFixed(3)}% to ${ORDINAL_WALK_CAP_STR} (final milestone)`
     mainBar.parentElement.setAttribute("aria-label", mainBar.textContent)
     document.getElementById("main_lngi_Content").textContent = sequence
     document.getElementById("search_progress_source").textContent =
@@ -131,7 +131,7 @@ function update_search_progress() {
         el.style.backgroundColor = `hsl(${bar.depth * 10},100%,90%)`
         el.style.width = `${bar.percent}%`
     }
-    document.title = `ω-Y LNGI: ${sequence} → 1,3`
+    document.title = `ω-Y LNGI: ${sequence} → ${ORDINAL_WALK_CAP_STR}`
 }
 
 scratch_bar_init()
