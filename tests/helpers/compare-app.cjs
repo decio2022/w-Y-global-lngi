@@ -44,7 +44,7 @@ const context = vm.createContext({
     },
     analysisPanels: [], page: 1, scratch_bar_display: 'wY', player_time: 0,
 });
-for (const file of ['conv.js', 'compare-kernel.js', 'search.js', 'lngi.js']) {
+for (const file of ['conv.js', 'compare-kernel.js', 'compare-higher.js', 'search.js', 'lngi.js']) {
     vm.runInContext(fs.readFileSync(path.join(root, file), 'utf8'), context);
 }
 function run(code) { return vm.runInContext(code, context); }

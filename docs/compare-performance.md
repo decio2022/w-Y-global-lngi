@@ -278,8 +278,9 @@ still distinct from exact step share.
 The 1-Y pure-array FS domain and compiled counter have **not** been widened.
 The compiled implementation continues to support the explicit `1,1 → 1,3`
 subrange; it must never return that total for a full `1,1 → 1,4` request.
-Higher-dimensional sequences above `1,3` use the raw Y engine and exact
-incremental JS counter. The earlier 15-term/base-3 throughput measurements
+Higher-dimensional sequences above `1,3` use the exact incremental JS counter,
+now with general-dimensional batching where supported (see below), and retain
+the original raw Y engine as fallback. The earlier 15-term/base-3 throughput measurements
 therefore apply only to the old `1,3` endpoint, not the larger `1,4` count.
 Large counts in the new range may be substantially slower.
 
@@ -287,3 +288,58 @@ Large counts in the new range may be substantially slower.
 the optimized FS engine disabled, validates higher-dimensional FS terms against
 `Y_Sequence.fs`, and covers crossing `1,3`, reaching/exceeding `1,4`, wraparound,
 large-N ordered selection, progress, full-walk-share caching and kernel dispatch.
+
+
+## Faster higher-dimensional comparisons above 1,3
+
+`compare-higher.js` batches the general Y engine's canonical FS terms in one
+expansion rather than rebuilding the same mountain separately for each base
+term. It reuses the mountain already built for root selection, retains a
+bounded private shared-prefix node arena with immutable restoration descriptors,
+and stops after the required output prefix is known. Raw validation prefixes
+and +N selection use the same path. General terminal bounds require just the
+first copied column; a final unit difference often needs no mountain at all.
+
+This is a **JavaScript** optimization of the higher-dimensional rules, not a
+widening of the old 1-Y/WASM kernel. It preserves row/dimension ancestry and does
+not apply the 1-Y skipped-tower convention above `1,3`. Inputs outside the
+bounded optimized domain (up to 128 input columns, FS indices 1–32), unsafe
+integer reconstruction, or the 100,000-cell expansion budget decline to the
+original raw path. Public step counts remain exact BigInt. Cancellation,
+work-rate scheduling, the `1,4` ceiling, and truthful progress are unchanged.
+The running count UI identifies the eligible path as **batched JavaScript engine**.
+
+Reproduce with actual UI slices and event-loop yields at **1×**, base **3**:
+
+```sh
+node scripts/benchmark-compare-higher.cjs
+node scripts/benchmark-compare-higher.cjs --reference
+node scripts/benchmark-compare-higher.cjs --advance
+node scripts/benchmark-compare-higher.cjs --reference --advance
+```
+
+Representative local measurements, each using a fresh DP memo:
+
+| Operation | Raw higher-dimensional reference | Batched |
+| --- | ---: | ---: |
+| `1,3 → 1,4`, 8 terms, three-second counting window | 313,358 steps/s | **1,750,889 steps/s** |
+| `1,3 → 1,4`, 10 terms, three-second counting window | 230,534 steps/s | **1,090,966 steps/s** |
+| `1,3,2 → 1,4`, 15 terms, three-second counting window | 1,467,683 steps/s | **1,515,584 steps/s** |
+| `1,3 + 1,000,000`, 8 terms | 3,062 ms | **785 ms** |
+| `1,3 + 1,000,000`, 10 terms | 4,801 ms | **963 ms** |
+| `1,3,2 + 1,000,000`, 15 terms | 1,052 ms | **855 ms** |
+
+The million-step results were independently reproduced with the raw reference
+path, and count-backs assert exactly 1,000,000 steps. The three-second counting
+windows remain unfinished full `1,4` comparisons; their reported progress is a
+proven accounted-step lower bound, not a full-result claim. The 15-term example
+spends much of its early work in additive subranges already covered by the 1-Y
+optimizations, so its improvement is smaller. These are measured rates, **not a
+guarantee for every sequence, device or one-second interval**; some cold runs
+still slightly exceed one second for a million-step lookup.
+
+Tests compare thousands of raw/canonical prefix batches against unchanged
+`Y_Sequence.fs`, terminal bounds against full untruncated raw expansions, and
+full higher-dimensional counts across bases and term budgets. They also cover
+private-cache isolation, caller mutation, fallback after unsafe reconstruction,
+large exact jumps/count-backs, and browser script ordering.

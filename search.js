@@ -444,6 +444,10 @@ function ordinal_walk_raw_fs_prefix(seq, n, length) {
         const batch = ordinal_walk_fs_batch_arr(arr, n, length, true)
         if (batch) return batch[batch.length - 1].slice(0, length)
     }
+    if (typeof ordinal_walk_higher_fs_batch === "function") {
+        const general = ordinal_walk_higher_fs_batch(arr, n, length, true)
+        if (general) return general[general.length - 1]
+    }
     return String(Y_Sequence.fs(seq, n)).split(",").slice(0, length).map(Number)
 }
 
@@ -571,6 +575,10 @@ function ordinal_walk_fs(seq, n) {
             const batch = ordinal_walk_fs_batch_arr(arr, n, Infinity)
             if (batch) return batch[batch.length - 1].join(",")
         }
+    }
+    if (n >= 1 && typeof ordinal_walk_higher_fs_batch === "function") {
+        const general = ordinal_walk_higher_fs_batch(seq.split(",").map(Number), n)
+        if (general) return general[general.length - 1].join(",")
     }
     if (!Y_Sequence.isSuccessor(seq)) {
         if (n <= 0) {
@@ -1148,6 +1156,32 @@ let ordinal_walk_fs_batch_arr = function(arr, maxK, maxLen, raw = false) {
 // copied by an FS expansion, not a whole batch of expanded sequences. Rebuild
 // that one value from the last/source columns and their cached references.
 let ordinal_walk_tail_upper = function(arr, base) {
+    // A final value one above its nearest smaller parent has just two
+    // mountain cells, even when earlier columns are higher-dimensional.
+    // The first copied column is then known without building any mountain.
+    const lastIndex = arr.length - 1
+    for (let root = lastIndex - 1; root >= 0; root--) {
+        if (arr[root] >= arr[lastIndex]) continue
+        if (arr[lastIndex] - arr[root] === 1) {
+            const unit = lastIndex - root === 1
+            return (unit ? arr[root] : arr[root + 1]) - (unit && base === 2 ? 1 : 0)
+        }
+        break
+    }
+    if (ordinal_walk_arr_cmp(arr, ORDINAL_WALK_1D_CAP) > 0) {
+        if (typeof ordinal_walk_higher_tail_upper === "function") {
+            return ordinal_walk_higher_tail_upper(arr, base)
+        }
+        const length = arr.length + 1
+        const batch = typeof ordinal_walk_higher_fs_batch === "function"
+            ? ordinal_walk_higher_fs_batch(arr, base, length) : null
+        if (!batch) return null
+        const last = batch[batch.length - 1]
+        if (last.length < length) return null
+        // A base-th endpoint of exactly the length budget maximizes upward;
+        // longer endpoints contribute the entire known next-column range.
+        return last[length - 1] - (batch.length === base && last.length === length ? 1 : 0)
+    }
     const mountain = ordinal_walk_get_mountain(arr)
     if (!mountain) return null
     const { v, pc, pr, refC, refR } = mountain
@@ -1242,6 +1276,9 @@ let ordinal_walk_tail_upper = function(arr, base) {
 let ordinal_walk_get_fs_batch = function(hiArr, effBase, maxLen) {
     const fast = ordinal_walk_fs_batch_arr(hiArr, effBase, maxLen)
     if (fast) return fast
+    const general = typeof ordinal_walk_higher_fs_batch === "function"
+        ? ordinal_walk_higher_fs_batch(hiArr, effBase, maxLen) : null
+    if (general) return general
     const s = hiArr.join(",")
     const out = []
     for (let k = 1; k <= effBase; k++) {
@@ -1919,7 +1956,12 @@ function ordinal_walk_create_counter(start, target, maxTerms = ordinal_walk_limi
 
     return {
         get workBudgetScale() { return sub.compiled ? 8 : 1 },
-        get engine() { return sub.compiled ? "compiled" : "JavaScript" },
+        get engine() {
+            if (sub.compiled) return "compiled"
+            return typeof ordinal_walk_higher_fs_batch === "function" && effBase <= 32 && effMax <= 128 &&
+                ordinal_walk_arr_cmp(targetArr, ORDINAL_WALK_1D_CAP) > 0
+                ? "batched JavaScript" : "JavaScript"
+        },
         step(budget = Infinity, deadline = Infinity) {
             // Loading is optional and non-blocking. A job started before the
             // module arrived can upgrade on its next slice; keep the proven

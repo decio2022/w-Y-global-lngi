@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { run, context, element } = require('./helpers/compare-app.cjs');
 
-test('1,4 is accepted and higher-dimensional FS stays on the raw engine', () => {
+test('1,4 is accepted and higher-dimensional FS stays outside the 1-Y engine', () => {
     assert.equal(run('ORDINAL_WALK_CAP_STR'), '1,4');
     assert.equal(run(`ordinal_walk_parse_sequence('1,4').ok`), true);
     assert.equal(run(`ordinal_walk_parse_sequence('1,3,10').ok`), true);
@@ -24,7 +24,9 @@ test('full 1,4 counts and selection agree with literal walks using raw FS', () =
         for (const max of [3,4]) {
             const literal = run(`(() => {
                 const fast = ordinal_walk_fs_batch_arr;
+                const higher = ordinal_walk_higher_fs_batch, higherTail = ordinal_walk_higher_tail_upper;
                 try {
+                    ordinal_walk_higher_fs_batch = null; ordinal_walk_higher_tail_upper = null;
                     // Independent FS implementation: disable the array engine
                     // throughout the literal +1 walk, including below 1,3.
                     ordinal_walk_fs_batch_arr = () => null;
@@ -34,7 +36,10 @@ test('full 1,4 counts and selection agree with literal walks using raw FS', () =
                         if(out.length>5000)throw new Error('walk did not reach 1,4');
                     }
                     return out;
-                } finally { ordinal_walk_fs_batch_arr=fast; }
+                } finally {
+                    ordinal_walk_fs_batch_arr=fast;
+                    ordinal_walk_higher_fs_batch=higher; ordinal_walk_higher_tail_upper=higherTail;
+                }
             })()`);
             const count = run(`ordinal_walk_count_steps('1,1','1,4',${max},${base})`);
             assert.equal(count.steps,BigInt(literal.length-1));
@@ -50,7 +55,7 @@ test('full 1,4 counts and selection agree with literal walks using raw FS', () =
             }
             // Exercise ordered large-N selection through the new range too.
             const large=run(`ordinal_walk_create_advancer('1,3',100000n,${max},${base})`);
-            assert.equal(large.step(Infinity,-Infinity).done,false);
+            assert.equal(large.step(Infinity,-Infinity).work,0);
             let tick;
             do { tick=large.step(7); } while(!tick.done);
             assert.equal(tick.result.status,'exceeds_cap');
@@ -81,7 +86,7 @@ test('the compiled 1,3 kernel is never used as a 1,4 full count', () => {
     context.capTestModule=new WebAssembly.Module(fs.readFileSync(path.join(__dirname,'../native/compare-count.wasm')));
     run('ordinal_walk_kernel_module=capTestModule');
     try {
-        assert.equal(run(`ordinal_walk_create_counter('1,1','1,4',15,3).engine`),'JavaScript');
+        assert.equal(run(`ordinal_walk_create_counter('1,1','1,4',15,3).engine`),'batched JavaScript');
         const old=run(`ordinal_walk_create_counter('1,1','1,3',10,3)`);
         assert.equal(old.engine,'compiled');
         assert.equal(old.step().result.steps,300702n);
@@ -93,6 +98,6 @@ test('the shipped page visibly identifies the new cap and versions cap-dependent
     const html=fs.readFileSync(path.join(__dirname,'../main.html'),'utf8');
     assert.match(html,/id="compare_walk_limit"[^>]*>Walk limit: <strong>1,4<\/strong>/);
     assert.match(html,/id="ordinal_walk_ceiling">Walk limit: <strong>1,4<\/strong>/);
-    assert.match(html,/src="search\.js\?v=cap-1-4"/);
+    assert.match(html,/src="search\.js\?v=cap-1-4-higher-1"/);
     assert.match(html,/src="lngi\.js\?v=cap-1-4"/);
 });
