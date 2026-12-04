@@ -80,7 +80,7 @@ if (Scratch_bar_height) Scratch_bar_height.addEventListener("input", function ()
     );
 });
 
-let page = 2; // 0: main, 1: progress, 2: milestone (and 3: some cool mountain), 4: real milestones, 5: buddy, 6: credits, 7: progress of the searched ordinal, 8: compare, 9: Y compare, 10: Y analyzer
+let page = 2; // 1: progress, 2: Analyzer, 3: visualizer, 7: Search Progress, 8: Compare, 9: Y Compare, 10: Y Analyzer, 11: Changelog
 //did u even do that
 //just compress it into a SINGLE FUNCTION thats so good :3
 
@@ -140,6 +140,14 @@ if (btn_y_analyzer) {
     });
 }
 
+const btn_changelog = document.getElementById("btn_changelog");
+if (btn_changelog) {
+    btn_changelog.addEventListener("click", () => {
+        page = 11;
+        update_page();
+    });
+}
+
 const btn_mountain = document.getElementById("mountain_btn");
 
 btn_mountain.addEventListener("click", () => {
@@ -174,6 +182,10 @@ function update_page() {
         document.getElementById("y-analyzer-mode").style.display = page == 10 ? "flex" : "none"
     }
     if (document.getElementById("mountain")) document.getElementById("mountain").hidden = (page != 3)
+    const changelog = document.getElementById("changelog-mode")
+    if (changelog) changelog.hidden = page != 11
+    if (btn_changelog && typeof btn_changelog.setAttribute === "function") btn_changelog.setAttribute("aria-pressed", String(page == 11))
+    if (page == 11 && typeof changelog_render === "function") changelog_render()
 }
 
 let analysisPanels = [

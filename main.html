@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <title>Termiunsfinity's Y LNGI</title>
-    <link rel="stylesheet" href="style.css?v=y-analyzer-1">
+    <link rel="stylesheet" href="style.css?v=y-analyzer-1-decimal-1-changelog-2">
     </link>
 </head>
 
@@ -29,6 +29,7 @@
                 <button id="btn_y_compare">Y Compare</button>
                 <button id="btn_y_analyzer">Y Analyzer</button>
                 <button id="mountain_btn">Visualizer</button>
+                <button id="btn_changelog" type="button" aria-controls="changelog-mode" aria-pressed="false">Changelog</button>
                 <button id="settings_btn">Settings</button>
             </div>
         </div>
@@ -161,17 +162,18 @@
             <div style="display: flex">
                 <div style="flex:1">
                     <label for="input_timeSpeed"><b>Time Speed multiplier:</b> </label>
-                    <input type="number" id="input_timeSpeed" value="1" step="0.1" min="0" style="width: 80px;">
+                    <input type="text" id="input_timeSpeed" value="1" inputmode="text" style="width: 120px;" title="Decimal time multiplier, for example 1e1000 or ee1000">
                 </div>
                 <div style="flex: 1">
                     <label for="input_timeOffset"><b>Time Offset (seconds):</b> </label>
-                    <input type="number" id="input_timeOffset" value="0" step="60" style="width: 100px;">
+                    <input type="text" id="input_timeOffset" value="0" inputmode="text" style="width: 120px;" title="Decimal offset in seconds, for example 1e1000 or -1e1000">
                 </div>
             </div>
             <hr>
             <button id="btn_theresetTime" style="padding: 4px 10px; cursor: pointer;" onclick="resettime()">Reset to
                 Default</button>
-            <button style="padding: 4px 10px; cursor: pointer;" onclick="timeOffset = -(Date.now()-st)">Revert to 1,1 (the start)</button><br>
+            <button style="padding: 4px 10px; cursor: pointer;" onclick="revert_time_to_start()">Revert to 1,1 (the start)</button><br>
+            <small>Time controls accept scientific and layered notation. Sequence conversion still has safe-integer limits.</small><br>
             Or go to specific time: <input id="sex">
             <button onclick="specific_time()" style="padding: 4px 10px; cursor: pointer;">Go!</button>
             <hr>
@@ -221,9 +223,9 @@
             <div id="compare_steps_group" class="compare-field-group" hidden>
                 <div class="compare-input-row">
                     <label for="compare_steps">Steps (+1):</label>
-                    <input type="text" id="compare_steps" value="100" inputmode="numeric"
-                        placeholder="e.g. 100 or 1,000,000"
-                        title="Number of +1 steps to advance from the start sequence (non-negative integer)">
+                    <input type="text" id="compare_steps" value="100" inputmode="text"
+                        placeholder="e.g. 1,000,000 or 1e308"
+                        title="Non-negative integer steps; scientific notation such as 1e308 is accepted exactly.">
                 </div>
             </div>
             <div class="compare-settings">
@@ -243,7 +245,7 @@
                 <button type="button" id="compare_run" onclick="ordinal_compare_run()">Compare</button>
                 <button type="button" id="compare_cancel" onclick="ordinal_compare_cancel()" hidden>Cancel</button>
             </div>
-            <div id="compare_speed_help" class="compare-speed-help">Higher work rates run longer calculation slices; controls may feel less responsive. This is a CPU-budget multiplier, not a guaranteed speedup. Exact step counts are unchanged.</div>
+            <div id="compare_speed_help" class="compare-speed-help">Higher work rates run longer calculation slices; controls may feel less responsive. This is a CPU-budget multiplier, not a guaranteed speedup. Exact step counts are unchanged. The known 1,1 → 1,3 totals for Base 3 with 13–15 terms are available immediately. Measured steps/s includes proven bulk skips, not individual operations; other inputs may still require lengthy computation. Small limits may reach 1,4 first.</div>
             <div id="compare_result" class="compare-result">Enter a start and target sequence, then click Compare.</div>
         </div>
     </div>
@@ -278,7 +280,7 @@
             <div id="y_compare_steps_group" class="compare-field-group" hidden>
                 <div class="compare-input-row">
                     <label for="y_compare_steps">Y steps (+N):</label>
-                    <input id="y_compare_steps" type="text" inputmode="numeric" value="3" placeholder="e.g. 1,000">
+                    <input id="y_compare_steps" type="text" inputmode="text" value="3" placeholder="e.g. 1,000 or 1e308">
                 </div>
             </div>
             <div class="compare-settings">
@@ -344,6 +346,53 @@
             </div>
         </div>
     </div>
+
+    <section id="changelog-mode" hidden aria-labelledby="changelog-heading">
+        <div class="fmilestone-box2 changelog-box">
+            <header class="changelog-header">
+                <div>
+                    <p class="changelog-eyebrow">PROJECT HISTORY</p>
+                    <h2 id="changelog-heading">Changelog</h2>
+                    <p class="compare-help">Browse recorded changes, newest first. Open an entry for its message and changed files; the commit link shows the full diff on GitHub.</p>
+                </div>
+            </header>
+            <section class="changelog-unreleased" aria-labelledby="changelog-current-heading">
+                <div class="changelog-current-label">CURRENT WORKING CHANGES</div>
+                <h3 id="changelog-current-heading">In this version</h3>
+                <ul>
+                    <li>Added immediate precomputed Compare totals for 1,1 → 1,3 at Base 3 with 13–15 terms; matching longer counts can reuse those totals.</li>
+                    <li>Extended proven exact Compare bulk jumps for inputs such as 1e308 to additional bases and larger bounded results, and added a Decimal-formatted measured rate.</li>
+                    <li>Added this Changelog tab, with a searchable offline snapshot of project commits and links to their full diffs.</li>
+                    <li>Vendored break_eternity.js 2.2.2 and its MIT license; loaded it locally before the app scripts.</li>
+                    <li>Moved simulated elapsed time, speed and offset, the logarithmic time mapping, and the fractional LNGI conversion to Decimal arithmetic.</li>
+                    <li>Allowed scientific and repeated-e time-control inputs, marked invalid values, and displayed very large durations and out-of-range achievement dates without Number overflow.</li>
+                    <li>Updated reset, return-to-start and specific-time controls to work with the Decimal clock.</li>
+                    <li>Prevented unsafe Search sequence terms from being silently rounded and paused automatic visualizer sync above the clock-value limit of 1000.</li>
+                    <li>Added clock regression tests and documented that Compare, sequence conversion and the visualizer are not yet fully migrated to Decimal.</li>
+                </ul>
+            </section>
+            <section aria-labelledby="changelog-history-heading">
+                <div class="changelog-history-top">
+                    <div><h3 id="changelog-history-heading">Commit history</h3>
+                        <p class="compare-help">This snapshot covers all commits reachable when it was generated. Descriptions are the original commit messages. File codes: A added, M modified, D deleted, R renamed.</p></div>
+                    <div class="changelog-search-group">
+                        <label for="changelog-search">Search history</label>
+                        <input id="changelog-search" type="search" placeholder="Search commits, dates or files" autocomplete="off">
+                    </div>
+                </div>
+                <p id="changelog-count" class="changelog-count" role="status" aria-live="polite">Full history loads when this tab is opened; recent changes appear below as a fallback.</p>
+                <div id="changelog-list" class="changelog-list">
+                    <!-- changelog-fallback:start -->
+                    <p class="changelog-fallback-item"><a href="https://github.com/decio2022/w-Y-global-lngi/commit/79ca9d1104c6e556d3e67cf5102036b0c66dffdd">Add changelog tab and Decimal clock integration</a> <small>(2026-12-04, 79ca9d1)</small></p>
+                    <p class="changelog-fallback-item"><a href="https://github.com/decio2022/w-Y-global-lngi/commit/4ca0a2a15bbe7013e49a699f9f4cf96468d13a99">Reuse completed exact comparison intervals</a> <small>(2026-12-04, 4ca0a2a)</small></p>
+                    <p class="changelog-fallback-item"><a href="https://github.com/decio2022/w-Y-global-lngi/commit/96b2923822f313d0d995f1e6b95cd398ead577e8">Batch exact saturated Y ranges and accelerate unit-parent FS kernels</a> <small>(2026-12-03, 96b2923)</small></p>
+                    <p class="changelog-fallback-item"><a href="https://github.com/decio2022/w-Y-global-lngi/commit/8c533348fffd60446ac82f644ae87c47294e9f5c">Add separate Y Analyzer with increasing-sequence walk and notation views</a> <small>(2026-12-03, 8c53334)</small></p>
+                    <p class="changelog-fallback-item"><a href="https://github.com/decio2022/w-Y-global-lngi/commit/fbdd33c4c50ed9f554fb70fa3726584978fe1da8">Add isolated strictly increasing Y Compare tab with 1,6 ceiling</a> <small>(2026-12-03, fbdd33c)</small></p>
+                    <!-- changelog-fallback:end -->
+                </div>
+            </section>
+        </div>
+    </section>
 
     <div id="mountain" hidden>
         <div style="display: flex; align-items: center; gap: 8px; width: 100%; margin-bottom: 10px;">
@@ -464,14 +513,17 @@
     window._nativeDateNow = Date.now;
 </script>
 <script src="proxy.js" type="module"></script>
-<script src="ui.js?v=y-analyzer-1"></script>
+<script src="vendor/break_eternity.min.js"></script>
+<script src="changelog-history.js?v=79ca9d1104c6"></script>
+<script src="changelog.js?v=2"></script>
+<script src="ui.js?v=y-analyzer-1-changelog-1"></script>
 <script src="conv.js"></script>
 <script src="compare-kernel.js?v=saturated-1"></script>
 <script src="compare-higher.js?v=higher-2"></script>
-<script src="search.js?v=cap-1-4-higher-2-y-1-saturated-1"></script>
-<script src="compare-y.js?v=y-saturated-1"></script>
+<script src="search.js?v=cap-1-4-higher-2-y-1-saturated-1-prefix-1-decimal-1-exp308-3"></script>
+<script src="compare-y.js?v=y-saturated-1-exp308-1"></script>
 <script src="analyzer-y.js?v=y-analyzer-1"></script>
-<script src="lngi.js?v=cap-1-4"></script>
+<script src="lngi.js?v=cap-1-4-decimal-1"></script>
 <script src="visualizer.js"></script>
 <script src="final_load.js" defer></script>
 

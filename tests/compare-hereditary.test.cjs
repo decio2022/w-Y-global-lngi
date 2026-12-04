@@ -50,6 +50,43 @@ test('prefix-size proof checks every preceding index, not just output length', (
     assert.equal(back.result.steps, 100000000n);
 });
 
+test('interval-size proof matches brute-force maxima and literal bounded walks', () => {
+    for (const base of [2,3,4,7,20]) {
+        const result = run(`(() => {
+            const index=ordinal_walk_make_hereditary_index(${base});
+            for (let lo=0;lo<400;lo+=7) {
+                let max=0n;
+                for (let hi=lo;hi<Math.min(600,lo+100);hi++) {
+                    const size=index.size(BigInt(hi)); if (size>max) max=size;
+                    if(index.maxIntervalSize(BigInt(lo),BigInt(hi))!==max) return ['max',lo,hi];
+                    if (hi>lo && hi%31===0 && index.maxPrefixSize(BigInt(hi))>max && index.fits(BigInt(hi),Number(max),BigInt(lo))) {
+                        let current=index.sequence(BigInt(lo));
+                        for(let j=lo;j<hi;j++) current=ordinal_walk_next(current,Number(max),${base});
+                        const direct=ordinal_walk_direct_advance(index.sequence(BigInt(lo)),BigInt(hi-lo),Number(max),${base});
+                        if (!direct || current.join(',')!==direct.join(',')) return ['walk',lo,hi];
+                    }
+                }
+            }
+            return null;
+        })()`);
+        assert.equal(result,null,`base ${base}: ${JSON.stringify(result)}`);
+    }
+});
+
+test('direct rank and selection also apply at smaller term limits when proven safe', () => {
+    for (const [base,terms,steps] of [[2,18,100],[3,36,1000],[4,66,10000],[7,117,100000]]) {
+        const tick=run(`ordinal_walk_create_advancer('1,1',${steps},${terms},${base}).step(1)`);
+        assert.equal(tick.done,true); assert.equal(tick.work,0);
+        assert.equal(tick.result.steps,BigInt(steps));
+        const bounded=run(`ordinal_walk_cnf_interval([1,1],[${tick.result.result}],true,${terms},${base},new Map())`);
+        assert.equal(bounded,BigInt(steps));
+        const back=run(`ordinal_walk_create_counter('1,1','${tick.result.result}',${terms},${base}).step(1)`);
+        assert.equal(back.done,true); assert.equal(back.work,0); assert.equal(back.result.steps,bounded);
+    }
+    // Smaller budgets are not silently raised; decline if the interval fails.
+    assert.equal(run(`ordinal_walk_direct_advance([1,1],1000n,35,3)`),null);
+});
+
 test('100-million direct lookup independently matches bounded polynomial counts', () => {
     for (const terms of [200, 1000, 1000000]) {
         const tick = run(`ordinal_walk_create_advancer('1,1',100000000n,${terms},3).step(1)`);
@@ -73,7 +110,7 @@ test('direct indexing declines epsilon cutoff, non-fixed words and oversized wor
     assert.equal(run(`ordinal_walk_direct_advance([1,2,3,4,5],1n,200,3)`), null);
     assert.equal(run(`ordinal_walk_direct_advance([1,1,1,1],1n,200,3)`), null);
     assert.equal(run(`ordinal_walk_direct_advance([1,2,4],1n,200,3)`), null);
-    assert.equal(run(`ordinal_walk_direct_advance([1,1],1n << 513n,1000000,3)`), null);
+    assert.equal(run(`ordinal_walk_direct_advance([1,1],1n << 2049n,1000000,3)`), null);
     assert.equal(run(`ordinal_walk_direct_count([1,2],[1,1],200,3)`), null);
     assert.equal(run(`ordinal_walk_make_hereditary_index(3).sequence(4n**4097n-1n)`), null);
     // Too many coefficients, invalid forests, and unsafe bases never receive
