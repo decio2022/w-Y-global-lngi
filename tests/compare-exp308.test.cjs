@@ -54,6 +54,66 @@ test('1e308 is an exact direct jump and count-back under a proven term budget', 
     assert.equal(run(`ordinal_walk_direct_advance([1,1],10n**308n,26812,3).length`),10831);
 });
 
+test('larger exact outputs support 1e308 at additional bases when the term proof holds', () => {
+    for (const [base, maxTerms, outputTerms] of [[4,31005,6272],[7,42266,16832],[15,89872,39731],[31,135025,53444]]) {
+        const forward=run(`ordinal_walk_create_advancer('1,1','1e308',${maxTerms},${base}).step(1)`);
+        assert.equal(forward.done,true,`base ${base}`);
+        assert.equal(forward.result.status,'ok');
+        assert.equal(forward.result.steps,10n**308n);
+        assert.equal(forward.work,0);
+        const seq=forward.result.result.split(',').map(Number);
+        assert.equal(seq.length,outputTerms);
+        context.expResult=forward.result.result;
+        const back=run(`ordinal_walk_create_counter('1,1',expResult,${maxTerms},${base}).step(1)`);
+        assert.equal(back.done,true);assert.equal(back.result.steps,10n**308n);assert.equal(back.work,0);
+        let pos=0;
+        function evaluate(depth) {
+            let total=0n;
+            while(pos<seq.length && seq[pos]===depth) {
+                pos++;
+                total += BigInt(base+1) ** evaluate(depth+1);
+            }
+            return total;
+        }
+        assert.equal(evaluate(1),10n**308n+2n,`independent rank at base ${base}`);
+        assert.equal(pos,seq.length);
+        assert.equal(run(`ordinal_walk_make_hereditary_index(${base}).maxPrefixSize(10n**308n+2n)`),BigInt(maxTerms));
+        assert.equal(run(`ordinal_walk_direct_advance([1,1],10n**308n,${maxTerms-1},${base})`),null);
+    }
+    // The real 1e308 result at base 63 exceeds the new 65,536 output cap.
+    // Do not guess or truncate it: decline to the exact fallback.
+    assert.ok(run(`ordinal_walk_make_hereditary_index(63).size(10n**308n+2n)`) > 65536n);
+    assert.equal(run(`ordinal_walk_direct_advance([1,1],10n**308n,337946,63)`),null);
+    // Base 2 crosses the excluded epsilon tower before reaching 1e308, even
+    // with a huge term budget; the unrestricted rank must not be applied.
+    assert.equal(run(`ordinal_walk_direct_advance([1,1],10n**308n,1000000,2)`),null);
+});
+
+test('1e308 direct jumps can prove just the requested interval, not all earlier indices', () => {
+    const index=run('ordinal_walk_make_hereditary_index(3)');
+    const from=2n*10n**308n+2n, to=from+10n**308n;
+    assert.equal(index.maxPrefixSize(to),26880n);
+    assert.equal(index.maxIntervalSize(from,to),26819n);
+    context.intervalStart=index.sequence(from).join(',');
+    const forward=run(`ordinal_walk_create_advancer(intervalStart,'1e308',26819,3).step(1)`);
+    assert.equal(forward.done,true); assert.equal(forward.work,0);
+    assert.equal(forward.result.steps,10n**308n);
+    assert.equal(forward.result.result,index.sequence(to).join(','));
+    context.intervalTarget=forward.result.result;
+    const back=run(`ordinal_walk_create_counter(intervalStart,intervalTarget,26819,3).step(1)`);
+    assert.equal(back.done,true); assert.equal(back.work,0); assert.equal(back.result.steps,10n**308n);
+    assert.equal(run(`ordinal_walk_direct_advance(intervalStart.split(',').map(Number),10n**308n,26818,3)`),null);
+});
+
+test('the direct-output limit is enforced without truncation', () => {
+    const index=run('ordinal_walk_make_hereditary_index(65536)');
+    const word=index.sequence(65536n);
+    assert.equal(word.length,65536);
+    assert.equal(index.rank(word),65536n);
+    assert.equal(index.sequence(65537n).length,2); // Base rollover, not one extra term.
+    assert.equal(run(`ordinal_walk_make_hereditary_index(65537).sequence(65537n)`),null);
+});
+
 test('rank-proved long sequence validation agrees with the original validator', () => {
     const seq=run(`ordinal_walk_direct_advance([1,1],10n**50n,10000,3)`);
     assert.ok(seq.length>512);

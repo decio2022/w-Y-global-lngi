@@ -188,7 +188,7 @@ report the real cap distance rather than pretending to complete the request.
 The polynomial cutoff previously disabled bulk counting above 128 terms. It is
 now 256, with a bounded coefficient-cache budget. In addition, for term limits
 above 128 a hereditary base-`base+1` index can directly count/select below ε₀
-when it proves **all** preceding indices fit the configured term budget.
+when it proves **all** indices in the requested interval fit the configured term budget.
 Checking only the output length is incorrect: +100 million from `1,1` at base 3
 needs a maximum preceding length of 183, even though its output is shorter.
 The 129-term walk therefore must use the length-bounded algorithm and has a
@@ -196,7 +196,7 @@ different answer from the 200-term walk. No setting is rounded up.
 
 The direct method retains BigInt arithmetic and declines non-fixed inputs,
 the epsilon tower cutoff, ranks of 2,048 bits or more, and output materialization
-above 16,384 terms. Unsupported cases retain the existing exact fallback.
+above 65,536 terms. Unsupported cases retain the existing exact fallback.
 Tests compare it with literal walks and, independently, length-bounded
 polynomial counts for the full 100-million-step operation.
 
@@ -520,10 +520,30 @@ For a reproducible case, choose **Step Forward**, start `1,1`, steps `1e308`
 (or `e308`), Maximum terms **30000**, Base **3**. The exact hereditary index
 proves that all preceding indices need at most **26,812 terms**, before
 materializing the **10,831-term** result. A fresh exact count back to that
-result returns exactly `10^308` steps. The direct index's bit limit is now
-2,048 and its output cap is 16,384 terms; inputs outside the proof use the
+result returns exactly `10^308` steps. The direct index's bit limit is
+2,048 and its output cap is 65,536 terms; inputs outside the proof use the
 existing exact fallback. Long canonical forests can be validated by a
 successful hereditary rank, otherwise the original validator is used.
+
+The direct proof now checks the maximum hereditary size over the actual
+inclusive start-to-end interval when the stronger whole-prefix test fails.
+It uses a digit DP with lower and upper bound flags: each digit contributes
+its coefficient times the hereditary size of its exponent plus one. Endpoint
+and adjacent digit choices cover all possible flag transitions, and the
+largest weighted sum proves every visited word fits. This supports some
+arbitrary starts and term budgets that the old prefix proof unnecessarily
+rejected; it does not ignore oversized points inside the interval.
+
+Other verified `1,1` → `+1e308` examples include base 4 / 31,005 terms,
+base 7 / 42,266 terms, base 15 / 89,872 terms and base 31 / 135,025 terms.
+These budgets are the proven maximum sizes over the relevant prefix, not
+minimum requirements for the bounded walk to succeed by other methods.
+Outputs have 6,272, 16,832, 39,731 and 53,444 terms respectively. At base 63
+the corresponding output exceeds 65,536 terms, so it is not directly
+materialized. The shortcut does not apply across the epsilon cutoff (for
+example, `1,1` + `1e308` at base 2), and a smaller term budget can alter
+the walk or reach the cap before the requested step. Such cases may still be
+slow on the exact fallback; no universal `1e308`-step rate is guaranteed.
 
 Step input also accepts ordinary whole-number scientific notation such as
 `1.25e3` and `1e308`. It parses the original decimal digits into BigInt

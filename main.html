@@ -245,7 +245,7 @@
                 <button type="button" id="compare_run" onclick="ordinal_compare_run()">Compare</button>
                 <button type="button" id="compare_cancel" onclick="ordinal_compare_cancel()" hidden>Cancel</button>
             </div>
-            <div id="compare_speed_help" class="compare-speed-help">Higher work rates run longer calculation slices; controls may feel less responsive. This is a CPU-budget multiplier, not a guaranteed speedup. Exact step counts are unchanged. Measured steps/s includes proven bulk skips, not individual operations; large jumps depend on the sequence and settings. Example: start 1,1, +1e308, Maximum terms 30000, Base 3 uses a proven direct jump.</div>
+            <div id="compare_speed_help" class="compare-speed-help">Higher work rates run longer calculation slices; controls may feel less responsive. This is a CPU-budget multiplier, not a guaranteed speedup. Exact step counts are unchanged. Measured steps/s includes proven bulk skips, not individual operations; large jumps depend on the sequence and settings. Examples: start 1,1, +1e308 at Base 3 with 30000 terms, or Base 7 with 42266 terms, uses a proven direct jump. Small limits may reach 1,4 first. Other settings, including base 2, may need the slower exact fallback.</div>
             <div id="compare_result" class="compare-result">Enter a start and target sequence, then click Compare.</div>
         </div>
     </div>
@@ -360,7 +360,7 @@
                 <div class="changelog-current-label">CURRENT WORKING CHANGES</div>
                 <h3 id="changelog-current-heading">In this version</h3>
                 <ul>
-                    <li>Extended proven exact Compare bulk jumps to support inputs such as 1e308, and added a Decimal-formatted measured rate.</li>
+                    <li>Extended proven exact Compare bulk jumps for inputs such as 1e308 to additional bases and larger bounded results, and added a Decimal-formatted measured rate.</li>
                     <li>Added this Changelog tab, with a searchable offline snapshot of project commits and links to their full diffs.</li>
                     <li>Vendored break_eternity.js 2.2.2 and its MIT license; loaded it locally before the app scripts.</li>
                     <li>Moved simulated elapsed time, speed and offset, the logarithmic time mapping, and the fractional LNGI conversion to Decimal arithmetic.</li>
@@ -519,7 +519,7 @@
 <script src="conv.js"></script>
 <script src="compare-kernel.js?v=saturated-1"></script>
 <script src="compare-higher.js?v=higher-2"></script>
-<script src="search.js?v=cap-1-4-higher-2-y-1-saturated-1-prefix-1-decimal-1-exp308-1"></script>
+<script src="search.js?v=cap-1-4-higher-2-y-1-saturated-1-prefix-1-decimal-1-exp308-2"></script>
 <script src="compare-y.js?v=y-saturated-1-exp308-1"></script>
 <script src="analyzer-y.js?v=y-analyzer-1"></script>
 <script src="lngi.js?v=cap-1-4-decimal-1"></script>

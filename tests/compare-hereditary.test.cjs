@@ -50,6 +50,29 @@ test('prefix-size proof checks every preceding index, not just output length', (
     assert.equal(back.result.steps, 100000000n);
 });
 
+test('interval-size proof matches brute-force maxima and literal bounded walks', () => {
+    for (const base of [2,3,4,7,20]) {
+        const result = run(`(() => {
+            const index=ordinal_walk_make_hereditary_index(${base});
+            for (let lo=0;lo<400;lo+=7) {
+                let max=0n;
+                for (let hi=lo;hi<Math.min(600,lo+100);hi++) {
+                    const size=index.size(BigInt(hi)); if (size>max) max=size;
+                    if(index.maxIntervalSize(BigInt(lo),BigInt(hi))!==max) return ['max',lo,hi];
+                    if (hi>lo && hi%31===0 && index.maxPrefixSize(BigInt(hi))>max && index.fits(BigInt(hi),Number(max),BigInt(lo))) {
+                        let current=index.sequence(BigInt(lo));
+                        for(let j=lo;j<hi;j++) current=ordinal_walk_next(current,Number(max),${base});
+                        const direct=ordinal_walk_direct_advance(index.sequence(BigInt(lo)),BigInt(hi-lo),Number(max),${base});
+                        if (!direct || current.join(',')!==direct.join(',')) return ['walk',lo,hi];
+                    }
+                }
+            }
+            return null;
+        })()`);
+        assert.equal(result,null,`base ${base}: ${JSON.stringify(result)}`);
+    }
+});
+
 test('100-million direct lookup independently matches bounded polynomial counts', () => {
     for (const terms of [200, 1000, 1000000]) {
         const tick = run(`ordinal_walk_create_advancer('1,1',100000000n,${terms},3).step(1)`);

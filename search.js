@@ -1839,13 +1839,13 @@ let ordinal_walk_make_interval_counter = function(loArr, hiArr, inclHi, remMax, 
 
 // In an untruncated hereditary base B=base+1 walk below ε_0, replacing
 // ω with B maps each fixed point to its natural-number index. We can use this
-// index directly ONLY after proving that every point up to the desired index
-// fits the requested term budget. This avoids the old >128-term performance
+// index directly ONLY after proving that every point in the requested interval
+// fits the term budget. This avoids the old >128-term performance
 // cliff without ignoring the user's length limit or altering their settings.
 // A bounded 2048-bit index can cover 10^308 without unbounded exponentiation.
 // The output still has a hard term limit; larger requests use the exact fallback.
 const ORDINAL_WALK_HEREDITARY_LIMIT = 1n << 2048n
-const ORDINAL_WALK_DIRECT_OUTPUT_LIMIT = 16384
+const ORDINAL_WALK_DIRECT_OUTPUT_LIMIT = 65536
 
 function ordinal_walk_make_hereditary_index(base) {
     if (!Number.isSafeInteger(base) || base < 2) return null
@@ -1919,6 +1919,37 @@ function ordinal_walk_make_hereditary_index(base) {
         }
         return prefix > maximum ? prefix : maximum
     }
+    // Maximize the weighted hereditary digit sum on an inclusive interval.
+    // Tight lower/upper digit flags are sufficient: for each flag transition,
+    // a maximal digit is optimal since all digit weights are positive.
+    function maxIntervalSize(lo, hi) {
+        const low = [], high = []
+        for (let n = lo; n > 0n; n /= B) low.push(n % B)
+        for (let n = hi; n > 0n; n /= B) high.push(n % B)
+        let states = new Map([[3, 0n]])
+        for (let i = high.length - 1; i >= 0; i--) {
+            const l = low[i] || 0n, h = high[i]
+            const weight = 1n + size(BigInt(i)), next = new Map()
+            for (const [flags, prefix] of states) {
+                const min = flags & 1 ? l : 0n
+                const max = flags & 2 ? h : B - 1n
+                if (min > max) continue
+                // Endpoints and their neighbors cover every possible pair of
+                // tightness flags without iterating over a potentially huge base.
+                for (const d of [min, max, min + 1n, max - 1n]) {
+                    if (d < min || d > max) continue
+                    const newFlags = ((flags & 1) && d === l ? 1 : 0) |
+                        ((flags & 2) && d === h ? 2 : 0)
+                    const value = prefix + d * weight
+                    if (!next.has(newFlags) || value > next.get(newFlags)) next.set(newFlags, value)
+                }
+            }
+            states = next
+        }
+        let maximum = 0n
+        for (const value of states.values()) if (value > maximum) maximum = value
+        return maximum
+    }
     function beforeEpsilon(n) {
         let tower = 1n
         const cap = n + 1n
@@ -1928,8 +1959,10 @@ function ordinal_walk_make_hereditary_index(base) {
         }
         return false
     }
-    function fits(n, terms) {
-        return n < limit && beforeEpsilon(n) && maxPrefixSize(n) <= BigInt(terms)
+    function fits(n, terms, from = 0n) {
+        if (n >= limit || from > n || !beforeEpsilon(n)) return false
+        const budget = BigInt(terms)
+        return maxPrefixSize(n) <= budget || maxIntervalSize(from, n) <= budget
     }
     function sequence(n) {
         if (size(n) > BigInt(ORDINAL_WALK_DIRECT_OUTPUT_LIMIT)) return null
@@ -1939,14 +1972,18 @@ function ordinal_walk_make_hereditary_index(base) {
             const out = []
             for (let i = digits.length - 1; i >= 0; i--) {
                 if (!digits[i]) continue
-                const block = [depth, ...forest(BigInt(i), depth + 1)]
-                for (let k = 0; k < digits[i]; k++) out.push(...block)
+                const block = [depth]
+                for (const term of forest(BigInt(i), depth + 1)) block.push(term)
+                // Avoid argument-count limits when building large outputs.
+                for (let k = 0; k < digits[i]; k++) {
+                    for (const term of block) out.push(term)
+                }
             }
             return out
         }
         return forest(n, 1)
     }
-    return { rank, size, maxPrefixSize, fits, sequence }
+    return { rank, size, maxPrefixSize, maxIntervalSize, fits, sequence }
 }
 
 function ordinal_walk_direct_advance(start, steps, maxTerms, base) {
@@ -1955,7 +1992,7 @@ function ordinal_walk_direct_advance(start, steps, maxTerms, base) {
     const from = index.rank(start)
     if (from === null) return null
     const to = from + steps
-    if (!index.fits(to, maxTerms)) return null
+    if (!index.fits(to, maxTerms, from)) return null
     return index.sequence(to)
 }
 
@@ -1963,7 +2000,7 @@ function ordinal_walk_direct_count(start, target, maxTerms, base) {
     const index = ordinal_walk_make_hereditary_index(base)
     if (!index || start.length > maxTerms || target.length > maxTerms) return null
     const from = index.rank(start), to = index.rank(target)
-    if (from === null || to === null || to < from || !index.fits(to, maxTerms)) return null
+    if (from === null || to === null || to < from || !index.fits(to, maxTerms, from)) return null
     return to - from
 }
 
