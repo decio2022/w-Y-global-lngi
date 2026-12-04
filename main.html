@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <title>Termiunsfinity's Y LNGI</title>
-    <link rel="stylesheet" href="style.css?v=y-analyzer-1">
+    <link rel="stylesheet" href="style.css?v=y-analyzer-1-decimal-1-changelog-1">
     </link>
 </head>
 
@@ -29,6 +29,7 @@
                 <button id="btn_y_compare">Y Compare</button>
                 <button id="btn_y_analyzer">Y Analyzer</button>
                 <button id="mountain_btn">Visualizer</button>
+                <button id="btn_changelog" type="button" aria-controls="changelog-mode" aria-pressed="false">Changelog</button>
                 <button id="settings_btn">Settings</button>
             </div>
         </div>
@@ -161,17 +162,18 @@
             <div style="display: flex">
                 <div style="flex:1">
                     <label for="input_timeSpeed"><b>Time Speed multiplier:</b> </label>
-                    <input type="number" id="input_timeSpeed" value="1" step="0.1" min="0" style="width: 80px;">
+                    <input type="text" id="input_timeSpeed" value="1" inputmode="text" style="width: 120px;" title="Decimal time multiplier, for example 1e1000 or ee1000">
                 </div>
                 <div style="flex: 1">
                     <label for="input_timeOffset"><b>Time Offset (seconds):</b> </label>
-                    <input type="number" id="input_timeOffset" value="0" step="60" style="width: 100px;">
+                    <input type="text" id="input_timeOffset" value="0" inputmode="text" style="width: 120px;" title="Decimal offset in seconds, for example 1e1000 or -1e1000">
                 </div>
             </div>
             <hr>
             <button id="btn_theresetTime" style="padding: 4px 10px; cursor: pointer;" onclick="resettime()">Reset to
                 Default</button>
-            <button style="padding: 4px 10px; cursor: pointer;" onclick="timeOffset = -(Date.now()-st)">Revert to 1,1 (the start)</button><br>
+            <button style="padding: 4px 10px; cursor: pointer;" onclick="revert_time_to_start()">Revert to 1,1 (the start)</button><br>
+            <small>Time controls accept scientific and layered notation. Sequence conversion still has safe-integer limits.</small><br>
             Or go to specific time: <input id="sex">
             <button onclick="specific_time()" style="padding: 4px 10px; cursor: pointer;">Go!</button>
             <hr>
@@ -345,6 +347,43 @@
         </div>
     </div>
 
+    <section id="changelog-mode" hidden aria-labelledby="changelog-heading">
+        <div class="fmilestone-box2 changelog-box">
+            <header class="changelog-header">
+                <div>
+                    <p class="changelog-eyebrow">PROJECT HISTORY</p>
+                    <h2 id="changelog-heading">Changelog</h2>
+                    <p class="compare-help">Browse recorded changes, newest first. Open an entry for its message and changed files; the commit link shows the full diff on GitHub.</p>
+                </div>
+            </header>
+            <section class="changelog-unreleased" aria-labelledby="changelog-current-heading">
+                <div class="changelog-current-label">CURRENT WORKING CHANGES</div>
+                <h3 id="changelog-current-heading">In this version</h3>
+                <ul>
+                    <li>Added this Changelog tab, with a searchable offline snapshot of project commits and links to their full diffs.</li>
+                    <li>Vendored break_eternity.js 2.2.2 and its MIT license; loaded it locally before the app scripts.</li>
+                    <li>Moved simulated elapsed time, speed and offset, the logarithmic time mapping, and the fractional LNGI conversion to Decimal arithmetic.</li>
+                    <li>Allowed scientific and repeated-e time-control inputs, marked invalid values, and displayed very large durations and out-of-range achievement dates without Number overflow.</li>
+                    <li>Updated reset, return-to-start and specific-time controls to work with the Decimal clock.</li>
+                    <li>Prevented unsafe Search sequence terms from being silently rounded and paused automatic visualizer sync above the clock-value limit of 1000.</li>
+                    <li>Added clock regression tests and documented that Compare, sequence conversion and the visualizer are not yet fully migrated to Decimal.</li>
+                </ul>
+            </section>
+            <section aria-labelledby="changelog-history-heading">
+                <div class="changelog-history-top">
+                    <div><h3 id="changelog-history-heading">Commit history</h3>
+                        <p class="compare-help">This snapshot covers all commits reachable when it was generated. Descriptions are the original commit messages. File codes: A added, M modified, D deleted, R renamed.</p></div>
+                    <div class="changelog-search-group">
+                        <label for="changelog-search">Search history</label>
+                        <input id="changelog-search" type="search" placeholder="Search commits, dates or files" autocomplete="off">
+                    </div>
+                </div>
+                <p id="changelog-count" class="changelog-count" role="status" aria-live="polite">History will load when this tab is opened.</p>
+                <div id="changelog-list" class="changelog-list"></div>
+            </section>
+        </div>
+    </section>
+
     <div id="mountain" hidden>
         <div style="display: flex; align-items: center; gap: 8px; width: 100%; margin-bottom: 10px;">
             <b style="white-space: nowrap;">Y-sequence input : </b>
@@ -464,14 +503,17 @@
     window._nativeDateNow = Date.now;
 </script>
 <script src="proxy.js" type="module"></script>
-<script src="ui.js?v=y-analyzer-1"></script>
+<script src="vendor/break_eternity.min.js"></script>
+<script src="changelog-history.js?v=4ca0a2a15bbe"></script>
+<script src="changelog.js?v=1"></script>
+<script src="ui.js?v=y-analyzer-1-changelog-1"></script>
 <script src="conv.js"></script>
 <script src="compare-kernel.js?v=saturated-1"></script>
 <script src="compare-higher.js?v=higher-2"></script>
-<script src="search.js?v=cap-1-4-higher-2-y-1-saturated-1-prefix-1"></script>
+<script src="search.js?v=cap-1-4-higher-2-y-1-saturated-1-prefix-1-decimal-1"></script>
 <script src="compare-y.js?v=y-saturated-1"></script>
 <script src="analyzer-y.js?v=y-analyzer-1"></script>
-<script src="lngi.js?v=cap-1-4"></script>
+<script src="lngi.js?v=cap-1-4-decimal-1"></script>
 <script src="visualizer.js"></script>
 <script src="final_load.js" defer></script>
 

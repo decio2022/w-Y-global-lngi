@@ -19,6 +19,7 @@ function element(id) {
                 contains: c => classes.has(c),
             },
             parentElement: { setAttribute() {} },
+            setAttribute(name, value) { this[name] = String(value); },
             addEventListener(type, fn) {
                 const key = `${id}:${type}`;
                 if (!listeners.has(key)) listeners.set(key, []);
@@ -44,7 +45,7 @@ const context = vm.createContext({
     },
     analysisPanels: [], page: 1, scratch_bar_display: 'wY', player_time: 0,
 });
-for (const file of ['conv.js', 'compare-kernel.js', 'compare-higher.js', 'search.js', 'lngi.js']) {
+for (const file of ['vendor/break_eternity.min.js', 'conv.js', 'compare-kernel.js', 'compare-higher.js', 'search.js', 'lngi.js']) {
     vm.runInContext(fs.readFileSync(path.join(root, file), 'utf8'), context);
 }
 function run(code) { return vm.runInContext(code, context); }

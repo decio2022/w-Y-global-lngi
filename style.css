@@ -905,3 +905,63 @@ h2 {
 #y_analyzer_notation_result {
     overflow-wrap: anywhere;
 }
+
+/* Decimal clock controls retain their last valid value while editing. */
+#input_timeSpeed[aria-invalid="true"],
+#input_timeOffset[aria-invalid="true"] {
+    outline: 2px solid #b42318;
+}
+
+/* Changelog: readable at desktop and phone widths, with all entries collapsed. */
+.status-buttons { flex-wrap: wrap; }
+#btn_changelog { background: #e7ddff; }
+#btn_changelog[aria-pressed="true"] { border-color: #6947aa; box-shadow: inset 0 0 0 1px #6947aa; }
+.changelog-box {
+    padding: clamp(18px, 3vw, 32px);
+    background: #f4f1fb;
+    color: #28223a;
+}
+.changelog-header h2 { margin: 3px 0 8px; font-size: clamp(1.6rem, 4vw, 2.2rem); }
+.changelog-eyebrow, .changelog-current-label {
+    margin: 0;
+    color: #69568c;
+    font-size: .72em;
+    font-weight: 700;
+    letter-spacing: .12em;
+}
+.changelog-unreleased {
+    margin: 22px 0;
+    padding: 18px 20px;
+    border: 1px solid #d8cbe9;
+    border-left: 4px solid #8b69c2;
+    border-radius: 8px;
+    background: #fff;
+}
+.changelog-unreleased h3 { margin: 6px 0 8px; }
+.changelog-unreleased ul { margin: 0; padding-left: 20px; }
+.changelog-unreleased li { margin: 5px 0; }
+.changelog-history-top {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: end;
+    gap: 12px 24px;
+}
+.changelog-history-top h3 { margin: 0; }
+.changelog-history-top p { margin: 6px 0 0; }
+.changelog-search-group { display: grid; gap: 5px; min-width: min(100%, 280px); }
+.changelog-search-group label { font-size: .85em; font-weight: 700; }
+.changelog-search-group input { width: 100%; padding: 9px 10px; border: 1px solid #b9abc9; border-radius: 6px; }
+.changelog-count { margin: 14px 0 8px; color: #655b74; font-size: .85em; }
+.changelog-list { display: grid; gap: 8px; }
+.changelog-entry { background: white; border: 1px solid #ded5e9; border-radius: 7px; }
+.changelog-entry summary { cursor: pointer; padding: 12px 14px; line-height: 1.4; }
+.changelog-entry summary:focus-visible { outline: 2px solid #6947aa; outline-offset: 2px; }
+.changelog-subject { font-weight: 700; }
+.changelog-meta { display: block; margin: 4px 0 0 17px; color: #6f657d; font-size: .82em; }
+.changelog-entry-content { padding: 0 16px 15px 31px; overflow-wrap: anywhere; }
+.changelog-entry-content h4 { margin: 12px 0 5px; }
+.changelog-entry-content a { color: #5c388b; }
+.changelog-message { white-space: pre-wrap; }
+.changelog-files { margin: 0 0 12px; padding-left: 20px; font-family: monospace; font-size: .85em; }
+.changelog-empty { padding: 16px; color: #655b74; }

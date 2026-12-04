@@ -1,10 +1,22 @@
 var tt = 0
 const analysisContainer = document.getElementById("analysis_container");
 let st = (1782316800000 + 23 * 3600000) + 864 * 1000
-var timeSpeed = 1.0;
-var timeOffset = 0;       
-var virtualElapsed = Date.now() - st; 
+// Continuous simulated time uses break_eternity Decimals. Real browser clocks,
+// array indexes and the still-exact ordinal engines remain native integers.
+var timeSpeed = new Decimal(1);
+var timeOffset = new Decimal(0);
+var virtualElapsed = new Decimal(Date.now() - st);
 var lastRealTime = Date.now();
+
+// Reject partial garbage which Decimal's permissive parser would accept.
+// Support ordinary decimals, scientific notation, and repeated-e layers.
+function parse_time_decimal(raw) {
+    const text = String(raw ?? "").trim()
+    if (!text) return new Decimal(0)
+    if (!/^[+-]?(?:(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+(?:\.\d+)?)?|e{1,5}[+-]?\d+(?:\.\d+)?)$/i.test(text)) return null
+    const value = new Decimal(text)
+    return value.isFinite() ? value : null
+}
 
 function loadMisc() {
     try {
@@ -28,27 +40,44 @@ const speedInput = document.getElementById("input_timeSpeed");
 const offsetInput = document.getElementById("input_timeOffset");
 
 function resettime() {
-    virtualElapsed = Date.now() - st
-    timeOffset = 0
-    timeSpeed = 1
+    virtualElapsed = new Decimal(Date.now() - st)
+    lastRealTime = Date.now()
+    timeOffset = new Decimal(0)
+    timeSpeed = new Decimal(1)
     speedInput.value = "1";
     offsetInput.value = "0";
+    speedInput.setAttribute("aria-invalid", "false")
+    offsetInput.setAttribute("aria-invalid", "false")
+}
+
+function revert_time_to_start() {
+    // Cancel the current virtual elapsed time, including any speed changes.
+    timeOffset = new Decimal(virtualElapsed).neg()
+    if (offsetInput) offsetInput.value = timeOffset.div(1000).toString()
 }
 
 if (speedInput && offsetInput) {
     speedInput.addEventListener("input", function () {
-        let val = parseFloat(speedInput.value);
-        timeSpeed = isNaN(val) ? 0 : val;
+        const val = parse_time_decimal(speedInput.value)
+        const valid = val !== null && val.gte(0)
+        speedInput.setAttribute("aria-invalid", String(!valid))
+        if (valid) timeSpeed = val
     });
 
     offsetInput.addEventListener("input", function () {
-        let val = parseFloat(offsetInput.value);
-        timeOffset = isNaN(val) ? 0 : val * 1000;
+        const val = parse_time_decimal(offsetInput.value)
+        offsetInput.setAttribute("aria-invalid", String(val === null))
+        if (val !== null) timeOffset = val.mul(1000)
     });
 }
 function formatSeconds(totalSeconds) {
-    if (totalSeconds <= 0) return "0 seconds";
-    let s = totalSeconds;
+    const value = new Decimal(totalSeconds)
+    if (!value.isFinite()) return "Time unavailable"
+    if (value.lte(0)) return "0 seconds";
+    // Remainders of very large layered values are not meaningful at Decimal's
+    // precision. Display a compact approximate year count instead of Infinity.
+    if (value.gte(1e15)) return `approximately ${value.div(86400 * 365).toString()} years`;
+    let s = value.toNumber();
     const years = Math.floor(s / (86400*365)); s %= (86400*365);
     const days = Math.floor(s / 86400); s %= 86400;
     const hours = Math.floor(s / 3600); s %= 3600;
@@ -139,24 +168,22 @@ scratch_bar_init()
 var super_list = []
 
 
-function ntl(m, maxTerms = 0) {
+function ntl(value, maxTerms = 0) {
     super_list = []
-    var ord = `1,${Math.max(1, Math.floor(m))}`
-    if (m > 20) {
-        return [ord,m,0]
-}
+    const input = new Decimal(value)
+    const whole = input.floor()
+    var ord = `1,${Decimal.max(1, whole).toString()}`
+    if (input.gt(20)) return [ord, input.toNumber(), 0]
     var truncated = false
     var steps = 0
-    var m = 1 - (m % 1)
+    var m = new Decimal(1).sub(input.sub(input.trunc()))
     while (ord.length < 100 && ord.split(",").at(-1) < 1e8 && steps < 53) {
-        super_list = super_list.concat([[ord, steps, m]])
-        if (m <= 1e-14) {
-            break
-        }
+        super_list = super_list.concat([[ord, steps, m.toNumber()]])
+        if (m.lte(1e-14)) break
         var exp = 0
-        while (m <= 1) {
+        while (m.lte(1)) {
             steps = steps + 1
-            m = m * 2
+            m = m.mul(2)
             exp = exp + 1
         }
         var base = Y_Sequence.fs(ord, exp).split(",")
@@ -167,14 +194,12 @@ function ntl(m, maxTerms = 0) {
             break
         }
         ord = next
-        m = m - 1
+        m = m.sub(1)
         if (ord.split(",").at(-1) == 1) {
             ord = ord.split(",");
             ord.pop();
             ord = ord.join(",");
-
-            super_list.push([ord, steps, m]);
-
+            super_list.push([ord, steps, m.toNumber()]);
             steps = 69
             break;
         }
@@ -184,12 +209,13 @@ function ntl(m, maxTerms = 0) {
         ord.pop();
         ord = ord.join(",");
     }
-    return [ord, m, exp, truncated]
+    return [ord, m.toNumber(), exp, truncated]
 }
 
-function num_to_lngi(m, maxTerms = 0) {
-    var m = m - m % 1 + 0.5 + 0.5 * (m % 1)
-    return ntl(m, maxTerms)
+function num_to_lngi(value, maxTerms = 0) {
+    const m = new Decimal(value)
+    const whole = m.trunc()
+    return ntl(whole.add(0.5).add(m.sub(whole).mul(0.5)), maxTerms)
 }
 
 //1,3,4,2,5,6 => 4.007999420166016
@@ -201,14 +227,33 @@ const upg2 = 3.00137462840000
 const exp = 13.036562
 const spd = 0.002001
 
+function get_time_decimal(t) {
+    return new Decimal(t).div(864000).add(1).log10().div(2).add(2)
+}
+
+function get_time_inv_decimal(n) {
+    return Decimal.pow(10, new Decimal(n).sub(2).mul(2)).sub(1).mul(864000)
+}
+
+// Existing Date/number callers retain their original API. The live clock
+// uses the Decimal variants so enormous times are not coerced to Infinity.
 function get_time(t) {
-    var R = (Math.log10(1 + t / 864000) / 2 + 2)
-    return R
+    return get_time_decimal(t).toNumber()
 }
 
 function get_time_inv(n) {
-    var S = (10 ** ((n - 2) * 2) - 1) * 864000
-    return S
+    return get_time_inv_decimal(n).toNumber()
+}
+
+// Date only supports ±8.64e15 ms; keep larger Decimal durations visible.
+function format_achievement_time(value, milliseconds = false) {
+    const elapsed = get_time_inv_decimal(value)
+    const timestamp = elapsed.add(st)
+    if (!timestamp.isFinite() || timestamp.abs().gt(8640000000000000)) {
+        return `Beyond calendar range (elapsed approximately ${elapsed.div(1000).toString()} seconds)`
+    }
+    const t = timestamp.toNumber()
+    return new Date(t).toLocaleString() + (milliseconds ? ` <small><i>${(t % 1000).toFixed(3)}ms</i></small>` : "")
 }
 
 //converts a ω-Y sequence for display, never letting a notation's range stop the app
@@ -331,11 +376,12 @@ function update() {
     last_tick = now;
     var deltaRealTime = now - lastRealTime;
     lastRealTime = now;
-    virtualElapsed += deltaRealTime * timeSpeed;
-    simulatedTime = st + virtualElapsed + timeOffset;
+    virtualElapsed = new Decimal(virtualElapsed).add(new Decimal(timeSpeed).mul(deltaRealTime));
+    const elapsed = virtualElapsed.add(timeOffset)
+    simulatedTime = elapsed.add(st);
+    const currentValue = get_time_decimal(Decimal.max(0, elapsed))
 
-
-    if (get_time(simulatedTime - st) > 4) {
+    if (currentValue.gt(4)) {
         const q = document.getElementsByClassName("SHO")
         for (var i in q) {
             q[i].hidden = false
@@ -349,7 +395,13 @@ function update() {
         search_time()
     }
     update_search_progress()
-    if (page == 3 && sync_mountain.checked) { document.getElementById("input").value = trimStringList(num_to_lngi(get_time(Math.max(0, simulatedTime - st)))[0], MaxYTerms.valueAsNumber) }
+    // The mountain/ordinal algorithms still require safe integer terms and
+    // finite resources. In particular, don't auto-render an enormous mountain
+    // just because its time value is still a representable JavaScript integer.
+    const sequenceInRange = currentValue.isFinite() && currentValue.lte(1000)
+    if (page == 3 && sync_mountain.checked && sequenceInRange) {
+        document.getElementById("input").value = trimStringList(num_to_lngi(currentValue)[0], MaxYTerms.valueAsNumber)
+    }
     if (page == 2) {
         //the analysis part shows the sequence searched in the Search tab (1,1 if there's none)
         const analysis_seq = analysis_sequence();
@@ -371,19 +423,20 @@ function update() {
 
 
     
-    const modifiedElapsedSeconds = Math.max(0, (virtualElapsed + timeOffset) / 1000);
+    const modifiedElapsedSeconds = Decimal.max(0, elapsed.div(1000));
     let timeStatusText = "";
     const trueElapsedSeconds = Math.max(0, (now - st) / 1000);
-    const diff = modifiedElapsedSeconds - trueElapsedSeconds;
-    if (Math.abs(diff) > 0.1 || Math.abs(timeSpeed - 1.0) > 0.001) {
-        if (diff > 0) {
-            timeStatusText = ` <b style="color: red;">(forwarded ${formatSeconds(Math.abs(diff))})</b>`;
-        } else if (diff < 0) {
-            timeStatusText = ` <b style="color: blue;">(backwarded ${formatSeconds(Math.abs(diff))})</b>`;
+    const diff = modifiedElapsedSeconds.sub(trueElapsedSeconds);
+    if (diff.abs().gt(0.1) || new Decimal(timeSpeed).sub(1).abs().gt(0.001)) {
+        if (diff.gt(0)) {
+            timeStatusText = ` <b style="color: red;">(forwarded ${formatSeconds(diff.abs())})</b>`;
+        } else if (diff.lt(0)) {
+            timeStatusText = ` <b style="color: blue;">(backwarded ${formatSeconds(diff.abs())})</b>`;
         }
     }
+    const sequenceWarning = sequenceInRange ? "" : "<br><small>Clock value exceeds the automatic visualizer sync limit (1000); sync is paused.</small>";
     document.getElementById("time").innerHTML =
-        `Time elapsed: ${formatSeconds(modifiedElapsedSeconds)}${timeStatusText}
+        `Time elapsed: ${formatSeconds(modifiedElapsedSeconds)}${timeStatusText}${sequenceWarning}
         <br><small>You spent ${formatSeconds(player_time)} on this tab (${(player_time / (trueElapsedSeconds) * 100).toFixed(5)}% of the actual runtime)</small>`;
 
 

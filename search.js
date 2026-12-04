@@ -256,6 +256,12 @@ function search_time(x = document.getElementById("search_input").value) {
         document.getElementById("search_result").innerHTML = `Don't put zero or negative values in!`
         return [0, 0]
     }
+    // The sequence expansion engine still uses native exact integer terms.
+    // Never silently round a larger decimal into a different sequence.
+    if (l.some(p => !Number.isSafeInteger(p))) {
+        document.getElementById("search_result").textContent = "Sequence terms exceed the current safe-integer limit."
+        return [0, 0]
+    }
 
     if (l.length == 1) {
         document.getElementById("search_result").innerHTML = `This lngi starts at 1,1 :3`
@@ -271,7 +277,7 @@ function search_time(x = document.getElementById("search_input").value) {
     var i = 1
 
     if (l.length == 2) {
-        document.getElementById("search_result").innerHTML = `Achievement day:<br>${new Date(get_time_inv(r) + st).toLocaleString()}`
+        document.getElementById("search_result").innerHTML = `Achievement day:<br>${format_achievement_time(r)}`
         if (fromSearchTab) {
             searched_ordinal = l.join(",")
             searched_value = r
@@ -322,8 +328,7 @@ function search_time(x = document.getElementById("search_input").value) {
         searched_ordinal = l.join(",")
         searched_value = r
     }
-    var t = get_time_inv(r) + st
-    document.getElementById("search_result").innerHTML = `Achievement day:<br>${new Date(t).toLocaleString()} <small><i>${(t%1000).toFixed(3)}ms</i></small>`
+    document.getElementById("search_result").innerHTML = `Achievement day:<br>${format_achievement_time(r, true)}`
     return [r,-Math.log2(i)]
 }
 
@@ -3008,7 +3013,10 @@ function go_2048() {
 }
 
 function specific_time() {
-    var n = search_time(document.getElementById('sex').value)[0]
-    virtualElapsed = (Date.now() - st) / timeSpeed; 
-    if (n != 0) timeOffset = -(Date.now() - st) + get_time_inv(n)
+    const n = search_time(document.getElementById('sex').value)[0]
+    if (n !== 0) {
+        timeOffset = get_time_inv_decimal(n).sub(virtualElapsed)
+        const input = document.getElementById('input_timeOffset')
+        if (input) input.value = timeOffset.div(1000).toString()
+    }
 }
