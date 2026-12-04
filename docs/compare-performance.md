@@ -186,7 +186,9 @@ report the real cap distance rather than pretending to complete the request.
 ## Large-term performance cliff and reproducible failures
 
 The polynomial cutoff previously disabled bulk counting above 128 terms. It is
-now 256, with a bounded coefficient-cache budget. In addition, at any valid
+now 256 in general, with a bounded coefficient-cache budget. The base-2
+below-ε₀ index additionally supports any term budget by saturating its
+polynomial at the proven 378-term maximum (see below). At any valid
 term limit a hereditary base-`base+1` index can directly count/select below ε₀
 when it proves **all** indices in the requested interval fit the configured term budget.
 Checking only the output length is incorrect: +100 million from `1,1` at base 3
@@ -218,6 +220,55 @@ or unfinished traversal is a MISS. Any MISS produces a nonzero exit status.
 A deadline is cooperative and may overrun during a single expansion. The
 matrix still misses harder higher-order cases; the requested universal
 100-million-in-three-seconds target is **not yet met**. The confirmed slow case and the targeted compiled implementation are described below.
+
+## Bounded hereditary digit counting
+
+When both endpoints have canonical hereditary ranks below ε₀, Compare can
+count even if some intermediate ranks exceed Maximum terms. Each base-`base+1`
+digit at position `i` has weight `1 + size(i)`, where `size(i)` is the size
+of its hereditary representation. A digit DP counts only ranks whose weighted
+sum fits the actual term budget. A sliding-window convolution handles each
+coefficient range without iterating up to a potentially large base. Subtracting
+two inclusive prefix totals gives the exact interval count; this also applies
+to proven additive-prefix suffixes after maximizing the original target.
+
+This is a count shortcut, not a general `+N` selector. It declines when an
+endpoint is not a fixed hereditary forest, the interval reaches ε₀, the term
+budget exceeds 10,000, or the digit-count × budget exceeds 250,000. Those
+limits prevent unbounded synchronous memory/CPU work; declined cases retain the
+exact fallback. The 2,048-bit rank and output safeguards still apply. This is
+not a universal instant guarantee, even when the answer is at most `1e33` or
+Base is less than Maximum terms.
+
+For an engine-only example, construct a target with unrestricted hereditary
+rank `10^33 + 2`, and use the target's own term count as Maximum terms. The
+prior untruncated shortcut cannot be used because intermediate points exceed
+that budget. Local cold runs of `node scripts/benchmark-compare-bounded.cjs`
+completed the exact bounded counts for bases 3, 4, 7, 31 and 63 in milliseconds;
+timings exclude browser rendering and vary by device. Tests compare small cases
+with brute-force forests and the independent CNF polynomial, and compare these
+larger cases with a separate coefficient-by-coefficient digit DP.
+
+## Exact base-2 counts for larger term budgets
+
+The base-2 hereditary index's first excluded tower has index `3^27`. All
+forests below that tower correspond to the 27 ternary digits of a smaller
+integer. Their largest possible word has 378 terms, reached when every digit
+is 2. Thus a term budget above 378 cannot add any fixed forest below the tower.
+The polynomial counter can cap that portion's internal budget at 378 rather
+than falling off the previous 256-term cutoff; it still honors smaller budgets.
+At base 2, the tower and ε₀ maximize to `1,3`, so a successful count uses
+`1,3` as the actual landing point, not ε₀. With at least 378 terms the complete
+`1,1 → 1,3` count is `3^27 − 2 = 7,625,597,484,985`. For smaller budgets
+it is computed by the bounded polynomial, not by using that saturated total.
+
+This is an algorithmic shortcut for base-2 budgets, not a table of individual
+answers. A count to a later endpoint may reuse the calculated `1,3` prefix;
+it must still compute the rest. An independent ternary digit coefficient DP
+checks budgets from 200 to 1,000,000, while separate tests compare open and
+closed intervals against an unsaturated polynomial and verify the literal
+successor at the boundary. Other bases and higher-order intervals still have
+limits and can take a long time. No universal instant answer is guaranteed.
 
 ## Confirmed case: 1,1 → 1,3, 15 terms, base 3
 
@@ -547,6 +598,18 @@ and adjacent digit choices cover all possible flag transitions, and the
 largest weighted sum proves every visited word fits. This supports some
 arbitrary starts and term budgets that the old prefix proof unnecessarily
 rejected; it does not ignore oversized points inside the interval.
+
+Direct hereditary counting also applies to a shared additive prefix: after
+maximizing the actual target and checking the prefix is fixed, the counter
+may remove that prefix, deduct its length from the term budget, and prove the
+suffix interval with the same rank and size checks. For example, start
+`1,3,1,1` and a suitable fixed target with prefix `1,3` can count ten billion
+steps directly at bases 3, 4 and 7, even when the polynomial index's term
+budget is exceeded. The prefix check is bounded to 64 terms; non-fixed
+endpoints and intervals that fail the proof retain normal maximization and the
+exact fallback. Literal walks across bases and a skipped-target regression
+check the ancestor cutoff is not bypassed. This is an additional counting
+shortcut, not a general direct `+N` rule for arbitrary shared prefixes.
 
 Other verified `1,1` → `+1e308` examples include base 4 / 31,005 terms,
 base 7 / 42,266 terms, base 15 / 89,872 terms and base 31 / 135,025 terms.

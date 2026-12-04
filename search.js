@@ -1432,6 +1432,11 @@ function ordinal_walk_get_engine_cache(effMax, effBase) {
 // when the number of represented sequences is far beyond Number precision.
 const ordinal_walk_cnf_indexes = new WeakMap()
 const ORDINAL_WALK_CNF_MAX_TERMS = 256
+// At base 2 all fixed forests strictly below ε₀ have at most 378 terms:
+// the excluded hereditary tower has index 3^(3^3), and its predecessor
+// has all 27 ternary digits set to 2, yielding exactly 378 terms.
+const ORDINAL_WALK_BASE2_EPSILON_INDEX = 3n ** 27n
+const ORDINAL_WALK_BASE2_CNF_SATURATION = 378
 
 function ordinal_walk_make_cnf_index(maxTerms, base) {
     const ranks = new Map()
@@ -1564,8 +1569,12 @@ function ordinal_walk_make_cnf_index(maxTerms, base) {
 }
 
 function ordinal_walk_cnf_interval(lo, hi, inclusive, maxTerms, base, memo) {
-    // Keep tiny leaves on the existing O(1) path, and bound polynomial memory.
-    if (maxTerms > ORDINAL_WALK_CNF_MAX_TERMS || lo.length > 512) return null
+    // Keep polynomial memory bounded. For base 2, budgets beyond 378 do
+    // not add any fixed points below ε₀, so use that saturated budget.
+    if (base === 2 && maxTerms > ORDINAL_WALK_CNF_MAX_TERMS) {
+        maxTerms = Math.min(maxTerms, ORDINAL_WALK_BASE2_CNF_SATURATION)
+    } else if (maxTerms > ORDINAL_WALK_CNF_MAX_TERMS) return null
+    if (lo.length > 512) return null
     const epsilon = [1, 2, 4]
     if (ordinal_walk_arr_cmp(hi, epsilon) > 0) return null
     // A depth word may only rise by one. ε_0 is the one special endpoint.
@@ -1971,6 +1980,35 @@ function ordinal_walk_make_hereditary_index(base) {
         const budget = BigInt(terms)
         return maxPrefixSize(n) <= budget || maxIntervalSize(from, n) <= budget
     }
+    // Count hereditary indices <= n whose weighted digit sum fits the budget.
+    // A digit at position i costs 1 + size(i) terms per coefficient. The
+    // loose-prefix convolution uses a sliding window, independent of base.
+    function boundedCumulative(n, terms) {
+        const digits = []
+        for (let rest = n; rest > 0n; rest /= B) digits.push(Number(rest % B))
+        if (!Number.isSafeInteger(terms) || terms < 0 || terms > 10000 ||
+            digits.length * (terms + 1) > 250000) return null
+        let loose = new Array(terms + 1).fill(0n), tight = 0
+        for (let i = digits.length - 1; i >= 0; i--) {
+            const weight = Number(1n + size(BigInt(i)))
+            const span = base >= Math.floor(terms / weight) ? terms + 1 : (base + 1) * weight
+            const next = new Array(terms + 1).fill(0n)
+            for (let k = 0; k <= terms; k++) {
+                next[k] = loose[k] + (k >= weight ? next[k - weight] : 0n) -
+                    (k >= span ? loose[k - span] : 0n)
+            }
+            if (tight !== null) {
+                const maxDigit = Math.min(digits[i] - 1, Math.floor((terms - tight) / weight))
+                for (let d = 0; d <= maxDigit; d++) next[tight + d * weight] += 1n
+                const remaining = terms - tight
+                tight = digits[i] > Math.floor(remaining / weight) ? null : tight + digits[i] * weight
+            }
+            loose = next
+        }
+        let count = tight === null ? 0n : 1n
+        for (const value of loose) count += value
+        return count
+    }
     function sequence(n) {
         if (size(n) > BigInt(ORDINAL_WALK_DIRECT_OUTPUT_LIMIT)) return null
         function forest(value, depth) {
@@ -1990,7 +2028,7 @@ function ordinal_walk_make_hereditary_index(base) {
         }
         return forest(n, 1)
     }
-    return { rank, size, maxPrefixSize, maxIntervalSize, fits, sequence }
+    return { rank, size, maxPrefixSize, maxIntervalSize, beforeEpsilon, fits, boundedCumulative, sequence }
 }
 
 function ordinal_walk_direct_advance(start, steps, maxTerms, base) {
@@ -1999,6 +2037,11 @@ function ordinal_walk_direct_advance(start, steps, maxTerms, base) {
     const from = index.rank(start)
     if (from === null) return null
     const to = from + steps
+    // At base 2 the first excluded tower fits in the index limit. Both
+    // the tower and ε₀ maximize to 1,3. Only take this boundary if every
+    // intervening hereditary forest fits the actual requested budget.
+    if (base === 2 && to === ORDINAL_WALK_BASE2_EPSILON_INDEX && maxTerms >= 2 &&
+        index.fits(to - 1n, maxTerms, from)) return [1, 3]
     if (!index.fits(to, maxTerms, from)) return null
     return index.sequence(to)
 }
@@ -2006,9 +2049,51 @@ function ordinal_walk_direct_advance(start, steps, maxTerms, base) {
 function ordinal_walk_direct_count(start, target, maxTerms, base) {
     const index = ordinal_walk_make_hereditary_index(base)
     if (!index || start.length > maxTerms || target.length > maxTerms) return null
-    const from = index.rank(start), to = index.rank(target)
-    if (from === null || to === null || to < from || !index.fits(to, maxTerms, from)) return null
+    const from = index.rank(start)
+    if (from === null) return null
+    if (base === 2 && target.length === 2 && target[0] === 1 && target[1] === 3 &&
+        index.fits(ORDINAL_WALK_BASE2_EPSILON_INDEX - 1n, maxTerms, from)) {
+        return ORDINAL_WALK_BASE2_EPSILON_INDEX - from
+    }
+    const to = index.rank(target)
+    if (to === null || to < from || !index.fits(to, maxTerms, from)) return null
     return to - from
+}
+
+// If some hereditary points exceed the term budget, count only the points
+// that fit instead of assuming an untruncated interval. Restrict this to the
+// proven below-ε₀ fixed-point domain and a bounded synchronous DP workload.
+function ordinal_walk_bounded_direct_count(start, target, maxTerms, base) {
+    const index = ordinal_walk_make_hereditary_index(base)
+    if (!index || start.length > maxTerms || target.length > maxTerms) return null
+    const from = index.rank(start), to = index.rank(target)
+    if (from === null || to === null || to < from || !index.beforeEpsilon(to)) return null
+    const upper = index.boundedCumulative(to, maxTerms)
+    if (upper === null) return null
+    const lower = index.boundedCumulative(from, maxTerms)
+    return lower === null ? null : upper - lower
+}
+
+// The existing interval traversal strips a common additive prefix when the
+// next root is 1. Apply the hereditary index to the same interval after the
+// endpoint has been maximized, so ancestor base cutoffs cannot be skipped.
+function ordinal_walk_direct_additive_count(start, target, maxTerms, base) {
+    if (start.length > maxTerms || target.length > maxTerms) return null
+    const shared = ordinal_walk_lcp_len(start, target)
+    // Keep prefix validation bounded; decline longer prefixes rather than
+    // blocking the UI or guessing whether they are fixed.
+    const end = Math.min(shared, target.length - 1, 64)
+    for (let p = 2; p <= end; p++) {
+        if (target[p] !== 1 || (start.length !== p && start[p] !== 1)) continue
+        const prefix = target.slice(0, p).join(',')
+        if (maximizeordinal(prefix, base, maxTerms) !== prefix) continue
+        const remaining = maxTerms - p
+        const count = ordinal_walk_direct_count(start.slice(p), target.slice(p), remaining, base) ??
+            (remaining > ORDINAL_WALK_CNF_MAX_TERMS
+                ? ordinal_walk_bounded_direct_count(start.slice(p), target.slice(p), remaining, base) : null)
+        if (count !== null) return count
+    }
+    return null
 }
 
 function ordinal_walk_finished_worker(result) {
@@ -2104,7 +2189,9 @@ function ordinal_walk_create_counter(start, target, maxTerms = ordinal_walk_limi
     {
         // A successful direct proof establishes that the original target is
         // already fixed, so avoid costly maximization of very long outputs.
-        const direct = ordinal_walk_direct_count(startArr, parsedTarget.arr, effMax, effBase)
+        const direct = ordinal_walk_direct_count(startArr, parsedTarget.arr, effMax, effBase) ??
+            (effMax > ORDINAL_WALK_CNF_MAX_TERMS
+                ? ordinal_walk_bounded_direct_count(startArr, parsedTarget.arr, effMax, effBase) : null)
         if (direct !== null) return ordinal_walk_finished_worker({
             status: "ok", steps: direct, start: startStr, target: targetStr,
             effectiveTarget: targetStr, skippedTarget: false, maxTerms: effMax, base: effBase,
@@ -2114,14 +2201,32 @@ function ordinal_walk_create_counter(start, target, maxTerms = ordinal_walk_limi
     const skippedTarget = effTargetStr !== targetStr
     const targetArr = effTargetStr.split(",").map(Number)
     if (skippedTarget) {
-        const direct = ordinal_walk_direct_count(startArr, targetArr, effMax, effBase)
+        const direct = ordinal_walk_direct_count(startArr, targetArr, effMax, effBase) ??
+            (effMax > ORDINAL_WALK_CNF_MAX_TERMS
+                ? ordinal_walk_bounded_direct_count(startArr, targetArr, effMax, effBase) : null)
         if (direct !== null) return ordinal_walk_finished_worker({
             status: "ok", steps: direct, start: startStr, target: targetStr,
             effectiveTarget: effTargetStr, skippedTarget, maxTerms: effMax, base: effBase,
         })
     }
+    const additive = ordinal_walk_direct_additive_count(startArr, targetArr, effMax, effBase)
+    if (additive !== null) return ordinal_walk_finished_worker({
+        status: "ok", steps: additive, start: startStr, target: targetStr,
+        effectiveTarget: effTargetStr, skippedTarget, maxTerms: effMax, base: effBase,
+    })
     const memo = sharedMemo || new Map()
     let cached = ordinal_walk_completed_prefix(memo, startStr, targetArr, effMax, effBase)
+    const epsilon = [1, 2, 4]
+    // At base 2 ε₀ and everything through 1,3 maximize to 1,3. For large
+    // budgets, count the fixed CNF forests below ε₀ plus that actual landing
+    // point, then reuse it for later targets. Do not cache ε₀ as reachable.
+    if (effBase === 2 && effMax > ORDINAL_WALK_CNF_MAX_TERMS &&
+        ordinal_walk_arr_cmp(startArr, epsilon) < 0 && ordinal_walk_arr_cmp(targetArr, ORDINAL_WALK_1D_CAP) >= 0 &&
+        (!cached || ordinal_walk_arr_cmp(cached.end, ORDINAL_WALK_1D_CAP) < 0)) {
+        const prefix = ordinal_walk_direct_count(startArr, ORDINAL_WALK_1D_CAP, effMax, effBase) ??
+            ordinal_walk_cnf_interval(startArr, epsilon, true, effMax, effBase, memo)
+        if (prefix !== null) cached = { end: ORDINAL_WALK_1D_CAP, steps: prefix }
+    }
     const known = startStr === "1,1" && effBase === 3 &&
         ordinal_walk_arr_cmp(targetArr, ORDINAL_WALK_1D_CAP) >= 0
         ? ordinal_walk_known_milestones.get(effMax) : undefined
