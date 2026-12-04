@@ -25,6 +25,7 @@
                 <button id="btn_progress">Progress</button>
                 <button id="btn_search_progress">Search Progress</button>
                 <button id="btn_search">Analyzer</button>
+                <button id="btn_compare">Compare</button>
                 <button id="mountain_btn">Visualizer</button>
                 <button id="settings_btn">Settings</button>
             </div>
@@ -58,7 +59,7 @@
                 Progress of the ordinal searched in the Analyzer tab:
                 <span id="search_progress_source"></span><br>
                 <small><i>The top bar always targets 1,3. Below it, the original LNGI milestone bars
-                    follow this searched sequence, including +1 and Max changes. Max ω-Y Terms in
+                    follow this searched sequence, including +1 changes. Max ω-Y Terms in
                     Settings limits their depth (0 means unlimited); it does not change the input.</i></small>
             </span>
         </div>
@@ -110,16 +111,17 @@
                 <input type="text" id="search_input" oninput="search_time()"
                     title="The analysis part shows this ordinal (1,1 when nothing valid is searched)">
                 <button type="button" id="ordinal_plus_one" onclick="ordinal_plus_one()"
-                    title="Walk standard ω-Y sequences up to the maximum number of terms. After 1,3, start again at 1,1.">+1</button>
-                <button type="button" id="ordinal_max" onclick="ordinal_max()"
-                    title="Same as +1, but keeps walking until the sequence has as many terms as the maximum allows (so with 5 terms: 1,1,1,1,1 → 1,2,1,1,1 → 1,2,1,2,1).">Max</button>
+                    title="Add +1 (successor) to the ω-Y sequence and automatically maximize when the base limit or maximum terms limit is reached. After 1,3, start again at 1,1.">+1</button>
             </div>
             <div class="ordinal-walk-settings">
                 <label for="ordinal_walk_max_terms">Maximum terms for +1:</label>
                 <input id="ordinal_walk_max_terms" type="number" min="2" step="1" value="10"
-                    title="The +1 walk uses at least two terms and restarts when this value changes.">
+                    title="Maximum number of ω-Y terms for +1 (at least 2). Automatically maximizes when exceeded, and restarts when changed.">
+                <label for="ordinal_walk_base">Base:</label>
+                <input id="ordinal_walk_base" type="number" min="2" step="1" value="3"
+                    title="Base of the sequence for +1 maximization (at least 2). Automatically maximizes when a fundamental-sequence step reaches this base, and restarts when changed.">
                 <span id="ordinal_walk_clicks"
-                    title="How many times +1 was clicked to reach this sequence. It is kept when you leave and come back, and it resets to 0 when the maximum number of terms changes.">clicks: 0</span>
+                    title="How many times +1 was clicked to reach this sequence. It is kept when you leave and come back, and it resets to 0 when the maximum number of terms or base changes.">clicks: 0</span>
             </div>
             <span id="search_result">Please insert ordinal!</span>
         </div>
@@ -176,6 +178,64 @@
         </div>
 
     
+    </div>
+
+    <div id="compare-mode" hidden>
+        <div class="fmilestone-box2 compare-box">
+            <div class="compare-mode-tabs" role="tablist" aria-label="Comparison mode">
+                <button type="button" id="compare_mode_count" class="compare-mode-tab active"
+                    onclick="ordinal_compare_set_mode('count')">Count Steps (Start → Target)</button>
+                <button type="button" id="compare_mode_advance" class="compare-mode-tab"
+                    onclick="ordinal_compare_set_mode('advance')">Step Forward (Start + N steps)</button>
+            </div>
+            <div class="compare-field-group">
+                <div class="compare-input-row">
+                    <label for="compare_start">Start sequence:</label>
+                    <input type="text" id="compare_start" value="1,1" placeholder="e.g. 1,1"
+                        title="Starting ω-Y sequence (standard sequence at or below 1,3)">
+                    <button type="button" id="compare_start_from_analyzer" class="compare-helper-btn"
+                        onclick="ordinal_compare_use_analyzer('start')"
+                        title="Copy the current sequence from the Analyzer tab">Use Analyzer</button>
+                </div>
+                <div id="compare_start_preview" class="compare-preview"></div>
+            </div>
+            <div id="compare_target_group" class="compare-field-group">
+                <div class="compare-input-row">
+                    <label for="compare_target">Target sequence:</label>
+                    <input type="text" id="compare_target" value="1,2,2" placeholder="e.g. 1,2,2"
+                        title="Target ω-Y sequence to reach (standard sequence at or below 1,3)">
+                    <button type="button" id="compare_target_from_analyzer" class="compare-helper-btn"
+                        onclick="ordinal_compare_use_analyzer('target')"
+                        title="Copy the current sequence from the Analyzer tab">Use Analyzer</button>
+                    <button type="button" id="compare_swap" class="compare-helper-btn"
+                        onclick="ordinal_compare_swap()"
+                        title="Swap Start and Target sequences">⇅ Swap</button>
+                </div>
+                <div id="compare_target_preview" class="compare-preview"></div>
+            </div>
+            <div id="compare_steps_group" class="compare-field-group" hidden>
+                <div class="compare-input-row">
+                    <label for="compare_steps">Steps (+1):</label>
+                    <input type="text" id="compare_steps" value="100" inputmode="numeric"
+                        placeholder="e.g. 100 or 1,000,000"
+                        title="Number of +1 steps to advance from the start sequence (non-negative integer)">
+                </div>
+            </div>
+            <div class="compare-settings">
+                <label for="compare_max_terms">Maximum terms:</label>
+                <input id="compare_max_terms" type="number" min="2" step="1" value="10"
+                    title="Maximum number of ω-Y terms per +1 step (at least 2).">
+                <label for="compare_base">Base:</label>
+                <input id="compare_base" type="number" min="2" step="1" value="3"
+                    title="Base of the sequence for +1 maximization (at least 2).">
+                <button type="button" id="compare_sync_analyzer" class="compare-helper-btn"
+                    onclick="ordinal_compare_sync_analyzer()"
+                    title="Copy Maximum terms and Base from the Analyzer tab">Sync Analyzer</button>
+                <button type="button" id="compare_run" onclick="ordinal_compare_run()">Compare</button>
+                <button type="button" id="compare_cancel" onclick="ordinal_compare_cancel()" hidden>Cancel</button>
+            </div>
+            <div id="compare_result" class="compare-result">Enter a start and target sequence, then click Compare.</div>
+        </div>
     </div>
 
     <div id="mountain" hidden>
