@@ -33,9 +33,12 @@ validation. The Search input now explicitly rejects unsafe sequence terms
 instead of silently rounding them. BigInt steps remain exact. Date, array
 indices, DOM coordinates, and UI work budgets also still use native numbers.
 The existing time/display compatibility adapters can return `Infinity` when
-called with a value beyond Number's range. In particular this change does not
-expand sequence terms or Compare step inputs to layered notation and does not
-speed up higher-order Compare calculations.
+called with a value beyond Number's range. Sequence terms still do not accept
+layered notation. Compare step inputs accept integer scientific notation such
+as `1e308` exactly (but not repeated-e notation); Decimal formats measured
+rates while the underlying count remains BigInt. The 10^308 fast path is
+restricted to proven below-ε₀ cases and does not speed up arbitrary
+higher-order Compare calculations.
 
 Decimal is a layered, approximate representation, not an exact arbitrary-
 precision integer type. At sufficiently large magnitudes, a small change can

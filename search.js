@@ -876,7 +876,7 @@ let ordinal_walk_lcp_len = function(a, b) {
     return i
 }
 
-function ordinal_walk_parse_sequence(raw) {
+function ordinal_walk_parse_sequence(raw, proofBase = null) {
     const t = Array.isArray(raw) ? raw.join(",") : String(raw ?? "").trim()
     if (!t) return { ok: false, reason: "empty" }
     if (!/^\d+(\s*,\s*\d+)*$/.test(t)) return { ok: false, reason: "malformed" }
@@ -885,7 +885,17 @@ function ordinal_walk_parse_sequence(raw) {
         return { ok: false, reason: "malformed" }
     }
     if (!ordinal_walk_le(arr, ORDINAL_WALK_CAP)) return { ok: false, reason: "above_cap" }
-    if (!ordinal_walk_standard(arr)) return { ok: false, reason: "non_standard" }
+    // A successful hereditary rank proves a canonical CNF forest below ε₀;
+    // that proves standardness without thousands of repeated FS expansions.
+    // Inconclusive cases still use the original independent validator.
+    let proven = false
+    const b = Number(proofBase)
+    if (arr.length > 512 && Number.isSafeInteger(b) && b >= 2 &&
+        arr.length <= ORDINAL_WALK_DIRECT_OUTPUT_LIMIT) {
+        const index = ordinal_walk_make_hereditary_index(b)
+        proven = index !== null && index.rank(arr) !== null
+    }
+    if (!proven && !ordinal_walk_standard(arr)) return { ok: false, reason: "non_standard" }
     return { ok: true, seq: arr.join(","), arr }
 }
 
@@ -895,9 +905,27 @@ function ordinal_walk_parse_steps(raw) {
     }
     const t = String(raw ?? "").trim().replace(/[\s,_]+/g, "")
     if (!t) return { ok: false, reason: "empty" }
-    if (!/^\d+$/.test(t)) return { ok: false, reason: "malformed" }
     try {
-        return { ok: true, steps: BigInt(t) }
+        if (/^\d+$/.test(t)) return { ok: true, steps: BigInt(t) }
+        // Parse scientific notation as decimal digits, not through Number or
+        // Decimal: their approximations can change an exact +1 step count.
+        // Bound materialization so an input like 1e999999999 cannot freeze UI.
+        const match = /^((?:\d+(?:\.\d*)?|\.\d+))?[eE]\+?(\d+)$/.exec(t)
+        if (!match) return { ok: false, reason: "malformed" }
+        const exponent = Number(match[2])
+        if (!Number.isSafeInteger(exponent) || exponent > 4096) return { ok: false, reason: "too_large" }
+        const parts = (match[1] === undefined ? "1" : match[1]).split(".")
+        const integer = parts[0] || "0", fraction = parts[1] || ""
+        let digits = integer + fraction
+        const shift = exponent - fraction.length
+        if (shift < 0) {
+            const cut = -shift
+            if (cut > digits.length || !/^0*$/.test(digits.slice(-cut))) return { ok: false, reason: "malformed" }
+            digits = digits.slice(0, -cut) || "0"
+        } else {
+            digits += "0".repeat(shift)
+        }
+        return { ok: true, steps: BigInt(digits) }
     } catch (e) {
         return { ok: false, reason: "malformed" }
     }
@@ -905,6 +933,18 @@ function ordinal_walk_parse_steps(raw) {
 
 function ordinal_compare_format_bigint(n) {
     return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",")
+}
+
+// Decimal is used for the measured rate, which can exceed Number's range.
+// The underlying step count remains exact BigInt and is never multiplied by
+// the work-rate control. Approximation is explicitly marked in the UI.
+function ordinal_compare_format_rate(steps, elapsedMs) {
+    const ms = Number.isFinite(elapsedMs) ? Math.max(1, elapsedMs) : 1
+    if (typeof Decimal === "function") {
+        const rate = new Decimal(steps.toString()).mul(1000).div(ms)
+        return `≈${rate.toString()}`
+    }
+    return ordinal_compare_format_bigint(steps * 1000n / BigInt(Math.max(1, Math.ceil(ms))))
 }
 
 function ordinal_compare_format_ratio_pct(num, den) {
@@ -1802,8 +1842,10 @@ let ordinal_walk_make_interval_counter = function(loArr, hiArr, inclHi, remMax, 
 // index directly ONLY after proving that every point up to the desired index
 // fits the requested term budget. This avoids the old >128-term performance
 // cliff without ignoring the user's length limit or altering their settings.
-const ORDINAL_WALK_HEREDITARY_LIMIT = 1n << 512n
-const ORDINAL_WALK_DIRECT_OUTPUT_LIMIT = 4096
+// A bounded 2048-bit index can cover 10^308 without unbounded exponentiation.
+// The output still has a hard term limit; larger requests use the exact fallback.
+const ORDINAL_WALK_HEREDITARY_LIMIT = 1n << 2048n
+const ORDINAL_WALK_DIRECT_OUTPUT_LIMIT = 16384
 
 function ordinal_walk_make_hereditary_index(base) {
     if (!Number.isSafeInteger(base) || base < 2) return null
@@ -1826,8 +1868,10 @@ function ordinal_walk_make_hereditary_index(base) {
         return value
     }
     function rank(arr) {
-        if (arr.length > 512) return null
+        if (arr.length > ORDINAL_WALK_DIRECT_OUTPUT_LIMIT) return null
         function forest(from, to, depth) {
+            // Arbitrarily deep user words can overflow the JS call stack.
+            if (depth > 128) return null
             let value = 0n, previous = null, coefficient = 0
             for (let i = from; i < to;) {
                 if (arr[i] !== depth) return null
@@ -1934,7 +1978,7 @@ function ordinal_walk_finished_worker(result) {
 //ordinal order, so the step count equals the number of valid fixed points X in
 //(start, maximizeordinal(target, base, maxTerms)] with length <= maxTerms.
 function ordinal_walk_create_counter(start, target, maxTerms = ordinal_walk_limit(), base = ordinal_walk_base_limit(), sharedMemo = null) {
-    const parsedStart = ordinal_walk_parse_sequence(start)
+    const parsedStart = ordinal_walk_parse_sequence(start, base)
     if (!parsedStart.ok) {
         return {
             step() {
@@ -1942,7 +1986,7 @@ function ordinal_walk_create_counter(start, target, maxTerms = ordinal_walk_limi
             },
         }
     }
-    const parsedTarget = ordinal_walk_parse_sequence(target)
+    const parsedTarget = ordinal_walk_parse_sequence(target, base)
     if (!parsedTarget.ok) {
         return {
             step() {
@@ -2012,11 +2056,20 @@ function ordinal_walk_create_counter(start, target, maxTerms = ordinal_walk_limi
         }
     }
 
+    const startArr = parsedStart.arr
+    if (effMax > 128) {
+        // A successful direct proof establishes that the original target is
+        // already fixed, so avoid costly maximization of very long outputs.
+        const direct = ordinal_walk_direct_count(startArr, parsedTarget.arr, effMax, effBase)
+        if (direct !== null) return ordinal_walk_finished_worker({
+            status: "ok", steps: direct, start: startStr, target: targetStr,
+            effectiveTarget: targetStr, skippedTarget: false, maxTerms: effMax, base: effBase,
+        })
+    }
     const effTargetStr = maximizeordinal(targetStr, effBase, effMax)
     const skippedTarget = effTargetStr !== targetStr
-    const startArr = parsedStart.arr
     const targetArr = effTargetStr.split(",").map(Number)
-    if (effMax > 128) {
+    if (effMax > 128 && skippedTarget) {
         const direct = ordinal_walk_direct_count(startArr, targetArr, effMax, effBase)
         if (direct !== null) return ordinal_walk_finished_worker({
             status: "ok", steps: direct, start: startStr, target: targetStr,
@@ -2140,7 +2193,7 @@ function ordinal_walk_create_selector(start, startArr, steps, maxTerms, base, me
 //`runningMin >= remK` early pruning so small/medium N finish in milliseconds
 //even when the full 1,1 -> 1,4 walk has astronomically many steps.
 function ordinal_walk_create_advancer(start, steps, maxTerms = ordinal_walk_limit(), base = ordinal_walk_base_limit(), sharedMemo = null, range = null) {
-    const parsedStart = ordinal_walk_parse_sequence(start)
+    const parsedStart = ordinal_walk_parse_sequence(start, base)
     if (!parsedStart.ok) {
         return {
             step() {
@@ -2667,7 +2720,9 @@ function ordinal_compare_render_validation_error(res) {
     if (res.status === "invalid_steps") {
         const msg = res.reason === "empty"
             ? "Please enter the number of +1 steps (a non-negative integer, for example 100)."
-            : "Steps must be a non-negative whole number (for example, 100 or 1,000,000)."
+            : res.reason === "too_large"
+              ? "Scientific step exponents must be at most 4096."
+              : "Steps must be a non-negative whole number (for example, 100, 1,000,000 or 1e308)."
         resultEl.innerHTML = `<div class="compare-result-error">${ordinal_compare_escape(msg)}</div>`
         return true
     }
@@ -2924,6 +2979,14 @@ function ordinal_compare_run() {
         } else {
             ordinal_compare_render_result(res, fullSteps)
         }
+        // Measure completed work including worker construction and rendering;
+        // cached/proven bulk skips count as steps, not individual CPU actions.
+        if (resultEl && res && (res.status === "ok" || res.status === "exceeds_cap")) {
+            const actualSteps = res.status === "exceeds_cap" ? res.stepsToCap : res.steps
+            const elapsed = Math.max(1, ordinal_walk_now() - startedAt)
+            const rate = ordinal_compare_format_rate(actualSteps, elapsed)
+            resultEl.innerHTML += `<div class="compare-result-meta">Measured average: ${rate} accounted steps/s (${(elapsed / 1000).toFixed(3)} s; includes bulk skips).</div>`
+        }
         ordinal_compare_fill_full_share(res, mode, jobId)
     }
 
@@ -2951,7 +3014,7 @@ function ordinal_compare_run() {
         const elapsed = (elapsedMs / 1000).toFixed(1)
         const counted = tick.countedSteps ?? 0n
         const stepsFmt = ordinal_compare_format_bigint(counted)
-        const rate = ordinal_compare_format_bigint(counted * 1000n / BigInt(Math.max(1, Math.floor(elapsedMs))))
+        const rate = ordinal_compare_format_rate(counted, elapsedMs)
         const requested = mode === "advance" ? ordinal_walk_parse_steps(stepsVal).steps : null
         const progress = mode === "advance"
             ? `${stepsFmt} / ${ordinal_compare_format_bigint(requested)} steps resolved (${ordinal_compare_format_ratio_pct(counted, requested)})`

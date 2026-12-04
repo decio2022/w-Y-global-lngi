@@ -7,20 +7,18 @@ function changelog_render() {
     const count = document.getElementById("changelog-count")
     const search = document.getElementById("changelog-search")
     if (!list || !count || !search) return
-    if (typeof CHANGELOG_HISTORY === "undefined" || !Array.isArray(CHANGELOG_HISTORY)) {
-        count.textContent = "The history snapshot is unavailable."
+    if (typeof CHANGELOG_HISTORY === "undefined" || !Array.isArray(CHANGELOG_HISTORY) || !CHANGELOG_HISTORY.length) {
+        count.textContent = "Complete history is unavailable; the latest recorded changes are shown below."
         return
     }
     const query = search.value.trim().toLocaleLowerCase()
     if (query === changelog_last_query) return
-    changelog_last_query = query
     const matches = CHANGELOG_HISTORY.filter(entry => {
         if (!query) return true
-        const fields = [entry.subject, entry.body, entry.hash, entry.author, entry.date,
-            ...entry.files.flatMap(file => [file.path, file.to || "", file.status])]
+        const fields = [entry.subject, entry.body, entry.hash, entry.author, entry.date]
+        for (const file of entry.files) fields.push(file.path, file.to || "", file.status)
         return fields.some(field => String(field || "").toLocaleLowerCase().includes(query))
     })
-    count.textContent = `${matches.length} of ${CHANGELOG_HISTORY.length} commits${query ? " match your search" : ""}.`
     const fragment = document.createDocumentFragment()
     for (const entry of matches) {
         const details = document.createElement("details")
@@ -32,7 +30,8 @@ function changelog_render() {
         const meta = document.createElement("span")
         meta.className = "changelog-meta"
         meta.textContent = `${entry.date.slice(0, 10)} · ${entry.author} · ${entry.hash.slice(0, 7)}`
-        summary.append(subject, meta)
+        summary.appendChild(subject)
+        summary.appendChild(meta)
         details.appendChild(summary)
         // Build expanded details on demand, rather than thousands of hidden
         // file rows up front. A filter change starts a fresh list.
@@ -78,7 +77,11 @@ function changelog_render() {
         empty.textContent = "No commits match this search."
         fragment.appendChild(empty)
     }
-    list.replaceChildren(fragment)
+    while (list.firstChild) list.removeChild(list.firstChild)
+    list.appendChild(fragment)
+    // Only mark the query complete after the visible list has been replaced.
+    changelog_last_query = query
+    count.textContent = `${matches.length} of ${CHANGELOG_HISTORY.length} commits${query ? " match your search" : ""}.`
 }
 
 const changelogSearch = document.getElementById("changelog-search")

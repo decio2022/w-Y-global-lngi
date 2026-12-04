@@ -43,7 +43,13 @@ test('page has current-work notes, offline scripts, search and accessible contro
 class FakeNode {
     constructor(tag) { this.tagName=tag; this.children=[]; this.dataset={}; this.listeners={}; this.value=''; this.textContent=''; this.open=false; }
     set innerHTML(_) { throw new Error('untrusted history must never use innerHTML'); }
-    appendChild(node) { this.children.push(node); return node; }
+    get firstChild() { return this.children[0] || null; }
+    appendChild(node) {
+        if (node.tagName === '#fragment') this.children.push(...node.children);
+        else this.children.push(node);
+        return node;
+    }
+    removeChild(node) { this.children.splice(this.children.indexOf(node),1); }
     append(...nodes) { this.children.push(...nodes); }
     replaceChildren(node) { this.children = node.tagName === '#fragment' ? node.children.slice() : [node]; }
     addEventListener(type, fn) { this.listeners[type]=fn; }
@@ -84,6 +90,18 @@ test('history renders safely, searches metadata and files, and opens details laz
     assert.equal(els['changelog-list'].children[0].textContent,'No commits match this search.');
     els['changelog-search'].value='';els['changelog-search'].listeners.input();
     assert.equal(els['changelog-list'].children.length,2);
+});
+
+test('static fallback remains visible when the history script fails to load', () => {
+    const html=fs.readFileSync(path.join(root,'main.html'),'utf8');
+    assert.match(html,/changelog-fallback:start/);
+    assert.match(html,/Add changelog tab and Decimal clock integration/);
+    const {ctx,els}=renderer(undefined);
+    const fallback=new FakeNode('p');fallback.textContent='Recent changes';
+    els['changelog-list'].appendChild(fallback);
+    vm.runInContext('changelog_render()',ctx);
+    assert.match(els['changelog-count'].textContent,/Complete history is unavailable/);
+    assert.equal(els['changelog-list'].firstChild,fallback);
 });
 
 test('navigation shows the changelog alone and returns to other tabs', () => {

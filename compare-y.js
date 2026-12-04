@@ -107,7 +107,7 @@ function y_compare_create_worker(mode, start, targetOrSteps, maxTerms, base) {
     const parsed = y_compare_parse(start)
     let error = parsed.ok ? null : `Start: ${parsed.reason}`
     const target = mode === "advance" ? ordinal_walk_parse_steps(targetOrSteps) : y_compare_parse(targetOrSteps)
-    if (!target.ok) error ||= mode === "advance" ? "Enter a non-negative integer number of steps." : `Target: ${target.reason}`
+    if (!target.ok) error ||= mode === "advance" ? "Enter a non-negative integer number of steps (for example 1e308; exponent at most 4096)." : `Target: ${target.reason}`
     const max = Number(maxTerms), effBase = Number(base)
     if (!Number.isSafeInteger(max) || max < 2) error ||= "Maximum terms must be an integer of at least 2."
     if (!Number.isSafeInteger(effBase) || effBase < 2) error ||= "Base must be an integer of at least 2."

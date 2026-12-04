@@ -195,8 +195,8 @@ The 129-term walk therefore must use the length-bounded algorithm and has a
 different answer from the 200-term walk. No setting is rounded up.
 
 The direct method retains BigInt arithmetic and declines non-fixed inputs,
-the epsilon tower cutoff, ranks of 512 bits or more, and output materialization
-above 4,096 terms. Unsupported cases retain the existing exact fallback.
+the epsilon tower cutoff, ranks of 2,048 bits or more, and output materialization
+above 16,384 terms. Unsupported cases retain the existing exact fallback.
 Tests compare it with literal walks and, independently, length-bounded
 polynomial counts for the full 100-million-step operation.
 
@@ -513,3 +513,41 @@ higher-order counts instantaneous or guarantee the clock converter's apparent
 rate. Regression tests check exact totals against fresh counts, including a
 compiled-to-higher-order extension, incremental progress, skipped endpoints,
 non-fixed starts, settings isolation and cancellation.
+
+## 10^308-step direct index and Decimal rates
+
+For a reproducible case, choose **Step Forward**, start `1,1`, steps `1e308`
+(or `e308`), Maximum terms **30000**, Base **3**. The exact hereditary index
+proves that all preceding indices need at most **26,812 terms**, before
+materializing the **10,831-term** result. A fresh exact count back to that
+result returns exactly `10^308` steps. The direct index's bit limit is now
+2,048 and its output cap is 16,384 terms; inputs outside the proof use the
+existing exact fallback. Long canonical forests can be validated by a
+successful hereditary rank, otherwise the original validator is used.
+
+Step input also accepts ordinary whole-number scientific notation such as
+`1.25e3` and `1e308`. It parses the original decimal digits into BigInt
+exactly, without rounding through a Number or Decimal. Decimal is used to
+format the **measured** rate, which may exceed Number's range; `≈` denotes
+its approximate display. This is the average number of **accounted steps**
+per elapsed second, including proven bulk skips, not 10^308 physical
+operations per second. The rate is never fabricated or multiplied by the work
+rate. Scientific exponents above 4096, fractional steps, and repeated-e step
+notation are rejected rather than silently rounded or allocated without bound.
+
+Reproduce the engine-only measurement (worker construction and validation
+included, DOM rendering excluded) with:
+
+```sh
+node scripts/benchmark-compare-exp308.cjs
+```
+
+One local run measured 8.4 ms for the jump (≈1.19e310 accounted steps/s) and
+14.2 ms for a fresh count back (≈7.03e309 accounted steps/s). These timings are
+not guarantees; hardware, rendering and inputs matter. With different limits,
+bases, higher sequences such as `1,3,4`, Y Compare, or an interval that
+crosses ε₀, the proof may not apply and the exact fallback may be slow or hit
+the real cap. Default 10-term settings do not become 30,000 terms implicitly.
+`tests/compare-exp308.test.cjs` independently evaluates the resulting
+preorder forest at base 4, checks the count back, proof boundary, validation,
+cap, exact parsing and rate display.

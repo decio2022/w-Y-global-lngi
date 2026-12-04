@@ -40,7 +40,17 @@ fs.writeFileSync(path.join(root, 'changelog-history.js'), output);
 const htmlPath = path.join(root, 'main.html');
 const html = fs.readFileSync(htmlPath, 'utf8');
 const version = entries[0]?.hash.slice(0, 12) || 'empty';
-const updated = html.replace(/(src="changelog-history\.js\?v=)[^"]+("\s*>)/,
+let updated = html.replace(/(src="changelog-history\.js\?v=)[^"]+("\s*>)/,
     (_, prefix, suffix) => prefix + version + suffix);
+// A small static fallback remains readable if the history script fails to load.
+// Git metadata is untrusted, so escape it before embedding it into the HTML.
+const escapeHtml = text => String(text).replace(/[&<>"']/g, c => ({
+    '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
+})[c]);
+const fallback = entries.slice(0, 5).map(entry =>
+    `                    <p class="changelog-fallback-item"><a href="https://github.com/decio2022/w-Y-global-lngi/commit/${entry.hash}">${escapeHtml(entry.subject)}</a> <small>(${escapeHtml(entry.date.slice(0, 10))}, ${entry.hash.slice(0, 7)})</small></p>`
+).join('\n');
+updated = updated.replace(/(<!-- changelog-fallback:start -->)[\s\S]*?(<!-- changelog-fallback:end -->)/,
+    (_, start, end) => `${start}\n${fallback}\n                    ${end}`);
 if (updated !== html) fs.writeFileSync(htmlPath, updated);
 console.log(`Wrote ${entries.length} commits to changelog-history.js (through ${entries[0]?.hash.slice(0, 7) || 'none'}).`);

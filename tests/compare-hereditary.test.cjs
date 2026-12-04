@@ -73,7 +73,7 @@ test('direct indexing declines epsilon cutoff, non-fixed words and oversized wor
     assert.equal(run(`ordinal_walk_direct_advance([1,2,3,4,5],1n,200,3)`), null);
     assert.equal(run(`ordinal_walk_direct_advance([1,1,1,1],1n,200,3)`), null);
     assert.equal(run(`ordinal_walk_direct_advance([1,2,4],1n,200,3)`), null);
-    assert.equal(run(`ordinal_walk_direct_advance([1,1],1n << 513n,1000000,3)`), null);
+    assert.equal(run(`ordinal_walk_direct_advance([1,1],1n << 2049n,1000000,3)`), null);
     assert.equal(run(`ordinal_walk_direct_count([1,2],[1,1],200,3)`), null);
     assert.equal(run(`ordinal_walk_make_hereditary_index(3).sequence(4n**4097n-1n)`), null);
     // Too many coefficients, invalid forests, and unsafe bases never receive

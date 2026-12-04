@@ -20,7 +20,9 @@ node scripts/build-changelog.cjs
 
 The generator reads **reachable committed history** from the current HEAD and
 writes `changelog-history.js`. It also updates the history script's cache-busting
-version in `main.html`. It deliberately refuses to run in a shallow clone,
+version and a five-entry static fallback in `main.html`. If the full history
+script is missing or empty, the tab reports this and retains those recent
+entries instead of showing an empty list. It deliberately refuses to run in a shallow clone,
 which would silently lose older entries; fetch the complete history first.
 Uncommitted changes cannot be included automatically: update the current-work
 list in `main.html` when adding work, and revise or remove it when publishing a
