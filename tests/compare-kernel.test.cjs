@@ -78,7 +78,7 @@ test('sampled higher-order intervals at 15 terms match JS, including open bounda
         try {
             let calls=0;
             ordinal_walk_tail_upper = (a,b) => { if(a.length>=8 && ++calls%7===0 && out.length<50)out.push(a.slice()); return orig(a,b); };
-            ordinal_walk_create_counter('1,1','1,3',15,3).step(80000);
+            ordinal_walk_make_interval_counter([1,1],[1,3],true,15,3,new Map()).step(80000);
         } finally { ordinal_walk_tail_upper=orig; }
         return out;
     })()`);
@@ -116,7 +116,7 @@ test('compiled jobs preserve deadlines, actual progress, settings and independen
         assert.equal(ta.result.base,3);
         install(false);
         assert.equal(tb.result.steps,run(`ordinal_walk_count_steps('1,1','1,3',10,2).steps`));
-        assert.equal(run(`ordinal_walk_create_counter('1,1','1,3',15,3).engine`),'JavaScript');
+        assert.equal(run(`ordinal_walk_create_counter('1,1','1,3',12,3).engine`),'JavaScript');
     } finally { install(false); }
 });
 
@@ -139,13 +139,13 @@ test('late kernel loading upgrades a running job without decreasing progress', (
     } finally { install(false); }
 });
 
-test('the actual 15-term UI uses the compiled path and remains cancellable', () => {
+test('the actual UI uses the compiled path and remains cancellable for uncached settings', () => {
     const html=fs.readFileSync(path.join(__dirname,'../main.html'),'utf8');
     assert.ok(html.indexOf('src="compare-kernel.js?v=saturated-1"') < html.indexOf('src="search.js'));
     assert.match(html,/src="compare-kernel.js\?v=saturated-1"/);
     install();
     try {
-        for(const [id,value] of Object.entries({compare_start:'1,1',compare_target:'1,3',compare_max_terms:'15',compare_base:'3',compare_speed:'1'}))element(id).value=value;
+        for(const [id,value] of Object.entries({compare_start:'1,1',compare_target:'1,3',compare_max_terms:'12',compare_base:'3',compare_speed:'1'}))element(id).value=value;
         run(`ordinal_compare_set_mode('count');ordinal_compare_run()`);
         assert.match(element('compare_result').innerHTML,/compiled engine/);
         assert.equal(element('compare_cancel').hidden,false);

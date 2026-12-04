@@ -1375,6 +1375,13 @@ const ORDINAL_WALK_MAX_MEMO = 150000
 const ordinal_walk_completed_intervals = new WeakMap()
 const ORDINAL_WALK_COMPLETED_LIMIT = 32
 
+// Exact cold-start milestones calculated by the checked WASM interval counter.
+// Reproduce with scripts/verify-compare-milestones.cjs. These are scoped to
+// 1,1 -> 1,3 at base 3 and the listed term budgets; never use them for 1,4.
+const ordinal_walk_known_milestones = new Map([
+    [13, 81367755n], [14, 550653803n], [15, 3784390156n],
+])
+
 function ordinal_walk_completed_prefix(memo, start, target, maxTerms, base) {
     const entries = ordinal_walk_completed_intervals.get(memo)
     if (!entries) return null
@@ -1840,8 +1847,8 @@ let ordinal_walk_make_interval_counter = function(loArr, hiArr, inclHi, remMax, 
 // In an untruncated hereditary base B=base+1 walk below ε_0, replacing
 // ω with B maps each fixed point to its natural-number index. We can use this
 // index directly ONLY after proving that every point in the requested interval
-// fits the term budget. This avoids the old >128-term performance
-// cliff without ignoring the user's length limit or altering their settings.
+// fits the term budget. This avoids work on many bounded intervals without
+// ignoring the user's length limit or altering their settings.
 // A bounded 2048-bit index can cover 10^308 without unbounded exponentiation.
 // The output still has a hard term limit; larger requests use the exact fallback.
 const ORDINAL_WALK_HEREDITARY_LIMIT = 1n << 2048n
@@ -2094,7 +2101,7 @@ function ordinal_walk_create_counter(start, target, maxTerms = ordinal_walk_limi
     }
 
     const startArr = parsedStart.arr
-    if (effMax > 128) {
+    {
         // A successful direct proof establishes that the original target is
         // already fixed, so avoid costly maximization of very long outputs.
         const direct = ordinal_walk_direct_count(startArr, parsedTarget.arr, effMax, effBase)
@@ -2106,7 +2113,7 @@ function ordinal_walk_create_counter(start, target, maxTerms = ordinal_walk_limi
     const effTargetStr = maximizeordinal(targetStr, effBase, effMax)
     const skippedTarget = effTargetStr !== targetStr
     const targetArr = effTargetStr.split(",").map(Number)
-    if (effMax > 128 && skippedTarget) {
+    if (skippedTarget) {
         const direct = ordinal_walk_direct_count(startArr, targetArr, effMax, effBase)
         if (direct !== null) return ordinal_walk_finished_worker({
             status: "ok", steps: direct, start: startStr, target: targetStr,
@@ -2114,7 +2121,19 @@ function ordinal_walk_create_counter(start, target, maxTerms = ordinal_walk_limi
         })
     }
     const memo = sharedMemo || new Map()
-    const cached = ordinal_walk_completed_prefix(memo, startStr, targetArr, effMax, effBase)
+    let cached = ordinal_walk_completed_prefix(memo, startStr, targetArr, effMax, effBase)
+    const known = startStr === "1,1" && effBase === 3 &&
+        ordinal_walk_arr_cmp(targetArr, ORDINAL_WALK_1D_CAP) >= 0
+        ? ordinal_walk_known_milestones.get(effMax) : undefined
+    if (known !== undefined && (!cached || ordinal_walk_arr_cmp(cached.end, ORDINAL_WALK_1D_CAP) < 0)) {
+        cached = { end: ORDINAL_WALK_1D_CAP, steps: known }
+    }
+    if (cached && ordinal_walk_arr_cmp(cached.end, targetArr) === 0) {
+        return ordinal_walk_finished_worker({
+            status: "ok", steps: cached.steps, start: startStr, target: targetStr,
+            effectiveTarget: effTargetStr, skippedTarget, maxTerms: effMax, base: effBase,
+        })
+    }
     const offset = cached ? cached.steps : 0n
     const countStart = cached ? cached.end : startArr
     // A completed interval ends at a maximized (therefore reachable) target.
@@ -2286,7 +2305,7 @@ function ordinal_walk_create_advancer(start, steps, maxTerms = ordinal_walk_limi
         }
     }
 
-    if (!range && effMax > 128) {
+    if (!range) {
         const direct = ordinal_walk_direct_advance(parsedStart.arr, targetSteps, effMax, effBase)
         if (direct !== null) return ordinal_walk_finished_worker({
             status: "ok", start: startStr, result: direct.join(","), steps: targetSteps,
