@@ -473,3 +473,43 @@ cutoffs (including the regression `1,3,4,7,8` whose true run ends at 11, not
 17), arbitrary starts, partial skips, carries, deadlines, and the independently
 bounded seven-billion-step advance/count-back. The full benchmark separately
 asserts the original kernel's exact total.
+
+## Reusing completed intervals above 1,3
+
+`num_to_lngi`/`ntl` is a time-to-sequence mapping, not a step counter.
+`get_time` maps elapsed milliseconds to a logarithmic number; `ntl` extracts
+binary-sized portions and asks `Y_Sequence.fs` for selected fundamental
+sequences. It constructs one representation directly, without visiting every
+intermediate +1 sequence. The mathematical mapping has infinitely many
+ordinals before certain limit points; the JavaScript implementation is finite,
+with floating-point precision and explicit length/step/value guards. Thus its
+apparent rate cannot be used as an exact Compare steps-per-second factor.
+
+For exact Compare, completed Start → Target counts are now retained in a
+bounded, per-settings cache. A later count with the same start, base and term
+limit reuses the largest completed effective target no greater than the new
+effective target, and counts only the remaining interval. Counts add exactly
+because the effective target is the maximized endpoint; skipped user targets
+use that actual endpoint, not the typed one. Only finished results are cached;
+partial or cancelled jobs are not. Cached steps are included in progress as an
+already-proven lower bound. The old exact tree, cap and optional compiled kernel
+are unchanged. The cache holds at most 32 results per existing engine memo and
+is discarded with it. It is used for counts, not +N selection or Y Compare.
+
+One local run of `node scripts/benchmark-compare-prefix.cjs` produced:
+
+| Warm comparison after 1,1 → 1,3 (10 terms, base 3) | Previous shared-DP-memo behavior | Completed-prefix reuse | Exact steps |
+| --- | ---: | ---: | ---: |
+| 1,1 → 1,3,1 | 213 ms / 63,788 subproblems | 1 ms / 0 subproblems | 300,703 |
+| 1,1 → 1,3,4 (following the first comparison) | 611 ms / 113,119 subproblems | 385 ms / 49,401 subproblems | 862,863 |
+
+The first comparison is calculated by the existing compiled kernel, which does
+not fill the JavaScript DP memo; the baseline clones that same ordinary memo
+without the new completed-prefix cache. These are warm sequential queries,
+not cold comparisons. Results vary by hardware and cache history, and the
+first calculation or an unrelated start does not get this shortcut. Some
+queries already benefit from the old DP memo. The optimization cannot make all
+higher-order counts instantaneous or guarantee the clock converter's apparent
+rate. Regression tests check exact totals against fresh counts, including a
+compiled-to-higher-order extension, incremental progress, skipped endpoints,
+non-fixed starts, settings isolation and cancellation.

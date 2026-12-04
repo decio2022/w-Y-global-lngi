@@ -1323,6 +1323,37 @@ let ordinal_walk_get_fs_batch = function(hiArr, effBase, maxLen) {
 const ordinal_walk_engine_caches = new Map()
 const ORDINAL_WALK_MAX_MEMO = 150000
 
+// Completed exact intervals can be reused when the same start is compared
+// against a later target. Scope entries to the existing settings-specific
+// memo, but also key by settings in case a caller supplies its own memo.
+// Partial/cancelled work is never recorded here.
+const ordinal_walk_completed_intervals = new WeakMap()
+const ORDINAL_WALK_COMPLETED_LIMIT = 32
+
+function ordinal_walk_completed_prefix(memo, start, target, maxTerms, base) {
+    const entries = ordinal_walk_completed_intervals.get(memo)
+    if (!entries) return null
+    let best = null
+    for (const entry of entries) {
+        if (entry.start !== start || entry.maxTerms !== maxTerms || entry.base !== base ||
+            ordinal_walk_arr_cmp(entry.end, target) > 0) continue
+        if (!best || ordinal_walk_arr_cmp(entry.end, best.end) > 0) best = entry
+    }
+    return best
+}
+
+function ordinal_walk_remember_interval(memo, start, end, maxTerms, base, steps) {
+    // Avoid retaining exceptionally large user inputs in the bounded cache.
+    if (end.length > 512 || start.length > 4096) return
+    let entries = ordinal_walk_completed_intervals.get(memo)
+    if (!entries) ordinal_walk_completed_intervals.set(memo, entries = [])
+    const index = entries.findIndex(e => e.start === start && e.maxTerms === maxTerms &&
+        e.base === base && ordinal_walk_arr_cmp(e.end, end) === 0)
+    if (index >= 0) entries.splice(index, 1)
+    if (entries.length >= ORDINAL_WALK_COMPLETED_LIMIT) entries.shift()
+    entries.push({ start, end: end.slice(), maxTerms, base, steps })
+}
+
 function ordinal_walk_get_engine_cache(effMax, effBase) {
     const key = ORDINAL_WALK_CAP_STR + "|" + effMax + "|" + effBase
     let entry = ordinal_walk_engine_caches.get(key)
@@ -1988,12 +2019,18 @@ function ordinal_walk_create_counter(start, target, maxTerms = ordinal_walk_limi
         })
     }
     const memo = sharedMemo || new Map()
-    const fallback = () => ordinal_walk_make_interval_counter(startArr, targetArr, true, effMax, effBase, memo, null)
-    const tryCompiled = () => typeof ordinal_walk_compiled_counter === "function"
+    const cached = ordinal_walk_completed_prefix(memo, startStr, targetArr, effMax, effBase)
+    const offset = cached ? cached.steps : 0n
+    const countStart = cached ? cached.end : startArr
+    // A completed interval ends at a maximized (therefore reachable) target.
+    // Counts are additive across that boundary, even for an unmaximized start.
+    // Keep the optional full-walk kernel on its original verified domain only.
+    const fallback = () => ordinal_walk_make_interval_counter(countStart, targetArr, true, effMax, effBase, memo, null)
+    const tryCompiled = () => !cached && typeof ordinal_walk_compiled_counter === "function"
         ? ordinal_walk_compiled_counter(startArr, targetArr, effMax, effBase, fallback) : null
     const compiled = tryCompiled()
     let sub = compiled || fallback()
-    let attempted = !!compiled, proven = 0n, work = 0
+    let attempted = !!compiled || !!cached, proven = offset, work = 0
 
     return {
         get workBudgetScale() { return sub.compiled ? 8 : 1 },
@@ -2013,13 +2050,15 @@ function ordinal_walk_create_counter(start, target, maxTerms = ordinal_walk_limi
             }
             const tick = sub.step(budget, deadline)
             work += tick.used
-            if (tick.countedSteps > proven) proven = tick.countedSteps
+            if (offset + tick.countedSteps > proven) proven = offset + tick.countedSteps
             if (tick.done) {
+                const steps = offset + tick.val
+                ordinal_walk_remember_interval(memo, startStr, targetArr, effMax, effBase, steps)
                 return {
                     done: true,
                     result: {
                         status: "ok",
-                        steps: tick.val,
+                        steps,
                         start: startStr,
                         target: targetStr,
                         effectiveTarget: effTargetStr,
@@ -2028,7 +2067,7 @@ function ordinal_walk_create_counter(start, target, maxTerms = ordinal_walk_limi
                         base: effBase,
                     },
                     work,
-                    countedSteps: tick.val,
+                    countedSteps: steps,
                 }
             }
             return { done: false, result: null, work, countedSteps: proven }
