@@ -5,9 +5,10 @@ const path=require('node:path');
 const vm=require('node:vm');
 const {run,context,element,trigger}=require('./helpers/compare-app.cjs');
 vm.runInContext(fs.readFileSync(path.join(__dirname,'../compare-term.js'),'utf8'),context);
+element('compare_tracker_after').value='';
 
-function search(term,max,base) {
-    return run(`ordinal_term_tracker_create_worker(${JSON.stringify(term)},${max},${base}).step(Infinity)`);
+function search(term,max,base,after='') {
+    return run(`ordinal_term_tracker_create_worker(${JSON.stringify(term)},${max},${base},${JSON.stringify(after)}).step(Infinity)`);
 }
 
 test('requested example finds the first 10 with ten terms and base ten',()=>{
@@ -42,6 +43,36 @@ test('ordered prefix search agrees with literal +1 walks across settings and ter
     assert.equal(search(11,2,3).result.status,'not_found');
 });
 
+test('start-after searches strictly after the boundary, including non-fixed inputs',()=>{
+    for(const [max,base] of [[2,2],[3,2],[3,3]]) {
+        const walk=Array.from(run(`(()=>{const out=['1,1'];let cur=[1,1];
+            while(cur.join(',')!=='1,10'){cur=ordinal_walk_next(cur,${max},${base});out.push(cur.join(','));}
+            return out;})()`));
+        const boundaries=[walk[0],walk[1],walk[3],walk[Math.floor(walk.length/2)],walk.at(-2),walk.at(-1),'1,2,1,1','1,3,1,1'];
+        for(const after of boundaries) for(const term of [1,2,3,4,5,10,11,999]) {
+            const ref=walk.find(seq=>run(`Y_Sequence.cmp('${seq}','${after}')>0`) && seq.split(',').map(Number).includes(term));
+            const result=search(term,max,base,after).result;
+            assert.equal(result.status,ref?'ok':'not_found',`${max}/${base}/${term} after ${after}`);
+            if(ref)assert.equal(result.sequence,ref,`${max}/${base}/${term} after ${after}`);
+            assert.equal(result.after,after);
+        }
+    }
+    assert.equal(search(2,3,2,'1,2').result.sequence,'1,2,1');
+    assert.equal(search(10,3,2,'1,10').result.status,'not_found');
+    for(const invalid of ['1,11','1,10,1','1,0','1,2,5','bad'])
+        assert.equal(search(2,3,2,invalid).result.status,'error',invalid);
+});
+
+test('lower-bound seeking skips early prefix subtrees and preserves deadlines',()=>{
+    const full=search(10,3,3), later=search(10,3,3,'1,3,9');
+    assert.equal(full.result.sequence,'1,3,10');assert.equal(later.result.sequence,'1,3,10');
+    assert.ok(later.candidates<full.candidates);
+    run(`globalThis.seekWorker=ordinal_term_tracker_create_worker(10,3,3,'1,3,9')`);
+    assert.equal(run('seekWorker.step(1,ordinal_walk_now()-1).candidates'),0);
+    let tick;do{tick=run('seekWorker.step(1)')}while(!tick.done);
+    assert.equal(tick.result.sequence,'1,3,10');
+});
+
 test('next standard term bound agrees with raw standard validation',()=>{
     const prefixes=['1,1','1,2','1,2,1','1,2,2','1,2,3','1,2,4','1,3','1,3,4','1,5','1,9'];
     for(const p of prefixes) {
@@ -67,21 +98,62 @@ test('inherited validator state reproduces the original bound for each prefix',(
 
 test('job-local FS cache preserves exact results while avoiding repeated expansions',()=>{
     const result=run(`(()=>{
-        const oldFs=ordinal_walk_fs, oldMax=maximizeordinal;
+        const oldFs=ordinal_walk_fs, oldFast=ordinal_term_maximize;
         let calls=0;
         try {
             ordinal_walk_fs=(...args)=>{calls++;return oldFs(...args)};
-            const fast=ordinal_term_tracker_create_worker('10',10,10).step(Infinity), cached=calls;
+            const fast=ordinal_term_tracker_create_worker('10',6,3).step(Infinity), cached=calls;
             calls=0;
-            maximizeordinal=(ord,base,max,cap)=>oldMax(ord,base,max,cap,ordinal_walk_fs);
-            const ref=ordinal_term_tracker_create_worker('10',10,10).step(Infinity), uncached=calls;
+            ordinal_term_maximize=()=>null; // force original uncached maximization
+            const ref=ordinal_term_tracker_create_worker('10',6,3).step(Infinity), uncached=calls;
             return {fast,ref,cached,uncached};
-        } finally {ordinal_walk_fs=oldFs;maximizeordinal=oldMax;}
+        } finally {ordinal_walk_fs=oldFs;ordinal_term_maximize=oldFast;}
     })()`);
     assert.equal(result.fast.result.sequence,result.ref.result.sequence);
     assert.equal(result.fast.candidates,result.ref.candidates);
     assert.equal(result.fast.work,result.ref.work);
     assert.ok(result.cached*4<result.uncached,`${result.cached} cached versus ${result.uncached} uncached`);
+});
+
+test('array maximizer matches the original for standard prefixes across bases',()=>{
+    let checked=0;
+    for(const [max,base] of [[3,2],[3,3],[4,2],[4,3],[4,4],[5,3],[5,5]]) {
+        const answer=run(`(()=>{
+            const stack=[{prefix:[1],next:1,upper:3}], memo=new Map();let n=0;
+            const fs=(s,k)=>{const key=s+'|'+k;if(!memo.has(key))memo.set(key,ordinal_walk_fs(s,k).split(',').map(Number));return memo.get(key)};
+            while(stack.length && n<1200) {
+                const f=stack.at(-1);if(f.next>f.upper){stack.pop();continue}
+                const v=f.next++,p=f.prefix.concat(v);
+                const a=ordinal_term_maximize(p,${base},${max},fs);
+                const b=maximizeordinal(p,${base},${max});
+                if(a!==null && a.join(',')!==b)return {n,bad:[p.join(','),a.join(','),b]};
+                n++;
+                if(p.length<${max}) {const state=ordinal_term_child_state(f,v);stack.push({prefix:p,next:1,upper:state.bound,state});}
+            }
+            return {n,bad:null};
+        })()`);
+        assert.equal(answer.bad,null,`${max}/${base}: ${JSON.stringify(answer.bad)}`);
+        checked+=answer.n;
+    }
+    assert.ok(checked>2800);
+    assert.equal(run(`ordinal_term_maximize([1,2,3,4],2,4,()=>[1,Number.MAX_SAFE_INTEGER+1])`),null);
+});
+
+test('deferred high-base reachability checks agree with always-check original search',()=>{
+    const source=fs.readFileSync(path.join(__dirname,'../compare-term.js'),'utf8');
+    const section=source.slice(source.indexOf('function ordinal_term_tracker_create_worker('),source.indexOf('function ordinal_term_tracker_run('));
+    vm.runInContext(section.replace('function ordinal_term_tracker_create_worker(', 'function ordinal_term_reference_worker(')
+        .replace('if (matches || base < max)', 'if (true)'),context);
+    for(const [max,base,terms] of [[2,2,[1,2,10,11]], [3,3,[1,3,5,10,17,40,999]], [4,4,[2,4,7,10,12]], [4,7,[3,6,10,12]]]) {
+        for(const term of terms) {
+            const actual=search(term,max,base).result;
+            const reference=run(`(()=>{const saved=ordinal_term_maximize;try{ordinal_term_maximize=()=>null;
+                return ordinal_term_reference_worker(${term},${max},${base}).step(Infinity).result;
+            }finally{ordinal_term_maximize=saved}})()`);
+            assert.equal(actual.status,reference.status,`${max}/${base}/${term}`);
+            assert.equal(actual.sequence,reference.sequence,`${max}/${base}/${term}`);
+        }
+    }
 });
 
 test('validation, deadline, budgets, stable completion and interleaved searches',()=>{
@@ -110,6 +182,14 @@ test('sub-tab, mode switching, rendering, cancellation and keyboard input',()=>{
     run('ordinal_compare_run()');
     assert.match(element('compare_result').innerHTML,/1,4,10/);
     assert.match(element('compare_result').innerHTML,/First reachable sequence containing 10/);
+    element('search_input').value='1,3';
+    run('ordinal_term_copy_analyzer()');
+    assert.equal(element('compare_tracker_after').value,'1,3');
+    element('compare_term').value='2';
+    run('ordinal_compare_run()');
+    assert.match(element('compare_result').innerHTML,/after 1,3/);
+    assert.match(element('compare_result').innerHTML,/1,3,2/);
+    element('compare_tracker_after').value='';
     element('compare_term').value='11';element('compare_max_terms').value='2';
     trigger('compare_term','keydown',{key:'Enter'});
     assert.match(element('compare_result').innerHTML,/does not occur/);
@@ -117,12 +197,33 @@ test('sub-tab, mode switching, rendering, cancellation and keyboard input',()=>{
     run('ordinal_compare_run()');
     assert.equal(element('compare_cancel').hidden,false);
     assert.match(element('compare_result').innerHTML,/not a step count/);
-    trigger('compare_term','input');
+    element('compare_tracker_after').value='1,2';
+    trigger('compare_tracker_after','input');
     assert.equal(element('compare_cancel').hidden,true);
+    element('compare_tracker_after').value='';
     run(`ordinal_compare_set_mode('count')`);
     assert.equal(element('compare_start_group').hidden,false);
     assert.equal(element('compare_tracker_group').hidden,true);
     assert.equal(element('compare_target_group').hidden,false);
+});
+
+test('Analyzer shortcut copies the sequence and settings into the tracker',()=>{
+    context.update_page=()=>{};
+    element('search_input').value='1,3,9';
+    element('ordinal_walk_max_terms').value='3';element('ordinal_walk_base').value='3';
+    run('page=2;ordinal_term_open_after_analyzer()');
+    assert.equal(run('page'),8);
+    assert.equal(run('ordinal_compare_mode'),'tracker');
+    assert.equal(element('compare_tracker_after').value,'1,3,9');
+    assert.equal(element('compare_max_terms').value,'3');assert.equal(element('compare_base').value,'3');
+    element('compare_term').value='10';run('ordinal_compare_run()');
+    assert.match(element('compare_result').innerHTML,/1,3,10/);
+    assert.match(element('compare_result').innerHTML,/after 1,3,9/);
+    element('search_input').value='1,11';run('page=2;ordinal_term_open_after_analyzer()');
+    assert.equal(run('page'),2);
+    assert.match(element('search_result').textContent,/exceeds the walk limit/);
+    assert.equal(element('compare_tracker_after').value,'1,3,9');
+    element('compare_tracker_after').value='';
 });
 
 test('asynchronous tracker finishes and cancelled callbacks cannot overwrite later results',async()=>{

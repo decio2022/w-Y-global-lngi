@@ -115,6 +115,8 @@
                     title="The analysis part shows this ordinal (1,1 when nothing valid is searched)">
                 <button type="button" id="ordinal_plus_one" onclick="ordinal_plus_one()"
                     title="Add +1 (successor) to the ω-Y sequence and automatically maximize when the base limit or maximum terms limit is reached. After 1,10, start again at 1,1.">+1</button>
+                <button type="button" id="ordinal_track_after" class="compare-helper-btn" onclick="ordinal_term_open_after_analyzer()"
+                    title="Open Term Tracker to find a term strictly after this sequence using these Analyzer settings.">Track term after this</button>
             </div>
             <div class="ordinal-walk-settings">
                 <span id="ordinal_walk_ceiling">Walk limit: <strong>1,10</strong></span>
@@ -236,7 +238,14 @@
                     <input type="text" id="compare_term" value="10" inputmode="numeric" placeholder="e.g. 10"
                         aria-describedby="compare_tracker_help">
                 </div>
-                <p id="compare_tracker_help" class="compare-help">Find the first reachable sequence containing this term, starting at 1,1, using the settings below. The search stops at 1,10 and may take time.</p>
+                <div class="compare-input-row">
+                    <label for="compare_tracker_after">Start after (optional):</label>
+                    <input type="text" id="compare_tracker_after" placeholder="Leave blank to start at 1,1"
+                        title="Search strictly after this standard sequence. It need not be reachable under these settings.">
+                    <button type="button" id="compare_tracker_from_analyzer" class="compare-helper-btn"
+                        onclick="ordinal_term_copy_analyzer()">Use Analyzer</button>
+                </div>
+                <p id="compare_tracker_help" class="compare-help">Find the first reachable sequence containing this term, starting at 1,1 if Start after is blank. Otherwise search strictly after that sequence. The search stops at 1,10 and may take time.</p>
             </div>
             <div class="compare-settings">
                 <label for="compare_max_terms">Maximum terms:</label>
@@ -529,12 +538,12 @@
 <script src="vendor/break_eternity.min.js"></script>
 <script src="changelog-history.js?v=79ca9d1104c6"></script>
 <script src="changelog.js?v=2"></script>
-<script src="ui.js?v=term-tracker-1"></script>
+<script src="ui.js?v=term-tracker-after-1"></script>
 <script src="conv.js"></script>
 <script src="compare-kernel.js?v=saturated-1"></script>
 <script src="compare-higher.js?v=higher-3"></script>
-<script src="search.js?v=term-tracker-speed-2"></script>
-<script src="compare-term.js?v=term-tracker-speed-2"></script>
+<script src="search.js?v=term-tracker-after-1"></script>
+<script src="compare-term.js?v=term-tracker-after-1"></script>
 <script src="compare-y.js?v=y-cap-10-reuse-1"></script>
 <script src="analyzer-y.js?v=y-cap-6-explicit-1"></script>
 <script src="lngi.js?v=cap-1-10-1"></script>

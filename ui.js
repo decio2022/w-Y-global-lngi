@@ -269,6 +269,7 @@ function saveAllSettings() {
         compare_target: document.getElementById("compare_target") ? document.getElementById("compare_target").value : "1,2,2",
         compare_steps: document.getElementById("compare_steps") ? document.getElementById("compare_steps").value : "100",
         compare_term: document.getElementById("compare_term") ? document.getElementById("compare_term").value : "10",
+        compare_tracker_after: document.getElementById("compare_tracker_after") ? document.getElementById("compare_tracker_after").value : "",
         compare_speed: normalizeCompareSpeed(document.getElementById("compare_speed") ? document.getElementById("compare_speed").value : 1),
         compare_max_terms: document.getElementById("compare_max_terms") && Number(document.getElementById("compare_max_terms").value) >= 2
             ? Math.floor(Number(document.getElementById("compare_max_terms").value)) : 10,
@@ -359,6 +360,7 @@ function loadAllSettings() {
         setVal("compare_target", settings.compare_target);
         setVal("compare_steps", settings.compare_steps);
         setVal("compare_term", settings.compare_term);
+        setVal("compare_tracker_after", settings.compare_tracker_after);
         setVal("compare_speed", normalizeCompareSpeed(settings.compare_speed));
         setVal("compare_max_terms", settings.compare_max_terms);
         setVal("compare_base", settings.compare_base);
@@ -397,7 +399,7 @@ function attachAutoSaveListeners() {
     const selectorIds = [
         "font_family", "font_size", "compress_bms", "format_cOCF",
         "Y_Terms", "BMS_Terms", "ordinal_walk_max_terms", "ordinal_walk_base",
-        "compare_start", "compare_target", "compare_steps", "compare_term", "compare_max_terms", "compare_base", "compare_speed",
+        "compare_start", "compare_target", "compare_steps", "compare_term", "compare_tracker_after", "compare_max_terms", "compare_base", "compare_speed",
         "y_compare_start", "y_compare_target", "y_compare_steps", "y_compare_max_terms", "y_compare_base", "y_compare_speed",
         "y_analyzer_input", "y_analyzer_max_terms", "y_analyzer_base", "y_analyzer_notation",
         "Scratch_bar_height",

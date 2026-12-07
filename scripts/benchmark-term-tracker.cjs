@@ -7,7 +7,7 @@ const {execFileSync}=require('node:child_process');
 const {performance}=require('node:perf_hooks');
 const root=path.join(__dirname,'..');
 const previous=process.argv.includes('--previous');
-const source=file=>previous?execFileSync('git',['show',`16dc77d:${file}`],{cwd:root,encoding:'utf8'}):fs.readFileSync(path.join(root,file),'utf8');
+const source=file=>previous?execFileSync('git',['show',`9c13fae:${file}`],{cwd:root,encoding:'utf8'}):fs.readFileSync(path.join(root,file),'utf8');
 const read=fs.readFileSync;
 let app;
 try {
@@ -21,12 +21,8 @@ try {
 const {run,context,element}=app;
 context.performance=performance;
 vm.runInContext(source('compare-term.js'),context);
-// Each call corresponds to a candidate prefix, regardless of stack-pop work.
-run(`globalThis.benchmarkCandidates=0;const benchmarkMaximize=maximizeordinal;
-     maximizeordinal=function(...args){benchmarkCandidates++;return benchmarkMaximize(...args)}`);
 element('compare_speed').value='1';
 async function measure() {
-    run('benchmarkCandidates=0');
     const started=performance.now();
     context.benchmarkTracker=run(`ordinal_term_tracker_create_worker('10',10,10)`);
     let tick;
@@ -36,8 +32,7 @@ async function measure() {
     } while(!tick.done);
     const ms=performance.now()-started;
     if(tick.result.sequence!=='1,2,3,4,5,6,7,8,9,10')throw Error('wrong result');
-    const candidates=run('benchmarkCandidates');
-    return {ms,candidates,work:tick.work};
+    return {ms,candidates:tick.candidates,work:tick.work};
 }
 (async()=>{
     const rows=[];
