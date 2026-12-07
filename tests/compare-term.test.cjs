@@ -14,7 +14,8 @@ test('requested example finds the first 10 with ten terms and base ten',()=>{
     const found=search('10',10,10);
     assert.equal(found.result.status,'ok');
     assert.equal(found.result.sequence,'1,2,3,4,5,6,7,8,9,10');
-    assert.ok(found.work<10000);
+    assert.equal(found.candidates,3045);
+    assert.ok(found.work>=found.candidates && found.work<10000);
     assert.equal(search(1,10,10).result.sequence,'1,1');
     for(let term=2;term<=9;term++) {
         assert.equal(search(term,10,10).result.sequence,Array.from({length:term},(_,i)=>i+1).join(','));
@@ -49,6 +50,38 @@ test('next standard term bound agrees with raw standard validation',()=>{
         for(const v of [1,Math.ceil(upper/2),upper]) assert.equal(run(`ordinal_walk_standard([${p},${v}])`),true,`${p}/${v}`);
         assert.equal(run(`ordinal_walk_standard([${p},${upper+1}])`),false,`${p}/${upper+1}`);
     }
+});
+
+test('inherited validator state reproduces the original bound for each prefix',()=>{
+    for(const seq of ['1,1,1,1','1,2,1,2','1,2,2,2','1,2,3,4,5,6','1,2,4,4','1,3,10,37','1,5,6','1,9,2']) {
+        if(!run(`ordinal_walk_standard([${seq}])`)) continue;
+        const parts=seq.split(',').map(Number);
+        context.termParts=parts;
+        const states=run(`(()=>{let frame={prefix:[1]},out=[];for(const v of termParts.slice(1)){
+            const state=ordinal_term_child_state(frame,v);const prefix=frame.prefix.concat(v);
+            out.push([state.bound,ordinal_term_next_bound(prefix)]);frame={prefix,state};
+        }return out;})()`);
+        for(const pair of states)assert.equal(pair[0],pair[1],seq);
+    }
+});
+
+test('job-local FS cache preserves exact results while avoiding repeated expansions',()=>{
+    const result=run(`(()=>{
+        const oldFs=ordinal_walk_fs, oldMax=maximizeordinal;
+        let calls=0;
+        try {
+            ordinal_walk_fs=(...args)=>{calls++;return oldFs(...args)};
+            const fast=ordinal_term_tracker_create_worker('10',10,10).step(Infinity), cached=calls;
+            calls=0;
+            maximizeordinal=(ord,base,max,cap)=>oldMax(ord,base,max,cap,ordinal_walk_fs);
+            const ref=ordinal_term_tracker_create_worker('10',10,10).step(Infinity), uncached=calls;
+            return {fast,ref,cached,uncached};
+        } finally {ordinal_walk_fs=oldFs;maximizeordinal=oldMax;}
+    })()`);
+    assert.equal(result.fast.result.sequence,result.ref.result.sequence);
+    assert.equal(result.fast.candidates,result.ref.candidates);
+    assert.equal(result.fast.work,result.ref.work);
+    assert.ok(result.cached*4<result.uncached,`${result.cached} cached versus ${result.uncached} uncached`);
 });
 
 test('validation, deadline, budgets, stable completion and interleaved searches',()=>{
@@ -100,6 +133,8 @@ test('asynchronous tracker finishes and cancelled callbacks cannot overwrite lat
     while(!element('compare_cancel').hidden && Date.now()<deadline) await new Promise(r=>setTimeout(r,10));
     assert.equal(element('compare_cancel').hidden,true,'tracker completed');
     assert.match(element('compare_result').innerHTML,/1,2,3,4,5,6,7,8,9,10/);
+    assert.match(element('compare_result').innerHTML,/3,045 candidate prefixes examined/);
+    assert.match(element('compare_result').innerHTML,/candidates\/s/);
     run('ordinal_compare_run()');
     run('ordinal_compare_cancel(false)');
     element('compare_term').value='11';element('compare_max_terms').value='2';

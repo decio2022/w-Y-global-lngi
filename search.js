@@ -610,7 +610,7 @@ function ordinal_walk_fs(seq, n) {
 //Uses the exact properties that ordinal_walk_fs([pre, v], 0) === [pre] and
 //ordinal_walk_fs([pre, v], 1) always starts with [pre, v - 1] to fast-skip
 //exact n=0 and (for base >= 2) n=1 descent chains in O(1).
-function maximizeordinal_base(ord, base, cap = ORDINAL_WALK_CAP) {
+function maximizeordinal_base(ord, base, cap = ORDINAL_WALK_CAP, fs = ordinal_walk_fs) {
     const capStr = cap.join(",")
     if (base <= 0) return capStr
     if (Y_Sequence.cmp(ord, capStr) >= 0) return capStr
@@ -619,9 +619,10 @@ function maximizeordinal_base(ord, base, cap = ORDINAL_WALK_CAP) {
     let currentordinal = capStr
     let guard = 0
 
-    while (Y_Sequence.cmp(ord, currentordinal) < 0 && guard < 10000) {
-        guard++
+    while (guard < 10000) {
         const curArr = currentordinal.split(",").map(Number)
+        if (Y_Sequence.cmp(ordArr, curArr) >= 0) break
+        guard++
         const L = curArr.length
         const v = curArr[L - 1]
 
@@ -684,8 +685,8 @@ function maximizeordinal_base(ord, base, cap = ORDINAL_WALK_CAP) {
         //If ord >= ordinal_walk_fs(currentordinal, base), maximize straight to currentordinal.
         let nextOrd = null
         for (let n = 1; n <= base; n++) {
-            const x = ordinal_walk_fs(currentordinal, n)
-            const c = Y_Sequence.cmp(x, ord)
+            const x = fs(currentordinal, n)
+            const c = Y_Sequence.cmp(x, ordArr)
             if (c >= 0) {
                 if (n === base && c === 0) {
                     return currentordinal
@@ -724,7 +725,7 @@ function maximizeordinal_terms(seq, maxTerms, cap = ORDINAL_WALK_CAP) {
 //Maximize `ord` upward until it satisfies both the `base` limit and the
 //`pathmaxlength` (maximum ω-Y terms) limit, staying below the supplied cap.
 //The default is 1,10; Y Analyzer explicitly supplies 1,6.
-function maximizeordinal(ord, base = ordinal_walk_base_limit(), pathmaxlength = ordinal_walk_limit(), cap = ORDINAL_WALK_CAP) {
+function maximizeordinal(ord, base = ordinal_walk_base_limit(), pathmaxlength = ordinal_walk_limit(), cap = ORDINAL_WALK_CAP, fs = ordinal_walk_fs) {
     const capStr = cap.join(",")
     let cur = Array.isArray(ord) ? ord.join(",") : String(ord).trim()
     if (!cur || Y_Sequence.cmp(cur, capStr) >= 0) return capStr
@@ -735,7 +736,7 @@ function maximizeordinal(ord, base = ordinal_walk_base_limit(), pathmaxlength = 
     for (let iter = 0; iter < 64; iter++) {
         let arr = cur.split(",").map(Number)
         let next = arr.length > maxTerms ? maximizeordinal_terms(arr, maxTerms, cap).join(",") : cur
-        next = maximizeordinal_base(next, effBase, cap)
+        next = maximizeordinal_base(next, effBase, cap, fs)
         let nextArr = next.split(",").map(Number)
         if (nextArr.length > maxTerms) {
             next = maximizeordinal_terms(nextArr, maxTerms, cap).join(",")

@@ -21,7 +21,14 @@ sequence are skipped only when ordinary base/length maximization rounds their
 first member beyond the entire prefix subtree. A matching candidate must be a
 fixed point for the requested Base and Maximum terms. Thus the first reported
 match is a reachable sequence, not merely a standard sequence that the walk
-skips. The progress display counts examined prefixes, **not +1 steps**.
+skips. The progress display counts actual candidate prefixes and reports their
+measured average per second, **not +1 steps**. Stack bookkeeping is excluded
+from that candidate count.
+
+Each job reuses its own bounded cache of complete fundamental-sequence
+expansions and carries standardness state down the prefix tree. This avoids
+repeating work without changing the search order, answers, or count. The cache
+is local to the calculation and is discarded with it.
 
 The search yields between prefix probes and respects Compare's work-rate
 control. A single fundamental-sequence probe is synchronous. Some searches,
@@ -31,3 +38,14 @@ silently rounding unsafe term or expansion values.
 
 Run `node --test tests/compare-term.test.cjs` or the full suite with
 `node --test tests/*.test.cjs`.
+
+## Measured example
+
+On one local run with term 10, Maximum terms 10 and Base 10, five UI-sliced
+searches each examined exactly 3,045 candidates. The previous implementation's
+median was 253 ms (12,036 candidates/s); the updated implementation's median
+was 99.48 ms (30,608 candidates/s). The same exact sequence was returned.
+These are measured candidate evaluations, not simulated +1 steps; rates vary
+with input, hardware, warm-up and scheduling, and 25,000/s is not guaranteed.
+Reproduce with `node scripts/benchmark-term-tracker.cjs --previous` and
+`node scripts/benchmark-term-tracker.cjs`.
