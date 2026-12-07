@@ -245,7 +245,7 @@
                 <button type="button" id="compare_run" onclick="ordinal_compare_run()">Compare</button>
                 <button type="button" id="compare_cancel" onclick="ordinal_compare_cancel()" hidden>Cancel</button>
             </div>
-            <div id="compare_speed_help" class="compare-speed-help">Higher work rates run longer calculation slices; controls may feel less responsive. This is a CPU-budget multiplier, not a guaranteed speedup. Exact step counts are unchanged. The known 1,1 → 1,3 totals for Base 3 with 13–15 terms are available immediately. Measured steps/s includes proven bulk skips, not individual operations; other inputs may still require lengthy computation. Small limits may reach 1,4 first.</div>
+            <div id="compare_speed_help" class="compare-speed-help">Higher work rates run longer calculation slices; controls may feel less responsive. This is a CPU-budget multiplier, not a guaranteed speedup. Exact step counts are unchanged. Completed comparisons can be combined to answer some later comparisons immediately, including at high bases; the first calculation may still take time. Measured steps/s includes proven bulk skips, not individual operations. Small limits may reach 1,4 first.</div>
             <div id="compare_result" class="compare-result">Enter a start and target sequence, then click Compare.</div>
         </div>
     </div>
@@ -360,6 +360,7 @@
                 <div class="changelog-current-label">CURRENT WORKING CHANGES</div>
                 <h3 id="changelog-current-heading">In this version</h3>
                 <ul>
+                    <li>Compare can combine completed exact intervals to answer some later start and target pairs immediately, including with Base above Maximum terms.</li>
                     <li>Added bounded-digit counting for some large exact Compare intervals across multiple bases without raising Maximum terms; extended shared-prefix and Base 2 shortcuts.</li>
                     <li>Added immediate precomputed Compare totals for 1,1 → 1,3 at Base 3 with 13–15 terms; matching longer counts can reuse those totals.</li>
                     <li>Extended proven exact Compare bulk jumps for inputs such as 1e308 to additional bases and larger bounded results, and added a Decimal-formatted measured rate.</li>
@@ -521,7 +522,7 @@
 <script src="conv.js"></script>
 <script src="compare-kernel.js?v=saturated-1"></script>
 <script src="compare-higher.js?v=higher-2"></script>
-<script src="search.js?v=cap-1-4-higher-2-y-1-saturated-1-prefix-1-decimal-1-exp308-4"></script>
+<script src="search.js?v=cap-1-4-higher-2-y-1-saturated-1-prefix-1-decimal-1-exp308-5"></script>
 <script src="compare-y.js?v=y-saturated-1-exp308-1"></script>
 <script src="analyzer-y.js?v=y-analyzer-1"></script>
 <script src="lngi.js?v=cap-1-4-decimal-1"></script>

@@ -539,6 +539,28 @@ cutoffs (including the regression `1,3,4,7,8` whose true run ends at 11, not
 bounded seven-billion-step advance/count-back. The full benchmark separately
 asserts the original kernel's exact total.
 
+## Reusing connected completed intervals
+
+In addition to extending a completed prefix, Compare can now add and subtract
+completed exact intervals to connect different starts and targets. For example,
+if `A → B` and `A → C` are cached, `B → C` is their difference; if `A → B`
+and `B → C` are cached, `A → C` is their sum. This works for any base and
+term limit when the necessary completed intervals are in the same settings
+cache. Direct results are recorded too. Only a previously reached endpoint
+is treated as fixed before maximization; a target that was merely typed as a
+non-fixed start is not assumed reachable. Partial or cancelled work is never
+used. The graph is bounded by the existing 32-entry cache and is not persisted
+across reloads.
+
+For example, at 10 terms / base 11, completed counts from `1,3` to `1,3,2`
+and from `1,3` to `1,3,4` let a later `1,3,2 → 1,3,4` return the exact
+1,240,268-step difference with no new traversal. The first counts are not
+free: a cold high-base count to `1,3,4` was roughly 0.7 seconds locally.
+There is **no guarantee** that an arbitrary first query at a high base, or a
+query whose endpoints are not connected by cached intervals, completes
+instantly. Test coverage checks independent cold counts, cross-origin chains,
+settings isolation, skipped endpoints, and partial jobs.
+
 ## Reusing completed intervals above 1,3
 
 `num_to_lngi`/`ntl` is a time-to-sequence mapping, not a step counter.

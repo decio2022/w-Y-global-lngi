@@ -1394,6 +1394,40 @@ function ordinal_walk_completed_prefix(memo, start, target, maxTerms, base) {
     return best
 }
 
+// Completed intervals form a small graph of exact rank differences. Add or
+// subtract edges to connect arbitrary previously seen starts and targets.
+// Before maximization, reuse a target only if it was a reached endpoint, not
+// merely a typed (possibly non-fixed) start of an earlier calculation.
+function ordinal_walk_reuse_interval(memo, startArr, targetArr, maxTerms, base) {
+    const entries = ordinal_walk_completed_intervals.get(memo)
+    if (!entries) return null
+    const edges = []
+    const start = startArr.join(','), target = targetArr.join(',')
+    let reachedTarget = false
+    for (const entry of entries) {
+        if (entry.maxTerms !== maxTerms || entry.base !== base) continue
+        const end = entry.end.join(',')
+        if (end === target) reachedTarget = true
+        edges.push({ start: entry.start, end, steps: entry.steps })
+    }
+    if (!reachedTarget) return null
+    const queue = [{ node: start, steps: 0n }]
+    const visited = new Set([start])
+    for (let i = 0; i < queue.length; i++) {
+        const current = queue[i]
+        if (current.node === target && current.steps >= 0n) return current.steps
+        for (const edge of edges) {
+            const forward = edge.start === current.node
+            if (!forward && edge.end !== current.node) continue
+            const next = forward ? edge.end : edge.start
+            if (visited.has(next)) continue
+            visited.add(next)
+            queue.push({ node: next, steps: current.steps + (forward ? edge.steps : -edge.steps) })
+        }
+    }
+    return null
+}
+
 function ordinal_walk_remember_interval(memo, start, end, maxTerms, base, steps) {
     // Avoid retaining exceptionally large user inputs in the bounded cache.
     if (end.length > 512 || start.length > 4096) return
@@ -2101,6 +2135,11 @@ function ordinal_walk_finished_worker(result) {
     return { step() { return tick } }
 }
 
+function ordinal_walk_finished_counter(result, memo, targetArr) {
+    ordinal_walk_remember_interval(memo, result.start, targetArr, result.maxTerms, result.base, result.steps)
+    return ordinal_walk_finished_worker(result)
+}
+
 //Create an incremental, exact BigInt step counter for the +1 walk from `start`
 //to `target` under `maxTerms` and `base`. Because `maximizeordinal` is
 //order-preserving, every +1 step moves to the exact next valid fixed point in
@@ -2186,35 +2225,45 @@ function ordinal_walk_create_counter(start, target, maxTerms = ordinal_walk_limi
     }
 
     const startArr = parsedStart.arr
+    const memo = sharedMemo || new Map()
+    const reused = ordinal_walk_reuse_interval(memo, startArr, parsedTarget.arr, effMax, effBase)
+    if (reused !== null) return ordinal_walk_finished_counter({
+        status: "ok", steps: reused, start: startStr, target: targetStr,
+        effectiveTarget: targetStr, skippedTarget: false, maxTerms: effMax, base: effBase,
+    }, memo, parsedTarget.arr)
     {
         // A successful direct proof establishes that the original target is
         // already fixed, so avoid costly maximization of very long outputs.
         const direct = ordinal_walk_direct_count(startArr, parsedTarget.arr, effMax, effBase) ??
             (effMax > ORDINAL_WALK_CNF_MAX_TERMS
                 ? ordinal_walk_bounded_direct_count(startArr, parsedTarget.arr, effMax, effBase) : null)
-        if (direct !== null) return ordinal_walk_finished_worker({
+        if (direct !== null) return ordinal_walk_finished_counter({
             status: "ok", steps: direct, start: startStr, target: targetStr,
             effectiveTarget: targetStr, skippedTarget: false, maxTerms: effMax, base: effBase,
-        })
+        }, memo, parsedTarget.arr)
     }
     const effTargetStr = maximizeordinal(targetStr, effBase, effMax)
     const skippedTarget = effTargetStr !== targetStr
     const targetArr = effTargetStr.split(",").map(Number)
+    const reusedTarget = ordinal_walk_reuse_interval(memo, startArr, targetArr, effMax, effBase)
+    if (reusedTarget !== null) return ordinal_walk_finished_counter({
+        status: "ok", steps: reusedTarget, start: startStr, target: targetStr,
+        effectiveTarget: effTargetStr, skippedTarget, maxTerms: effMax, base: effBase,
+    }, memo, targetArr)
     if (skippedTarget) {
         const direct = ordinal_walk_direct_count(startArr, targetArr, effMax, effBase) ??
             (effMax > ORDINAL_WALK_CNF_MAX_TERMS
                 ? ordinal_walk_bounded_direct_count(startArr, targetArr, effMax, effBase) : null)
-        if (direct !== null) return ordinal_walk_finished_worker({
+        if (direct !== null) return ordinal_walk_finished_counter({
             status: "ok", steps: direct, start: startStr, target: targetStr,
             effectiveTarget: effTargetStr, skippedTarget, maxTerms: effMax, base: effBase,
-        })
+        }, memo, targetArr)
     }
     const additive = ordinal_walk_direct_additive_count(startArr, targetArr, effMax, effBase)
-    if (additive !== null) return ordinal_walk_finished_worker({
+    if (additive !== null) return ordinal_walk_finished_counter({
         status: "ok", steps: additive, start: startStr, target: targetStr,
         effectiveTarget: effTargetStr, skippedTarget, maxTerms: effMax, base: effBase,
-    })
-    const memo = sharedMemo || new Map()
+    }, memo, targetArr)
     let cached = ordinal_walk_completed_prefix(memo, startStr, targetArr, effMax, effBase)
     const epsilon = [1, 2, 4]
     // At base 2 ε₀ and everything through 1,3 maximize to 1,3. For large
@@ -2234,10 +2283,10 @@ function ordinal_walk_create_counter(start, target, maxTerms = ordinal_walk_limi
         cached = { end: ORDINAL_WALK_1D_CAP, steps: known }
     }
     if (cached && ordinal_walk_arr_cmp(cached.end, targetArr) === 0) {
-        return ordinal_walk_finished_worker({
+        return ordinal_walk_finished_counter({
             status: "ok", steps: cached.steps, start: startStr, target: targetStr,
             effectiveTarget: effTargetStr, skippedTarget, maxTerms: effMax, base: effBase,
-        })
+        }, memo, targetArr)
     }
     const offset = cached ? cached.steps : 0n
     const countStart = cached ? cached.end : startArr
