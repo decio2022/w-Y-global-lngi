@@ -1,11 +1,47 @@
 // Isolated strictly-increasing Y walk. Never change the Analyzer/omega-Y cap,
 // memo tables, compiled domain, or progress denominators.
-const Y_COMPARE_CAP = Object.freeze([1, 6])
+const Y_COMPARE_CAP = Object.freeze([1, 10])
 let y_compare_mode = "count"
 let y_compare_job = 0
 let y_compare_timer = null
 
-function y_compare_parse(raw) {
+// Separate settings-scoped exact caches: Y totals never mix with omega-Y.
+const y_compare_caches = new Map()
+function y_compare_get_cache(maxTerms, base, cap) {
+    const key = cap.join(',') + '|' + maxTerms + '|' + base
+    let memo = y_compare_caches.get(key)
+    if (memo) y_compare_caches.delete(key)
+    else {
+        if (y_compare_caches.size >= 4) y_compare_caches.delete(y_compare_caches.keys().next().value)
+        memo = new Map()
+    }
+    y_compare_caches.set(key, memo)
+    return memo
+}
+
+// Typed starts need not be fixed points for the current settings. Distinct
+// starts can merge into the same walk, so subtracting two paths at a shared
+// endpoint could falsely claim that one start reaches the other. Only follow
+// completed intervals in their forward direction.
+function y_compare_reuse_forward(memo, start, target, maxTerms, base) {
+    const entries = ordinal_walk_completed_intervals.get(memo) || []
+    const goal = target.join(',')
+    const queue = [{ node: start, steps: 0n }], seen = new Set([start])
+    for (let i = 0; i < queue.length; i++) {
+        const current = queue[i]
+        if (current.node === goal) return current.steps
+        for (const entry of entries) {
+            if (entry.start !== current.node || entry.maxTerms !== maxTerms || entry.base !== base) continue
+            const end = entry.end.join(',')
+            if (seen.has(end) || ordinal_walk_arr_cmp(entry.end, target) > 0) continue
+            seen.add(end)
+            queue.push({ node: end, steps: current.steps + entry.steps })
+        }
+    }
+    return null
+}
+
+function y_compare_parse(raw, cap = Y_COMPARE_CAP) {
     const text = Array.isArray(raw) ? raw.join(",") : String(raw ?? "").trim()
     if (!/^\d+(\s*,\s*\d+)*$/.test(text)) return { ok: false, reason: "Enter comma-separated positive integers." }
     const arr = text.split(",").map(Number)
@@ -13,8 +49,8 @@ function y_compare_parse(raw) {
         return { ok: false, reason: "Start with 1 and use at least two safe positive integers." }
     if (arr.some((n, i) => i > 0 && n <= arr[i - 1]))
         return { ok: false, reason: "Each term must be at least 1 higher than the previous term." }
-    if (ordinal_walk_arr_cmp(arr, Y_COMPARE_CAP) > 0)
-        return { ok: false, reason: "Y Compare has a separate cap of 1,6." }
+    if (ordinal_walk_arr_cmp(arr, cap) > 0)
+        return { ok: false, reason: `This Y walk has a cap of ${cap.join(',')}.` }
     if (!ordinal_walk_standard(arr)) return { ok: false, reason: "Not a standard Y sequence." }
     return { ok: true, arr, seq: arr.join(",") }
 }
@@ -22,11 +58,11 @@ function y_compare_parse(raw) {
 // Least increasing standard fixed point >= input. Carry over whole invalid
 // prefix subtrees, not over every non-increasing omega-Y successor. Yield
 // between probes so even skipped ranges can be cancelled without fake steps.
-function* y_compare_ceiling(input, maxTerms, base) {
+function* y_compare_ceiling(input, maxTerms, base, cap = Y_COMPARE_CAP) {
     let arr = input.slice()
     while (true) {
         yield
-        if (ordinal_walk_arr_cmp(arr, Y_COMPARE_CAP) >= 0) return Y_COMPARE_CAP.slice()
+        if (ordinal_walk_arr_cmp(arr, cap) >= 0) return cap.slice()
         if (arr.length > maxTerms) {
             arr = arr.slice(0, maxTerms)
             arr[arr.length - 1]++
@@ -39,24 +75,24 @@ function* y_compare_ceiling(input, maxTerms, base) {
         if (!arr.every(Number.isSafeInteger)) throw new Error("Y expansion exceeded safe integer precision.")
         if (!ordinal_walk_standard(arr)) {
             arr.pop()
-            if (arr.length < 2) return Y_COMPARE_CAP.slice()
+            if (arr.length < 2) return cap.slice()
             arr[arr.length - 1]++
             continue
         }
-        const raised = maximizeordinal(arr, base, maxTerms, Y_COMPARE_CAP).split(",").map(Number)
+        const raised = maximizeordinal(arr, base, maxTerms, cap).split(",").map(Number)
         if (ordinal_walk_arr_cmp(raised, arr) < 0) throw new Error("Y maximization failed to preserve order.")
         if (ordinal_walk_arr_cmp(raised, arr) === 0) return arr
         arr = raised
     }
 }
 
-function* y_compare_next_generator(arr, maxTerms, base) {
-    if (ordinal_walk_arr_cmp(arr, Y_COMPARE_CAP) >= 0) return Y_COMPARE_CAP.slice()
-    return yield* y_compare_ceiling(arr.concat(arr[arr.length - 1] + 1), maxTerms, base)
+function* y_compare_next_generator(arr, maxTerms, base, cap = Y_COMPARE_CAP) {
+    if (ordinal_walk_arr_cmp(arr, cap) >= 0) return cap.slice()
+    return yield* y_compare_ceiling(arr.concat(arr[arr.length - 1] + 1), maxTerms, base, cap)
 }
 
-function y_compare_next(arr, maxTerms, base) {
-    const generator = y_compare_next_generator(arr, maxTerms, base)
+function y_compare_next(arr, maxTerms, base, cap = Y_COMPARE_CAP) {
+    const generator = y_compare_next_generator(arr, maxTerms, base, cap)
     let tick
     do { tick = generator.next() } while (!tick.done)
     return tick.value
@@ -66,10 +102,10 @@ function y_compare_next(arr, maxTerms, base) {
 // All ancestors participate, so a base-th ancestor endpoint cannot be skipped.
 // A terminal integer interval contains only increasing words when its prefix
 // is increasing and the lower endpoint is the current increasing word.
-function y_compare_saturated_run(arr, maxTerms, base) {
+function y_compare_saturated_run(arr, maxTerms, base, cap = Y_COMPARE_CAP) {
     if (arr.length !== maxTerms || arr.length < 3 ||
-        ordinal_walk_arr_cmp(arr, Y_COMPARE_CAP) >= 0) return null
-    let hi = Y_COMPARE_CAP.slice(), inclusive = true
+        ordinal_walk_arr_cmp(arr, cap) >= 0) return null
+    let hi = cap.slice(), inclusive = true
     for (let guard = 0; guard < 10000; guard++) {
         const common = ordinal_walk_lcp_len(arr, hi)
         if (common >= arr.length) return arr[arr.length - 1]
@@ -103,22 +139,26 @@ function y_compare_saturated_run(arr, maxTerms, base) {
 
 // Incremental Y enumeration with exact saturated-column skips. It remains
 // separate from omega-Y DP totals, which include non-increasing words.
-function y_compare_create_worker(mode, start, targetOrSteps, maxTerms, base) {
-    const parsed = y_compare_parse(start)
+function y_compare_create_worker(mode, start, targetOrSteps, maxTerms, base, cap = Y_COMPARE_CAP) {
+    const parsed = y_compare_parse(start, cap)
     let error = parsed.ok ? null : `Start: ${parsed.reason}`
-    const target = mode === "advance" ? ordinal_walk_parse_steps(targetOrSteps) : y_compare_parse(targetOrSteps)
+    const target = mode === "advance" ? ordinal_walk_parse_steps(targetOrSteps) : y_compare_parse(targetOrSteps, cap)
     if (!target.ok) error ||= mode === "advance" ? "Enter a non-negative integer number of steps (for example 1e308; exponent at most 4096)." : `Target: ${target.reason}`
     const max = Number(maxTerms), effBase = Number(base)
     if (!Number.isSafeInteger(max) || max < 2) error ||= "Maximum terms must be an integer of at least 2."
     if (!Number.isSafeInteger(effBase) || effBase < 2) error ||= "Base must be an integer of at least 2."
     if (!error && mode !== "advance" && ordinal_walk_arr_cmp(parsed.arr, target.arr) > 0)
         error = "Target must not be below Start."
-    let current = parsed.arr, steps = 0n, work = 0, pending = null, result = null
+    let current = parsed.arr, steps = 0n, work = 0, pending = null, result = null, checkedCache = false
+    const memo = error ? null : y_compare_get_cache(max, effBase, cap)
     const finish = (status, message) => {
         result = { status, message, start: parsed.seq, target: mode === "advance" ? null : target.seq,
             result: current ? current.join(",") : null, steps, maxTerms: max, base: effBase,
             requested: mode === "advance" && target.ok ? target.steps : null,
             skippedTarget: mode !== "advance" && target.ok && current ? ordinal_walk_arr_cmp(current, target.arr) > 0 : false }
+        if (memo && steps > 0n && (status === "ok" || status === "cap")) {
+            ordinal_walk_remember_interval(memo, parsed.seq, current, max, effBase, steps)
+        }
     }
     if (error) finish("error", error)
     return {
@@ -131,9 +171,45 @@ function y_compare_create_worker(mode, start, targetOrSteps, maxTerms, base) {
                         if (mode === "advance" ? steps === target.steps : ordinal_walk_arr_cmp(current, target.arr) >= 0) {
                             finish("ok"); break
                         }
-                        if (ordinal_walk_arr_cmp(current, Y_COMPARE_CAP) >= 0) { finish("cap"); break }
+                        if (ordinal_walk_arr_cmp(current, cap) >= 0) { finish("cap"); break }
+                        if (!checkedCache) {
+                            checkedCache = true
+                            let known = null
+                            if (mode === "advance") {
+                                const entries = ordinal_walk_completed_intervals.get(memo) || []
+                                for (const entry of entries) {
+                                    if (entry.start !== parsed.seq || entry.maxTerms !== max || entry.base !== effBase ||
+                                        entry.steps > target.steps) continue
+                                    if (!known || entry.steps > known.steps) known = entry
+                                }
+                            } else {
+                                const exact = y_compare_reuse_forward(memo, parsed.seq, target.arr, max, effBase)
+                                if (exact !== null) known = { end: target.arr, steps: exact }
+                                else known = ordinal_walk_completed_prefix(memo, parsed.seq, target.arr, max, effBase)
+                            }
+                            if (known && known.steps > 0n) {
+                                current = known.end.slice()
+                                steps = known.steps
+                                used++; work++
+                                continue
+                            }
+                        }
                         if (!pending) {
-                            const upper = y_compare_saturated_run(current, max, effBase)
+                            // At a two-term limit, each retained successor is
+                            // [1,k+1]. Batch the whole proven integer interval.
+                            if (max === 2 && current.length === 2) {
+                                const end = mode === "advance" ? cap[1] :
+                                    Math.min(cap[1], target.arr[1] + (target.arr.length > 2 ? 1 : 0))
+                                let jump = BigInt(end - current[1])
+                                if (mode === "advance" && jump > target.steps - steps) jump = target.steps - steps
+                                if (jump > 0n) {
+                                    current = [1, current[1] + Number(jump)]
+                                    steps += jump
+                                    used++; work++
+                                    continue
+                                }
+                            }
+                            const upper = y_compare_saturated_run(current, max, effBase, cap)
                             if (upper !== null) {
                                 const last = current.length - 1
                                 let end = upper
@@ -149,7 +225,7 @@ function y_compare_create_worker(mode, start, targetOrSteps, maxTerms, base) {
                                     continue
                                 }
                             }
-                            pending = y_compare_next_generator(current, max, effBase)
+                            pending = y_compare_next_generator(current, max, effBase, cap)
                         }
                         const tick = pending.next()
                         used++; work++
@@ -204,11 +280,11 @@ function y_compare_sync() {
 }
 function y_compare_run() {
     y_compare_cancel(false)
-    const job = y_compare_job, mode = y_compare_mode
+    const job = y_compare_job, mode = y_compare_mode, started = ordinal_walk_now()
     const worker = y_compare_create_worker(mode, y_compare_el("start").value,
         y_compare_el(mode === "advance" ? "steps" : "target").value,
         y_compare_el("max_terms").value, y_compare_el("base").value)
-    const output = y_compare_el("result"), started = ordinal_walk_now()
+    const output = y_compare_el("result")
     y_compare_el("cancel").hidden = false
     function pump() {
         if (job !== y_compare_job) return
@@ -220,13 +296,14 @@ function y_compare_run() {
             y_compare_el("cancel").hidden = true
             const res = tick.result
             if (res.status === "error") { output.textContent = res.message; return }
-            const cap = res.status === "cap" ? " Reached the Y-only cap 1,6 before all requested steps; no wraparound." : ""
+            const cap = res.status === "cap" ? ` Reached the Y-only cap ${Y_COMPARE_CAP.join(',')} before all requested steps; no wraparound.` : ""
             const skipped = res.skippedTarget ? " Target is skipped by the current Base / Maximum terms settings; showing the first reached sequence above it." : ""
-            output.textContent = `${fmt(res.steps)} Y steps: ${res.start} → ${res.result}.${cap}${skipped} Maximum terms ${res.maxTerms}; Base ${res.base}.`
+            const rate = ordinal_compare_format_rate(res.steps, ordinal_walk_now() - started)
+            output.textContent = `${fmt(res.steps)} Y steps: ${res.start} → ${res.result}.${cap}${skipped} Maximum terms ${res.maxTerms}; Base ${res.base}. Measured average: ${rate} accounted Y steps/s (includes bulk skips and cached results).`
             return
         }
-        const elapsed = Math.max(1, Math.floor(ordinal_walk_now() - started))
-        output.textContent = `${fmt(tick.countedSteps)} Y steps resolved; current sequence ${tick.current}; ${fmt(tick.countedSteps * 1000n / BigInt(elapsed))} steps/s. Calculating…`
+        const rate = ordinal_compare_format_rate(tick.countedSteps, ordinal_walk_now() - started)
+        output.textContent = `${fmt(tick.countedSteps)} Y steps resolved; current sequence ${tick.current}; ${rate} accounted Y steps/s (includes bulk skips and cached results). Calculating…`
         y_compare_timer = ordinal_compare_schedule(pump)
     }
     pump()

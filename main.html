@@ -253,11 +253,11 @@
     <div id="y-compare-mode" hidden>
         <div class="fmilestone-box2 compare-box">
             <h2>Y Compare</h2>
-            <p class="compare-help">Y-only walk limit: <strong>1,6</strong>. Every term must be at least 1 higher than the previous term.
+            <p class="compare-help">Y Compare walk limit: <strong>1,10</strong>. Every term must be at least 1 higher than the previous term.
                 Uses the same standardness and Base rules as Compare, but skips non-increasing sequences.
                 Each arrow counts as one Y step: with Maximum terms 4 and Base 3,
                 <strong>1,2 → 1,2,3 → 1,2,3,4 → 1,2,4</strong>.
-                The original Compare and Analyzer remain capped at 1,4.</p>
+                The original Compare and Analyzer remain capped at 1,4; Y Analyzer remains capped at 1,6.</p>
             <div class="compare-mode-tabs" role="tablist" aria-label="Y comparison mode">
                 <button type="button" role="tab" aria-selected="true" id="y_compare_mode_count" class="compare-mode-tab active"
                     onclick="y_compare_set_mode('count')">Count Steps (Start → Target)</button>
@@ -295,7 +295,7 @@
                 <button type="button" id="y_compare_cancel" onclick="y_compare_cancel()" hidden>Cancel</button>
             </div>
             <p id="y_compare_speed_help" class="compare-speed-help">Work rate changes the calculation budget, not the count.
-                Y steps are counted exactly; long walks may take time. +N stops at 1,6 without wrapping.</p>
+                Y steps are counted exactly; long walks may take time. +N stops at 1,10 without wrapping. Completed Y intervals may be reused; reported steps/s includes proven bulk skips and cached results.</p>
             <div id="y_compare_result" class="compare-result" role="status" aria-live="polite">Enter a start and target sequence, then click Compare.</div>
         </div>
     </div>
@@ -524,8 +524,8 @@
 <script src="compare-kernel.js?v=saturated-1"></script>
 <script src="compare-higher.js?v=higher-3"></script>
 <script src="search.js?v=cap-1-4-higher-3-y-1-saturated-1-prefix-1-decimal-1-exp308-6"></script>
-<script src="compare-y.js?v=y-saturated-1-exp308-1"></script>
-<script src="analyzer-y.js?v=y-analyzer-1"></script>
+<script src="compare-y.js?v=y-cap-10-reuse-1"></script>
+<script src="analyzer-y.js?v=y-cap-6-explicit-1"></script>
 <script src="lngi.js?v=cap-1-4-decimal-1"></script>
 <script src="visualizer.js"></script>
 <script src="final_load.js" defer></script>

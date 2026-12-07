@@ -140,7 +140,7 @@ test('Y Compare accepts scientific steps but still stops at its own cap', () => 
     const result=run(`y_compare_create_worker('advance','1,2','1e308',2,3).step(Infinity)`);
     assert.equal(result.done,true);
     assert.equal(result.result.status,'cap');
-    assert.equal(result.result.result,'1,6');
+    assert.equal(result.result.result,'1,10');
     assert.equal(result.result.requested,10n**308n);
     assert.ok(result.result.steps < result.result.requested);
 });

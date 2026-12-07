@@ -1,5 +1,6 @@
-// Separate Y Analyzer state. Y rules/cap come from compare-y.js; never write
-// search_input, searched_ordinal, omega-Y progress or its walk click counter.
+// Separate Y Analyzer state. Its cap stays at 1,6 while Y Compare uses 1,10.
+// Never write search_input, omega-Y progress, or its walk click counter.
+const Y_ANALYZER_CAP = Object.freeze([1, 6])
 let y_analyzer_job = 0
 let y_analyzer_timer = null
 let y_analyzer_clicks = 0n
@@ -28,7 +29,7 @@ function y_analyzer_update_clicks() {
 }
 
 function y_analyzer_analyze() {
-    const parsed = y_compare_parse(y_analyzer_el("input").value)
+    const parsed = y_compare_parse(y_analyzer_el("input").value, Y_ANALYZER_CAP)
     const result = y_analyzer_el("result")
     const details = y_analyzer_el("details")
     const notation = y_analyzer_el("notation_result")
@@ -99,7 +100,7 @@ function y_analyzer_plus_one() {
     const parsed = y_analyzer_analyze()
     if (!parsed.ok || parsed.seq === "1,6") return
     const settings = y_analyzer_settings()
-    const worker = y_compare_create_worker("advance", parsed.seq, 1n, settings.max, settings.base)
+    const worker = y_compare_create_worker("advance", parsed.seq, 1n, settings.max, settings.base, Y_ANALYZER_CAP)
     const job = y_analyzer_job
     y_analyzer_el("plus_one").disabled = true
     y_analyzer_el("cancel").hidden = false

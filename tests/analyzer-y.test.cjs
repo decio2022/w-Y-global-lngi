@@ -158,7 +158,7 @@ test('Y Analyzer navigation, saved settings and exact clicks restore independent
         window:{addEventListener(){}},localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,String(v))},
         setInterval(){},update_search_progress(){},update_milestone_display(){},update_milestone_countdown(){},
         ordinal_compare_clear_schedule(){},ordinal_compare_format_bigint:String,
-        y_compare_parse:value=>run(`y_compare_parse(${JSON.stringify(value)})`),
+        y_compare_parse:(value,cap)=>run(`y_compare_parse(${JSON.stringify(value)},${JSON.stringify(cap)})`),
         ordinal_walk_parse_steps:value=>run(`ordinal_walk_parse_steps(${JSON.stringify(value)})`),
     });
     for(const file of ['ui.js','analyzer-y.js'])vm.runInContext(fs.readFileSync(path.join(__dirname,'..',file),'utf8'),ctx);

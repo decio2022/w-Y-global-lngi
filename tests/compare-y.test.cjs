@@ -8,9 +8,9 @@ vm.runInContext(fs.readFileSync(path.join(__dirname,'../compare-y.js'),'utf8'),c
 for(const mode of ['count','advance']) element(`y_compare_mode_${mode}`).setAttribute=function(k,v){this[k]=v};
 const finish=(mode,start,value,max=4,base=3)=>run(`y_compare_create_worker('${mode}','${start}','${value}',${max},${base}).step(Infinity).result`);
 
-// Literal original omega-Y successor walk with a local 1,6 root. No Y next,
+// Literal original omega-Y successor walk with a local 1,10 root. No Y next,
 // Y ceiling, optimized batching, or shared maximization implementation.
-run(`function yTestReference(max,base,end='1,6',start='1,2') {
+run(`function yTestReference(max,base,end='1,10',start='1,2') {
     const rawPrefix=ordinal_walk_raw_fs_prefix;
     ordinal_walk_raw_fs_prefix=(s,n,l)=>Y_Sequence.fs(s,n).split(',').slice(0,l).map(Number);
     function fs(s,n) {
@@ -21,7 +21,7 @@ run(`function yTestReference(max,base,end='1,6',start='1,2') {
         return successor||skipped?raw:raw.slice(0,raw.lastIndexOf(','));
     }
     function baseCeil(s) {
-        let cur='1,6';
+        let cur='1,10';
         for(let guard=0;guard<20000;guard++) {
             if(Y_Sequence.cmp(s,cur)>=0)return cur;
             let next=null;
@@ -79,9 +79,9 @@ test('strict increase, standardness, numeric safety and Y-only ceiling are valid
     assert.equal(run(`y_compare_parse('1,3,9,8').ok`),false);
     assert.equal(run(`y_compare_parse('1,3,9,9').ok`),false);
     assert.equal(run(`y_compare_parse('1,3,9,10').ok`),true);
-    for(const value of ['1,1','2,3','1','1,2.5','1,0','1,2,5','1,7','1,6,7','1,9007199254740992'])
+    for(const value of ['1,1','2,3','1','1,2.5','1,0','1,2,5','1,11','1,10,11','1,9007199254740992'])
         assert.equal(run(`y_compare_parse('${value}').ok`),false,value);
-    for(const value of ['1,4','1,5','1,6']) assert.equal(run(`y_compare_parse('${value}').ok`),true);
+    for(const value of ['1,4','1,5','1,6','1,7','1,8','1,9','1,10','1,6,7']) assert.equal(run(`y_compare_parse('${value}').ok`),true);
     assert.equal(run(`ordinal_walk_parse_sequence('1,5').ok`),false);
     assert.equal(run(`ORDINAL_WALK_CAP_STR`),'1,4');
     assert.equal(run(`ordinal_walk_next([1,4],4,3).join(',')`),'1,1');
@@ -92,8 +92,8 @@ test('strict increase, standardness, numeric safety and Y-only ceiling are valid
     assert.equal(finish('advance','1,2','1',4,1).status,'error');
 });
 
-test('Y counts and selection agree with an independent literal raw-FS walk through 1,6',()=>{
-    for(const [max,base,end] of [[2,2,'1,6'],[3,2,'1,6'],[3,3,'1,6'],[4,2,'1,3']]) {
+test('Y counts and selection agree with an independent literal raw-FS walk through 1,10',()=>{
+    for(const [max,base,end] of [[2,2,'1,10'],[2,3,'1,10'],[3,2,'1,10'],[3,3,'1,10'],[4,2,'1,3']]) {
         const expected=Array.from(run(`yTestReference(${max},${base},'${end}')`));
         let current='1,2';
         for(let i=1;i<expected.length;i++) {
@@ -112,11 +112,12 @@ test('arbitrary starts, skipped targets, exact BigInt cap exhaustion and interle
     const skipped=finish('count','1,2','1,2,3,4',3,3);
     assert.equal(skipped.result,'1,2,4');assert.equal(skipped.skippedTarget,true);assert.equal(skipped.steps,2n);
     const cap=finish('advance','1,2','900719925474099300000',2,3);
-    assert.equal(cap.status,'cap');assert.equal(cap.result,'1,6');assert.equal(cap.steps,4n);
+    assert.equal(cap.status,'cap');assert.equal(cap.result,'1,10');assert.equal(cap.steps,8n);
     assert.equal(cap.requested,900719925474099300000n);
-    assert.equal(finish('advance','1,6','0').status,'ok');
-    assert.equal(finish('advance','1,6','1').status,'cap');
-    assert.equal(finish('advance','1,5','1',2).result,'1,6');
+    assert.equal(finish('advance','1,10','0').status,'ok');
+    assert.equal(finish('advance','1,10','1').status,'cap');
+    assert.equal(finish('advance','1,6','1',2).result,'1,7');
+    assert.equal(finish('advance','1,9','1',2).result,'1,10');
     run(`globalThis.yA=y_compare_create_worker('advance','1,2',10n,4,3);globalThis.yB=y_compare_create_worker('advance','1,2',10n,3,2)`);
     let a,b;
     do {a=run('yA.step(1)');b=run('yB.step(2)')}while(!a.done||!b.done);
@@ -125,7 +126,7 @@ test('arbitrary starts, skipped targets, exact BigInt cap exhaustion and interle
 });
 
 test('worker deadlines and budgets yield between probes; progress counts only Y steps',()=>{
-    run(`globalThis.yDeadline=y_compare_create_worker('advance','1,2',20n,4,3)`);
+    run(`y_compare_caches.clear();globalThis.yDeadline=y_compare_create_worker('advance','1,2',20n,4,3)`);
     const expired=run('yDeadline.step(100,ordinal_walk_now()-1)');
     assert.equal(expired.done,false);assert.equal(expired.work,0);assert.equal(expired.countedSteps,0n);
     let last=0n,tick;
@@ -163,7 +164,7 @@ test('page ships a separately wired Y tab, scoped cap, settings, and accessible 
     const ui=fs.readFileSync(path.join(__dirname,'../ui.js'),'utf8');
     assert.match(html,/id="btn_y_compare">Y Compare/);
     assert.match(html,/id="y-compare-mode" hidden/);
-    assert.match(html,/Y-only walk limit: <strong>1,6/);
+    assert.match(html,/Y Compare walk limit: <strong>1,10/);
     assert.match(html,/id="compare_walk_limit"[^>]*>Walk limit: <strong>1,4/);
     assert.match(html,/id="y_compare_result"[^>]*role="status"/);
     assert.ok(html.indexOf('src="compare-y.js')>html.indexOf('src="search.js'));

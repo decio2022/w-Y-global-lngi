@@ -700,3 +700,20 @@ the real cap. Default 10-term settings do not become 30,000 terms implicitly.
 `tests/compare-exp308.test.cjs` independently evaluates the resulting
 preorder forest at base 4, checks the count back, proof boundary, validation,
 cap, exact parsing and rate display.
+
+### Y Compare ceiling and completed intervals (2026-12-04)
+
+Y Compare now has a `1,10` ceiling; Y Analyzer explicitly retains `1,6`.
+A separate, bounded Y-only cache stores completed exact intervals keyed by
+ceiling, Maximum terms and Base. Reuse follows directed completed edges, never
+subtracts merging paths (arbitrary starts can be non-fixed), and does not
+record partial/cancelled work. Two-term walks also batch consecutive integers.
+The prior `1,6` measurements above describe the earlier implementation.
+
+Run `node scripts/benchmark-y-reuse.cjs` to compare a cold exact count with a
+repeat and an exact step-forward reuse. On one run of `1,3 → 1,4`, 5 terms,
+Base 3, all returned 1,636 steps: the cold count took 129 ms / 467 probes,
+while the repeated count took 0.173 ms / 1 probe and the cached step-forward
+0.247 ms / 1 probe. Timings vary. This accelerates already-proven intervals,
+not all cold calculations, and does not guarantee normal progress's speed.
+The displayed accounted steps/s includes exact bulk skips and cache hits.

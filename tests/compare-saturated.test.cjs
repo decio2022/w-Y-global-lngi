@@ -6,7 +6,7 @@ const vm=require('node:vm');
 const {run,context}=require('./helpers/compare-app.cjs');
 vm.runInContext(fs.readFileSync(path.join(__dirname,'../compare-y.js'),'utf8'),context);
 function literal(code){
-    return run(`(()=>{const old=y_compare_saturated_run;try{y_compare_saturated_run=()=>null;return ${code}}finally{y_compare_saturated_run=old}})()`);
+    return run(`(()=>{const old=y_compare_saturated_run;try{y_compare_caches.clear();y_compare_saturated_run=()=>null;return ${code}}finally{y_compare_caches.clear();y_compare_saturated_run=old}})()`);
 }
 
 test('unit-parent repetition agrees with full raw FS across dimensions, roots and truncation',()=>{

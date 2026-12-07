@@ -17,7 +17,8 @@ omega-Y Analyzer and uses the strictly increasing Y rules established by
 ## +1 walk
 
 Maximum terms and Base belong to this tab and are saved independently.
-The **+1** button uses exactly the same engine as Y Compare's +1 advancement.
+The **+1** button uses the same engine as Y Compare's +1 advancement, with
+Y Analyzer's own `1,6` cap rather than Y Compare's `1,10` cap.
 With Maximum terms 4 and Base 3:
 
 ```text
