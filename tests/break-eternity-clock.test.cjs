@@ -54,22 +54,39 @@ test('time controls parse layered values and reject invalid or negative speed', 
     } finally { run('resettime()'); }
 });
 
-test('live updates keep large Decimal values and stop unsafe visualizer sync', () => {
+test('visualizer sync follows the valid Analyzer, not the Decimal clock', () => {
     context.saveMisc = () => {};
     context.requestAnimationFrame = () => {};
+    let draws=0;context.renderer={requestDraw(recalculate){assert.equal(recalculate,true);draws++;}};
     try {
-        element('input').value = '1,3,4';
+        element('search_input').value='1,3,4,3';
+        element('input').value = '1,2';
+        element('MaxTerms').valueAsNumber=2; // Analyzer sync must not truncate.
         element('_UPDATEMODE').checked = true;
         run(`page=3; virtualElapsed=new Decimal('ee1000'); timeSpeed=new Decimal(0); timeOffset=new Decimal(0); lastRealTime=Date.now(); update()`);
         assert.equal(run('virtualElapsed.isFinite()'), true);
-        assert.equal(element('input').value, '1,3,4');
-        assert.match(element('time').innerHTML, /visualizer sync limit/);
-        assert.doesNotMatch(element('time').innerHTML, /Infinity/);
+        assert.equal(element('input').value, '1,3,4,3');
+        assert.match(element('visualizer_sync_status').textContent,/Synced with Analyzer/);
+        assert.equal(draws,1);
+        assert.doesNotMatch(element('time').innerHTML, /Infinity|visualizer sync limit/);
+        run('update()');assert.equal(draws,1,'unchanged input does not request redraw');
+        element('search_input').value='1,3';run('update()');
+        assert.equal(element('input').value,'1,3');assert.equal(draws,2);
+        element('_UPDATEMODE').checked=false;element('input').value='1,2,2';
+        element('search_input').value='1,4';run('update()');
+        assert.equal(element('input').value,'1,2,2');assert.equal(element('visualizer_sync_status').textContent,'');
+        element('_UPDATEMODE').checked=true;run('update()');
+        assert.equal(element('input').value,'1,4');assert.equal(draws,3);
+        element('search_input').value='not a sequence';run('update()');
+        assert.equal(element('input').value,'1,4');
+        assert.match(element('visualizer_sync_status').textContent,/paused.*valid sequence/);
+        element('search_input').value='';run('update()');
+        assert.equal(element('input').value,'1,4');
         run('revert_time_to_start()');
         assert.equal(run('virtualElapsed.add(timeOffset).eq(0)'), true);
         run('resettime()');
         assert.equal(run('timeSpeed.eq(1) && timeOffset.eq(0)'), true);
-    } finally { run('page=1; resettime()'); }
+    } finally { run('page=1; resettime()');delete context.renderer; }
 });
 
 test('go to specific time respects the current virtual elapsed value and speed', () => {

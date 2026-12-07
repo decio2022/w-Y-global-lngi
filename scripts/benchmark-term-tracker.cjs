@@ -1,5 +1,6 @@
 // node scripts/benchmark-term-tracker.cjs [--previous]
-// Compare the exact same query and work, in UI-sized slices with event-loop yields.
+// Compare the same query, in UI-sized slices with event-loop yields. Candidate
+// counts may differ because optimizations can skip provably irrelevant prefixes.
 const fs=require('node:fs');
 const path=require('node:path');
 const vm=require('node:vm');
@@ -7,7 +8,7 @@ const {execFileSync}=require('node:child_process');
 const {performance}=require('node:perf_hooks');
 const root=path.join(__dirname,'..');
 const previous=process.argv.includes('--previous');
-const source=file=>previous?execFileSync('git',['show',`9c13fae:${file}`],{cwd:root,encoding:'utf8'}):fs.readFileSync(path.join(root,file),'utf8');
+const source=file=>previous?execFileSync('git',['show',`caeda5e:${file}`],{cwd:root,encoding:'utf8'}):fs.readFileSync(path.join(root,file),'utf8');
 const read=fs.readFileSync;
 let app;
 try {
@@ -36,9 +37,9 @@ async function measure() {
 }
 (async()=>{
     const rows=[];
-    for(let i=0;i<5;i++)rows.push(await measure());
-    console.log(previous?'Previous implementation':'Current implementation');
-    for(const [i,r] of rows.entries()) console.log(`Run ${i+1}: ${r.ms.toFixed(2)} ms; ${r.candidates} candidates; ${r.work} total work units; ${Math.round(r.candidates*1000/r.ms).toLocaleString('en-US')} candidates/s`);
-    const sorted=rows.map(r=>r.ms).sort((a,b)=>a-b),median=sorted[2];
-    console.log(`Median: ${median.toFixed(2)} ms; ${Math.round(rows[0].candidates*1000/median).toLocaleString('en-US')} candidates/s`);
+    for(let i=0;i<16;i++)rows.push(await measure());
+    console.log(previous?'Previous implementation (caeda5e)':'Current implementation');
+    for(const [i,r] of rows.entries()) console.log(`${i===0?'Cold':`Warm ${i}`}: ${r.ms.toFixed(2)} ms; ${r.candidates} candidates; ${r.work} total work units; ${Math.round(r.candidates*1000/r.ms).toLocaleString('en-US')} candidates/s`);
+    const sorted=rows.slice(1).map(r=>r.ms).sort((a,b)=>a-b),median=sorted[7];
+    console.log(`Warm median: ${median.toFixed(2)} ms; ${Math.round(rows[1].candidates*1000/median).toLocaleString('en-US')} candidates/s`);
 })().catch(e=>{console.error(e);process.exitCode=1});

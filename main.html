@@ -444,7 +444,7 @@
         <div id="secondcontainer" style="display: flex">
             <label>Max Dimensions <input id="MAXDIMENSIONS" type="number" min=0 value=10 step=1
                     oninput="renderer.requestDraw(true)"></label>
-            <label>Max &omega;-Y Terms <input id="MaxTerms" type="number" min=0 value=0 step=1 title="Maximum sequence length for progress milestones and the synced visualizer. 0 means unlimited."></label>
+            <label>Max &omega;-Y Terms <input id="MaxTerms" type="number" min=0 value=0 step=1 title="Maximum sequence length for progress milestones. 0 means unlimited; Analyzer-synced visualizer uses the full sequence."></label>
         </div>
 
         <div id="secondcontainer" style="display: flex">
@@ -453,7 +453,8 @@
             <label><input id="HIGHLIGHT" type="checkbox" checked oninput="renderer.requestDraw(true)"> Highlight</label>
             <label><input id="EXTRADIVIDER" type="checkbox" oninput="renderer.requestDraw(true)"> Extra
                 Divider</label><br>
-            <label><input id="_UPDATEMODE" type="checkbox" checked> Sync</label>
+            <label><input id="_UPDATEMODE" type="checkbox" checked> Sync with Analyzer</label>
+            <small id="visualizer_sync_status" role="status" aria-live="polite"></small>
         </div>
         <br><br>
         <b><a href="https://naruyoko.github.io/whYmountain/">WhY mountain</a></b>
@@ -543,10 +544,10 @@
 <script src="compare-kernel.js?v=saturated-1"></script>
 <script src="compare-higher.js?v=higher-3"></script>
 <script src="search.js?v=term-tracker-after-1"></script>
-<script src="compare-term.js?v=term-tracker-after-1"></script>
+<script src="compare-term.js?v=term-tracker-prefix-cache-1"></script>
 <script src="compare-y.js?v=y-cap-10-reuse-1"></script>
 <script src="analyzer-y.js?v=y-cap-6-explicit-1"></script>
-<script src="lngi.js?v=cap-1-10-1"></script>
+<script src="lngi.js?v=analyzer-visualizer-sync-1"></script>
 <script src="visualizer.js"></script>
 <script src="final_load.js" defer></script>
 

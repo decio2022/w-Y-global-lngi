@@ -126,5 +126,5 @@ test('page visibly identifies the new cap and versions cap-dependent assets', ()
     assert.match(html,/id="compare_walk_limit"[^>]*>Walk limit: <strong>1,10<\/strong>/);
     assert.match(html,/id="ordinal_walk_ceiling">Walk limit: <strong>1,10<\/strong>/);
     assert.match(html,/src="search\.js\?v=term-tracker-after-1"/);
-    assert.match(html,/src="lngi\.js\?v=cap-1-10-1"/);
+    assert.match(html,/src="lngi\.js\?v=analyzer-visualizer-sync-1"/);
 });

@@ -15,7 +15,7 @@ test('requested example finds the first 10 with ten terms and base ten',()=>{
     const found=search('10',10,10);
     assert.equal(found.result.status,'ok');
     assert.equal(found.result.sequence,'1,2,3,4,5,6,7,8,9,10');
-    assert.equal(found.candidates,3045);
+    assert.equal(found.candidates,1204);
     assert.ok(found.work>=found.candidates && found.work<10000);
     assert.equal(search(1,10,10).result.sequence,'1,1');
     for(let term=2;term<=9;term++) {
@@ -71,6 +71,42 @@ test('lower-bound seeking skips early prefix subtrees and preserves deadlines',(
     assert.equal(run('seekWorker.step(1,ordinal_walk_now()-1).candidates'),0);
     let tick;do{tick=run('seekWorker.step(1)')}while(!tick.done);
     assert.equal(tick.result.sequence,'1,3,10');
+});
+
+test('final-column skips preserve results for starts, limits and targets',()=>{
+    const source=fs.readFileSync(path.join(__dirname,'../compare-term.js'),'utf8');
+    const section=source.slice(source.indexOf('function ordinal_term_tracker_create_worker('),source.indexOf('function ordinal_term_copy_analyzer('));
+    vm.runInContext(section.replace('function ordinal_term_tracker_create_worker(', 'function ordinal_term_no_leaf_skip(')
+        .replace('const rootCanSkip = max === 2 && term !== 1','const rootCanSkip = false')
+        .replace('if (prefix.length === max - 1 && !prefix.includes(term)) {','if (false) {'),context);
+    for(const [max,base,term,after] of [[2,2,2,''],[2,2,11,''],[3,2,10,'1,3'],[3,3,10,'1,3,9'],[3,3,999,'1,9'],[4,2,8,''],[4,3,10,'1,2'],[5,3,10,'1,2,3']]) {
+        const fast=search(term,max,base,after);
+        const ref=run(`ordinal_term_no_leaf_skip(${term},${max},${base},'${after}').step(Infinity)`);
+        assert.equal(fast.result.status,ref.result.status,`${max}/${base}/${term}/${after}`);
+        assert.equal(fast.result.sequence,ref.result.sequence,`${max}/${base}/${term}/${after}`);
+        assert.ok(fast.candidates<=ref.candidates);
+    }
+    const fast=search(10,10,10);
+    const ref=run(`ordinal_term_no_leaf_skip(10,10,10).step(Infinity)`);
+    assert.equal(fast.result.sequence,ref.result.sequence);
+    assert.equal(fast.candidates,1204);assert.equal(ref.candidates,3045);
+});
+
+test('bounded standard-prefix cache reuses only immutable completed bounds across jobs',()=>{
+    const result=run(`(()=>{const old=ordinal_term_child_state;let calls=0;
+        try{ordinal_term_prefix_states.clear();ordinal_term_prefix_cache_bytes=0;ordinal_term_child_state=(...a)=>{calls++;return old(...a)};
+            const cold=ordinal_term_tracker_create_worker(10,10,10).step(Infinity);const coldCalls=calls;
+            calls=0;const warm=ordinal_term_tracker_create_worker(10,10,10).step(Infinity);const warmCalls=calls;
+            const other=ordinal_term_tracker_create_worker(10,6,3,'1,2').step(Infinity);
+            return {cold,warm,coldCalls,warmCalls,other,size:ordinal_term_prefix_states.size,bytes:ordinal_term_prefix_cache_bytes};
+        }finally{ordinal_term_child_state=old;ordinal_term_prefix_states.clear();ordinal_term_prefix_cache_bytes=0;}
+    })()`);
+    assert.ok(result.coldCalls>1000);assert.equal(result.warmCalls,0);
+    assert.equal(result.cold.result.sequence,result.warm.result.sequence);
+    assert.equal(result.cold.candidates,result.warm.candidates);
+    assert.ok(result.size<=2048);assert.ok(result.bytes<=2*1024*1024);
+    const independent=search(10,6,3,'1,2');
+    assert.equal(result.other.result.sequence,independent.result.sequence);
 });
 
 test('next standard term bound agrees with raw standard validation',()=>{
@@ -193,7 +229,7 @@ test('sub-tab, mode switching, rendering, cancellation and keyboard input',()=>{
     element('compare_term').value='11';element('compare_max_terms').value='2';
     trigger('compare_term','keydown',{key:'Enter'});
     assert.match(element('compare_result').innerHTML,/does not occur/);
-    element('compare_term').value='10';element('compare_max_terms').value='10';element('compare_base').value='10';
+    element('compare_term').value='100';element('compare_max_terms').value='10';element('compare_base').value='3';
     run('ordinal_compare_run()');
     assert.equal(element('compare_cancel').hidden,false);
     assert.match(element('compare_result').innerHTML,/not a step count/);
@@ -234,9 +270,11 @@ test('asynchronous tracker finishes and cancelled callbacks cannot overwrite lat
     while(!element('compare_cancel').hidden && Date.now()<deadline) await new Promise(r=>setTimeout(r,10));
     assert.equal(element('compare_cancel').hidden,true,'tracker completed');
     assert.match(element('compare_result').innerHTML,/1,2,3,4,5,6,7,8,9,10/);
-    assert.match(element('compare_result').innerHTML,/3,045 candidate prefixes examined/);
+    assert.match(element('compare_result').innerHTML,/1,204 candidate prefixes examined/);
     assert.match(element('compare_result').innerHTML,/candidates\/s/);
+    element('compare_term').value='100';element('compare_base').value='3';
     run('ordinal_compare_run()');
+    assert.equal(element('compare_cancel').hidden,false);
     run('ordinal_compare_cancel(false)');
     element('compare_term').value='11';element('compare_max_terms').value='2';
     run('ordinal_compare_run()');

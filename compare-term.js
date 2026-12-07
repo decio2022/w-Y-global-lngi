@@ -108,13 +108,35 @@ function ordinal_term_maximize(input, base, max, getFs) {
     return cur
 }
 
+// Standardness bounds depend only on the prefix, not on Base, Maximum terms,
+// or the search boundary. Retain a bounded set of completed immutable states
+// across jobs; partial traversal and maximization results are never shared.
+const ordinal_term_prefix_states = new Map()
+const ORDINAL_TERM_PREFIX_CACHE_LIMIT = 2048
+const ORDINAL_TERM_PREFIX_CACHE_BYTES = 2 * 1024 * 1024
+let ordinal_term_prefix_cache_bytes = 0
+
+function ordinal_term_cache_state(key, state) {
+    // Include string and numeric-array storage, and an allowance for objects.
+    const bytes = 256 + 2 * (key.length + state.seq.length) + 8 * state.expanded.length
+    if (bytes > ORDINAL_TERM_PREFIX_CACHE_BYTES) return
+    while (ordinal_term_prefix_states.size >= ORDINAL_TERM_PREFIX_CACHE_LIMIT ||
+           ordinal_term_prefix_cache_bytes + bytes > ORDINAL_TERM_PREFIX_CACHE_BYTES) {
+        const first = ordinal_term_prefix_states.keys().next().value
+        ordinal_term_prefix_cache_bytes -= ordinal_term_prefix_states.get(first).bytes
+        ordinal_term_prefix_states.delete(first)
+    }
+    ordinal_term_prefix_states.set(key, { state, bytes })
+    ordinal_term_prefix_cache_bytes += bytes
+}
+
 function ordinal_term_tracker_create_worker(rawTerm, rawMax, rawBase, rawAfter = "") {
     const text = String(rawTerm ?? "").trim()
     const term = /^\d+$/.test(text) ? Number(text) : NaN
     const max = Number(rawMax), base = Number(rawBase)
     const afterText = String(rawAfter ?? "").trim()
     const after = afterText ? ordinal_walk_parse_sequence(afterText) : null
-    let result = null, work = 0, candidates = 0, current = "1,1"
+    let result = null, work = 0, candidates = 0, current = [1, 1]
     if (!Number.isSafeInteger(term) || term < 1)
         result = { status: "error", message: "Enter a positive safe-integer term." }
     else if (!Number.isSafeInteger(max) || max < 2)
@@ -147,7 +169,11 @@ function ordinal_term_tracker_create_worker(rawTerm, rawMax, rawBase, rawAfter =
     }
     // Each frame lists the children of an already validated prefix in numeric
     // order. Preorder is exactly the lexicographic order of sequences.
-    const stack = result ? [] : [{ prefix: [1], next: lower ? lower[1] : 1, upper: ORDINAL_WALK_CAP[1] }]
+    const rootNext = lower ? lower[1] : 1
+    const rootCanSkip = max === 2 && term !== 1
+    const stack = result ? [] : [{ prefix: [1],
+        next: rootCanSkip && rootNext <= term ? term : rootNext,
+        upper: rootCanSkip ? Math.min(ORDINAL_WALK_CAP[1], term) : ORDINAL_WALK_CAP[1] }]
     return {
         engine: "ordered prefix search",
         step(budget = 256, deadline = Infinity) {
@@ -162,7 +188,7 @@ function ordinal_term_tracker_create_worker(rawTerm, rawMax, rawBase, rawAfter =
                     if (frame.next > frame.upper) { stack.pop(); used++; work++; continue }
                     const value = frame.next++
                     const prefix = frame.prefix.concat(value)
-                    current = prefix.join(",")
+                    current = prefix
                     used++; work++; candidates++
                     const relation = lower ? ordinal_walk_arr_cmp(prefix, lower) : 1
                     const containsLower = lower && prefix.length <= lower.length &&
@@ -182,7 +208,7 @@ function ordinal_term_tracker_create_worker(rawTerm, rawMax, rawBase, rawAfter =
                             throw new Error("Could not safely maximize a candidate prefix.")
                         const fixed = ordinal_walk_arr_cmp(rounded, prefix) === 0
                         if (fixed && matches) {
-                            result = { status: "ok", term, sequence: current, maxTerms: max, base, after: afterSeq }
+                            result = { status: "ok", term, sequence: prefix.join(","), maxTerms: max, base, after: afterSeq }
                             break
                         }
                         // Only prune when maximization passes the whole subtree.
@@ -191,12 +217,23 @@ function ordinal_term_tracker_create_worker(rawTerm, rawMax, rawBase, rawAfter =
                         if (!fixed && !inside) continue
                     }
                     if (prefix.length >= max || ordinal_walk_arr_cmp(prefix, ORDINAL_WALK_CAP) >= 0) continue
-                    const state = ordinal_term_child_state(frame, value)
-                    const next = containsLower && prefix.length < lower.length ? lower[prefix.length] : 1
-                    stack.push({ prefix, next, upper: state.bound, state })
+                    const key = prefix.join(',')
+                    const cached = ordinal_term_prefix_states.get(key)
+                    const state = cached ? cached.state : ordinal_term_child_state(frame, value)
+                    if (!cached) ordinal_term_cache_state(key, state)
+                    let next = containsLower && prefix.length < lower.length ? lower[prefix.length] : 1
+                    let upper = state.bound
+                    // At the length limit, a prefix without the wanted term
+                    // can match only when its final child equals that term.
+                    // Other children have no descendants and can be skipped.
+                    if (prefix.length === max - 1 && !prefix.includes(term)) {
+                        if (next <= term) next = term
+                        upper = Math.min(upper, term)
+                    }
+                    stack.push({ prefix, next, upper, state })
                 }
             } catch (e) { result = { status: "error", message: e.message } }
-            return { done: !!result, result, work, candidates, current }
+            return { done: !!result, result, work, candidates, current: current.join(',') }
         },
     }
 }

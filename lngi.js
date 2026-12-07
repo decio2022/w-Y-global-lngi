@@ -368,7 +368,27 @@ renderAnalysisPanels();
 var tps = 0
 var last_tick = Date.now()
 let sync_mountain = document.getElementById("_UPDATEMODE")
-let MaxYTerms = document.getElementById("MaxTerms")
+
+// Sync the visualizer with the last valid main Analyzer input, not the clock.
+// Invalid/empty Analyzer input pauses sync instead of overwriting the drawing.
+function sync_visualizer_with_analyzer() {
+    const status = document.getElementById("visualizer_sync_status")
+    const setStatus = text => { if (status && status.textContent !== text) status.textContent = text }
+    if (!sync_mountain || !sync_mountain.checked) {
+        setStatus("")
+        return
+    }
+    if (typeof searched_ordinal !== "string" || !searched_ordinal) {
+        setStatus("Sync paused: enter a valid sequence in Analyzer.")
+        return
+    }
+    const input = document.getElementById("input")
+    if (input && input.value !== searched_ordinal) {
+        input.value = searched_ordinal
+        if (typeof renderer !== "undefined" && renderer && typeof renderer.requestDraw === "function") renderer.requestDraw(true)
+    }
+    setStatus("Synced with Analyzer.")
+}
 
 function update() {
     var now = Date.now();
@@ -395,13 +415,7 @@ function update() {
         search_time()
     }
     update_search_progress()
-    // The mountain/ordinal algorithms still require safe integer terms and
-    // finite resources. In particular, don't auto-render an enormous mountain
-    // just because its time value is still a representable JavaScript integer.
-    const sequenceInRange = currentValue.isFinite() && currentValue.lte(1000)
-    if (page == 3 && sync_mountain.checked && sequenceInRange) {
-        document.getElementById("input").value = trimStringList(num_to_lngi(currentValue)[0], MaxYTerms.valueAsNumber)
-    }
+    if (page == 3) sync_visualizer_with_analyzer()
     if (page == 2) {
         //the analysis part shows the sequence searched in the Search tab (1,1 if there's none)
         const analysis_seq = analysis_sequence();
@@ -434,9 +448,8 @@ function update() {
             timeStatusText = ` <b style="color: blue;">(backwarded ${formatSeconds(diff.abs())})</b>`;
         }
     }
-    const sequenceWarning = sequenceInRange ? "" : "<br><small>Clock value exceeds the automatic visualizer sync limit (1000); sync is paused.</small>";
     document.getElementById("time").innerHTML =
-        `Time elapsed: ${formatSeconds(modifiedElapsedSeconds)}${timeStatusText}${sequenceWarning}
+        `Time elapsed: ${formatSeconds(modifiedElapsedSeconds)}${timeStatusText}
         <br><small>You spent ${formatSeconds(player_time)} on this tab (${(player_time / (trueElapsedSeconds) * 100).toFixed(5)}% of the actual runtime)</small>`;
 
 
