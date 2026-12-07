@@ -1428,6 +1428,21 @@ function ordinal_walk_reuse_interval(memo, startArr, targetArr, maxTerms, base) 
     return null
 }
 
+// A completed count or advance also identifies its exact endpoint. Reuse it
+// for a later identical +N request, or a request known to exceed the cap.
+function ordinal_walk_completed_advance(memo, start, steps, maxTerms, base) {
+    const entries = ordinal_walk_completed_intervals.get(memo)
+    if (!entries) return null
+    for (const entry of entries) {
+        if (entry.start !== start || entry.maxTerms !== maxTerms || entry.base !== base) continue
+        if (entry.steps === steps) return { status: "ok", end: entry.end }
+        if (entry.steps < steps && ordinal_walk_arr_cmp(entry.end, ORDINAL_WALK_CAP) === 0) {
+            return { status: "exceeds_cap", end: entry.end, stepsToCap: entry.steps }
+        }
+    }
+    return null
+}
+
 function ordinal_walk_remember_interval(memo, start, end, maxTerms, base, steps) {
     // Avoid retaining exceptionally large user inputs in the bounded cache.
     if (end.length > 512 || start.length > 4096) return
@@ -2365,6 +2380,8 @@ function ordinal_walk_create_selector(start, startArr, steps, maxTerms, base, me
             start, result: sequence, steps, maxTerms, base,
         }
         if (stepsToCap !== null) result.stepsToCap = stepsToCap
+        ordinal_walk_remember_interval(memo, start, sequence.split(',').map(Number), maxTerms, base,
+            stepsToCap === null ? steps : stepsToCap)
     }
     return {
         step(budget = Infinity, deadline = Infinity) {
@@ -2459,14 +2476,26 @@ function ordinal_walk_create_advancer(start, steps, maxTerms = ordinal_walk_limi
         }
     }
 
-    if (!range) {
-        const direct = ordinal_walk_direct_advance(parsedStart.arr, targetSteps, effMax, effBase)
-        if (direct !== null) return ordinal_walk_finished_worker({
-            status: "ok", start: startStr, result: direct.join(","), steps: targetSteps,
-            maxTerms: effMax, base: effBase,
-        })
-    }
     const memo = sharedMemo || new Map()
+    if (!range) {
+        const cached = ordinal_walk_completed_advance(memo, startStr, targetSteps, effMax, effBase)
+        if (cached) {
+            const result = { status: cached.status, start: startStr, result: cached.end.join(','),
+                steps: targetSteps, maxTerms: effMax, base: effBase }
+            if (cached.status === "exceeds_cap") result.stepsToCap = cached.stepsToCap
+            const tick = { done: true, result, work: 0,
+                countedSteps: cached.status === "ok" ? targetSteps : cached.stepsToCap }
+            return { step() { return tick } }
+        }
+        const direct = ordinal_walk_direct_advance(parsedStart.arr, targetSteps, effMax, effBase)
+        if (direct !== null) {
+            ordinal_walk_remember_interval(memo, startStr, direct, effMax, effBase, targetSteps)
+            return ordinal_walk_finished_worker({
+                status: "ok", start: startStr, result: direct.join(","), steps: targetSteps,
+                maxTerms: effMax, base: effBase,
+            })
+        }
+    }
     // Small jumps benefit from early probes; large jumps avoid repeated
     // ancestor probes with a single pass. `range` is an internal leaf handoff.
     if (!range && targetSteps >= 100000n) {
@@ -2495,6 +2524,7 @@ function ordinal_walk_create_advancer(start, steps, maxTerms = ordinal_walk_limi
             maxTerms: effMax,
             base: effBase,
         }
+        if (!range) ordinal_walk_remember_interval(memo, startStr, seqArr, effMax, effBase, targetSteps)
     }
 
     function finishCap(stepsToCap) {
@@ -2507,6 +2537,7 @@ function ordinal_walk_create_advancer(start, steps, maxTerms = ordinal_walk_limi
             maxTerms: effMax,
             base: effBase,
         }
+        if (!range) ordinal_walk_remember_interval(memo, startStr, ORDINAL_WALK_CAP, effMax, effBase, stepsToCap)
     }
 
     function advanceDescent() {

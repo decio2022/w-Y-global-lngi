@@ -103,7 +103,8 @@ let { batch: ordinal_walk_higher_fs_batch, tailUpper: ordinal_walk_higher_tail_u
         return rowAddition(it.row, [1, row[1] + 1])
     }
     function setElementRefrence(m) {
-        for (var i = 0; i < m.length; i++) {
+        // Earlier cached columns retain their immutable reference links.
+        for (var i = m.reusableRefs || 0; i < m.length; i++) {
             for (var j = 0; j < m[i].length; j++) {
                 if (m[i][j].row.length <= 1 && m[i][j].value <= 1) continue
                 if (compareRow(m[i][j].row, m[i][j].parent.row) == 0) m[i][j].ref = m[i][j].parent
@@ -154,6 +155,7 @@ let { batch: ordinal_walk_higher_fs_batch, tailUpper: ordinal_walk_higher_tail_u
         shared = Math.min(shared, Math.max(0, previousValues.length - 1))
         const m = [],
             descriptors = previousColumns.slice(0, shared)
+        let reusableRefs = shared
         for (let i = 0; i < s.length; i++) {
             const col = i < shared ? previousNodes[i] : []
             m.push(col)
@@ -163,6 +165,8 @@ let { batch: ordinal_walk_higher_fs_batch, tailUpper: ordinal_walk_higher_tail_u
                         pr = descriptors[i][j][3]
                     const node = col[j]
                     node.parent = pc < 0 ? { row: [1], cloumn: -1 } : m[pc][pr]
+                    // A failed prior request may have left links incomplete.
+                    if ((node.row.length > 1 || node.value > 1) && !("ref" in node)) reusableRefs = 0
                     if ("offset" in node) delete node.offset
                     if (++cells > 100000) throw new Error("Mountain resource limit")
                 }
@@ -206,6 +210,7 @@ let { batch: ordinal_walk_higher_fs_batch, tailUpper: ordinal_walk_higher_tail_u
         previousValues = s.map((e) => e.value)
         previousColumns = descriptors
         previousNodes = m.slice()
+        m.reusableRefs = reusableRefs
         return m
     }
     function drawOtherMountain(s, d) {

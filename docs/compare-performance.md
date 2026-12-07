@@ -539,6 +539,35 @@ cutoffs (including the regression `1,3,4,7,8` whose true run ends at 11, not
 bounded seven-billion-step advance/count-back. The full benchmark separately
 asserts the original kernel's exact total.
 
+## Faster repeated complex advances and count-backs
+
+A completed +N advance now records its actual endpoint and exact number of
+steps in the existing per-settings interval cache. A repeated request with the
+same start and step count returns that endpoint without redoing the traversal;
+a count back from the same start also reuses the completed interval. A
+completed count similarly supports a later +N lookup for its known step count.
+For a known cap, an over-cap request reports the actual previously proven
+steps-to-cap, not the larger requested amount. Partial and cancelled jobs are
+not recorded. Entries remain scoped to the exact base and term limit and are
+not shared with Y Compare or across reloads.
+
+`node scripts/benchmark-compare-reuse.cjs` checks the real million-step
+`1,3` advance at 10 terms / base 3 and a fresh independent count-back. One
+local engine-only run measured 873 ms for the cold advance and 758 ms for the
+cold count-back, versus 0.17 ms for a repeated advance and 1.16 ms for the
+warm count-back. This is **more than 10× for those warm queries**, not for the
+first computation or arbitrary unrelated sequences. The measured UI rate
+includes proven cached steps; it is not a physical iteration rate. Timings
+exclude DOM rendering and vary with device.
+
+Complex higher-dimensional mountain construction also reuses reference links
+for unchanged cached prefix columns, with a full rebuild when links are
+incomplete. In an alternating local cold-count experiment the final runs were
+about 754 ms before versus 670 ms after for the same million-step result, not
+10×. Raw fundamental-sequence and interleaving tests check the optimization.
+Both optimizations preserve exact counts and fallback behavior; there is no
+general 10× guarantee for complex cold calculations.
+
 ## Reusing connected completed intervals
 
 In addition to extending a completed prefix, Compare can now add and subtract
@@ -581,7 +610,8 @@ use that actual endpoint, not the typed one. Only finished results are cached;
 partial or cancelled jobs are not. Cached steps are included in progress as an
 already-proven lower bound. The old exact tree, cap and optional compiled kernel
 are unchanged. The cache holds at most 32 results per existing engine memo and
-is discarded with it. It is used for counts, not +N selection or Y Compare.
+is discarded with it. The cache is also used for exact completed +N endpoints
+as described below; it is not shared with Y Compare.
 
 One local run of `node scripts/benchmark-compare-prefix.cjs` produced:
 

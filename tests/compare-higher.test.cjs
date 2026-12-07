@@ -146,7 +146,7 @@ test('one-million-step higher-dimensional lookups and cold count-backs stay exac
 
 test('browser loads higher-dimensional batching before the counter', () => {
     const html=fs.readFileSync(path.join(__dirname,'../main.html'),'utf8');
-    const batch=html.indexOf('src="compare-higher.js?v=higher-2"');
+    const batch=html.indexOf('src="compare-higher.js?v=higher-3"');
     assert.ok(batch>=0 && batch<html.indexOf('src="search.js'));
 });
 
