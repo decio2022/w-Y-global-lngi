@@ -2811,18 +2811,23 @@ function ordinal_compare_set_running(running) {
 }
 
 function ordinal_compare_set_mode(mode, save = true) {
-    const nextMode = mode === "advance" ? "advance" : "count"
+    const nextMode = mode === "advance" || mode === "tracker" ? mode : "count"
     ordinal_compare_mode = nextMode
-    const countBtn = document.getElementById("compare_mode_count")
-    const advBtn = document.getElementById("compare_mode_advance")
+    for (const name of ["count", "advance", "tracker"]) {
+        const button = document.getElementById(`compare_mode_${name}`)
+        if (button && button.classList) button.classList.toggle("active", nextMode === name)
+        if (button && button.setAttribute) button.setAttribute("aria-selected", String(nextMode === name))
+    }
+    const startGroup = document.getElementById("compare_start_group")
     const targetGroup = document.getElementById("compare_target_group")
     const stepsGroup = document.getElementById("compare_steps_group")
+    const trackerGroup = document.getElementById("compare_tracker_group")
     const runBtn = document.getElementById("compare_run")
-    if (countBtn && countBtn.classList) countBtn.classList.toggle("active", nextMode === "count")
-    if (advBtn && advBtn.classList) advBtn.classList.toggle("active", nextMode === "advance")
+    if (startGroup) startGroup.hidden = nextMode === "tracker"
     if (targetGroup) targetGroup.hidden = nextMode !== "count"
     if (stepsGroup) stepsGroup.hidden = nextMode !== "advance"
-    if (runBtn) runBtn.textContent = nextMode === "advance" ? "Step Forward" : "Compare"
+    if (trackerGroup) trackerGroup.hidden = nextMode !== "tracker"
+    if (runBtn) runBtn.textContent = nextMode === "advance" ? "Step Forward" : nextMode === "tracker" ? "Find Term" : "Compare"
     ordinal_compare_cancel(false)
     ordinal_compare_update_previews()
     if (save && typeof saveAllSettings === "function") saveAllSettings()
@@ -3201,6 +3206,11 @@ function ordinal_compare_run() {
     const maxVal = maxEl ? maxEl.value : ""
     const baseVal = baseEl ? baseEl.value : ""
 
+    if (mode === "tracker") {
+        const termEl = document.getElementById("compare_term")
+        return ordinal_term_tracker_run(jobId, termEl ? termEl.value : "", maxVal, baseVal)
+    }
+
     const effMax = Math.floor(Number(maxVal))
     const effBase = Math.floor(Number(baseVal))
     const cache = (isFinite(effMax) && effMax >= 2 && isFinite(effBase) && effBase >= 2)
@@ -3285,7 +3295,7 @@ function ordinal_compare_run() {
     return null
 }
 
-for (const compareInputId of ["compare_start", "compare_target", "compare_steps", "compare_max_terms", "compare_base"]) {
+for (const compareInputId of ["compare_start", "compare_target", "compare_steps", "compare_term", "compare_max_terms", "compare_base"]) {
     const el = document.getElementById(compareInputId)
     if (!el) continue
     el.addEventListener("keydown", e => {

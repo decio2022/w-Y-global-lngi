@@ -503,6 +503,13 @@ test('comparison mode UI renders step count & status, supports cancel, and wires
     assert.equal(String(uiEl('compare_base').value), '4');
     assert.equal(String(uiEl('compare_speed').value), '4');
     assert.equal(restoredMode, 'advance');
+    uiEl('compare_term').value = '27';
+    uiCtx.ordinal_compare_mode = 'tracker';
+    vm.runInContext('saveAllSettings()', uiCtx);
+    uiEl('compare_term').value = '';
+    vm.runInContext('loadAllSettings()', uiCtx);
+    assert.equal(uiEl('compare_term').value, '27');
+    assert.equal(restoredMode, 'tracker');
     // Legacy saves default to 1x. Corrupt/out-of-range speed values are safe.
     const settings = JSON.parse(uiStorage.get('lngi_app_settings'));
     for (const [value, expected] of [[undefined,1], ['bad',1], [null,1], [-3,1], [99,8], [0.01,0.25]]) {
