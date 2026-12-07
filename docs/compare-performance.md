@@ -331,9 +331,9 @@ late-loading upgrades, loading failures and checked-failure fallback. The
 full 15-term benchmark asserts the final result without adding a 77-second
 wall-clock requirement to every correctness test run.
 
-## Walk ceiling raised to 1,4
+## Historical: walk ceiling raised to 1,4
 
-The walk and Compare ceiling is now **`1,4`**. `1,3` remains an intermediate
+At that stage, the walk and Compare ceiling was **`1,4`** (it has since been raised to `1,10`). `1,3` remains an intermediate
 milestone: +1 continues above it and wraps to `1,1` only after `1,4`. Validation,
 maximization, +N cap results, full-walk-share denominators, tooltips, page title,
 and progress bars use the new ceiling. LNGI progress is rescaled from values
@@ -717,3 +717,20 @@ while the repeated count took 0.173 ms / 1 probe and the cached step-forward
 0.247 ms / 1 probe. Timings vary. This accelerates already-proven intervals,
 not all cold calculations, and does not guarantee normal progress's speed.
 The displayed accounted steps/s includes exact bulk skips and cache hits.
+
+### Normal Compare and Analyzer ceiling raised to 1,10 (2026-12-04)
+
+The ordinary Compare and Analyzer +1 walks now continue through `1,4` and
+stop at `1,10`; the next Analyzer +1 wraps to `1,1`. Compare's full-walk share
+and the search progress bar use `1,10` as their endpoint. This changes the
+progress percentages: `1,4` is now one third of the numeric progress range,
+not 100%. The timeline mapping is unchanged. Y Analyzer still has a separate
+`1,6` ceiling. The 1-Y compiled kernel and known `1,3` milestones remain
+restricted to their proven subdomain and are never treated as a full `1,10`
+total. Cold large walks can still require substantial time.
+
+Tests compare complete small-limit walks to an independent raw-FS reference
+rooted at `1,10`, check advancement, wrapping, and the new share denominator,
+and compare higher-dimensional batch expansions against the raw FS engine at
+newly supported roots. Historical measurements above retain their original
+endpoints and do not claim to measure full walks to `1,10`.

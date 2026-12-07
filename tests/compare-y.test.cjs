@@ -82,10 +82,10 @@ test('strict increase, standardness, numeric safety and Y-only ceiling are valid
     for(const value of ['1,1','2,3','1','1,2.5','1,0','1,2,5','1,11','1,10,11','1,9007199254740992'])
         assert.equal(run(`y_compare_parse('${value}').ok`),false,value);
     for(const value of ['1,4','1,5','1,6','1,7','1,8','1,9','1,10','1,6,7']) assert.equal(run(`y_compare_parse('${value}').ok`),true);
-    assert.equal(run(`ordinal_walk_parse_sequence('1,5').ok`),false);
-    assert.equal(run(`ORDINAL_WALK_CAP_STR`),'1,4');
-    assert.equal(run(`ordinal_walk_next([1,4],4,3).join(',')`),'1,1');
-    assert.equal(run(`maximizeordinal('1,5',3,4)`),'1,4');
+    assert.equal(run(`ordinal_walk_parse_sequence('1,11').ok`),false);
+    assert.equal(run(`ORDINAL_WALK_CAP_STR`),'1,10');
+    assert.equal(run(`ordinal_walk_next([1,10],4,3).join(',')`),'1,1');
+    assert.equal(run(`maximizeordinal('1,11',3,4)`),'1,10');
     assert.equal(finish('count','1,3','1,2').status,'error');
     assert.equal(finish('advance','1,2','-1').status,'error');
     assert.equal(finish('advance','1,2','1',1).status,'error');
@@ -165,7 +165,7 @@ test('page ships a separately wired Y tab, scoped cap, settings, and accessible 
     assert.match(html,/id="btn_y_compare">Y Compare/);
     assert.match(html,/id="y-compare-mode" hidden/);
     assert.match(html,/Y Compare walk limit: <strong>1,10/);
-    assert.match(html,/id="compare_walk_limit"[^>]*>Walk limit: <strong>1,4/);
+    assert.match(html,/id="compare_walk_limit"[^>]*>Walk limit: <strong>1,10/);
     assert.match(html,/id="y_compare_result"[^>]*role="status"/);
     assert.ok(html.indexOf('src="compare-y.js')>html.indexOf('src="search.js'));
     assert.match(ui,/page = 9;/);assert.match(ui,/getElementById\("y-compare-mode"\)/);

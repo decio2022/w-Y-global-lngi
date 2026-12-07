@@ -32,6 +32,9 @@ const samples = reference(`(() => {
     return Array.from(seen.values()).filter((_,i)=>i%7===0).slice(0,160);
 })()`);
 samples.push([1,4],[1,3,10,37],[1,3,10,37,151],[1,3,3],[1,3,10,10]);
+// Probe the newly allowed roots and their actual raw fundamental sequences.
+for (let k=5;k<=10;k++) samples.push([1,k]);
+for (const k of [6,10]) samples.push(run(`Y_Sequence.fs('1,${k}',2)`).split(',').map(Number));
 
 function raw(sequence, n) {
     return run(`Y_Sequence.fs('${sequence}',${n})`).split(',').map(Number);
@@ -99,7 +102,7 @@ test('private mountain reuse survives interleaved settings, caller mutation and 
     }
     assert.equal(run(`ordinal_walk_higher_fs_batch([1,4],33,Infinity)`),null);
     assert.equal(run(`ordinal_walk_higher_fs_batch([1,4],32,Infinity)`),null,'unsafe numeric reconstruction declines');
-    assert.equal(run(`ordinal_walk_higher_fs_batch([1,5],3,10)`),null);
+    assert.equal(run(`ordinal_walk_higher_fs_batch([1,11],3,10)`),null);
     assert.equal(run(`ordinal_walk_higher_fs_batch([1,2],3,10)`),null);
     assert.equal(JSON.stringify(before),snapshot,'later jobs cannot mutate returned terms');
     before[0][0]=999;

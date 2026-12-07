@@ -8,7 +8,7 @@ omega-Y Analyzer and uses the strictly increasing Y rules established by
 - Every term must be greater than the previous term: `1,3,9,8` is rejected;
   `1,3,9,10` is accepted.
 - Uses the Y-only `1,6` ceiling. The original Analyzer, ordinary Compare,
-  omega-Y +1 and progress denominators stay unchanged at `1,4`.
+  omega-Y +1 and progress denominators use `1,10`.
 - Shows the sequence's term count and consecutive differences.
 - Provides Y, DBMS, BMS and Extended cOCF notation views using the existing
   converters and global term-display settings. Unavailable conversions are

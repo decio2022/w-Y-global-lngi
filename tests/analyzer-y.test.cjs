@@ -76,7 +76,7 @@ test('Y Analyzer leaves omega-Y input, progress, counts and Compare state untouc
     assert.equal(element('compare_start').value,'1,1');assert.equal(element('y_compare_start').value,'1,3');
     assert.equal(run('searched_ordinal'),'1,2,2');assert.equal(run('searched_value'),3.25);
     assert.equal(run('clicks'),clickState);
-    assert.equal(run('ORDINAL_WALK_CAP_STR'),'1,4');
+    assert.equal(run('ORDINAL_WALK_CAP_STR'),'1,10');
 });
 
 test('notation views use the converter and report unavailable conversions without stale output',()=>{

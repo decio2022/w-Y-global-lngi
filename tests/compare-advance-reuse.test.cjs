@@ -47,11 +47,11 @@ test('partial work is never cached and cap reuse reports the real distance', () 
         return {partial,unavailable,cap,repeat,hit,wrongBase,wrongTerms};
     })()`);
     assert.equal(r.partial.done,false);assert.equal(r.unavailable,null);
-    assert.equal(r.cap.result.status,'exceeds_cap');assert.equal(r.cap.result.result,'1,4');
+    assert.equal(r.cap.result.status,'exceeds_cap');assert.equal(r.cap.result.result,'1,10');
     assert.equal(r.repeat.work,0);assert.equal(r.repeat.result.status,'exceeds_cap');
     assert.equal(r.repeat.result.stepsToCap,r.cap.result.stepsToCap);
     assert.equal(r.repeat.countedSteps,r.cap.result.stepsToCap);
-    assert.equal(r.hit.result.status,'ok');assert.equal(r.hit.result.result,'1,4');
+    assert.equal(r.hit.result.status,'ok');assert.equal(r.hit.result.result,'1,10');
     assert.equal(r.wrongBase,null);assert.equal(r.wrongTerms,null);
 });
 

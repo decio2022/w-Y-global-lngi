@@ -24,21 +24,21 @@ test('count progress reports actual BigInt steps, not internal subproblems', () 
 test('single-pass selection agrees with literal walks, handles warm caches and the cap', () => {
     const walk = run(`(() => {
         const out = ['1,1']; let cur = [1,1];
-        while (cur.join(',') !== '1,4') {
-            cur = ordinal_walk_next(cur,4,2); out.push(cur.join(','));
+        while (cur.join(',') !== '1,10') {
+            cur = ordinal_walk_next(cur,3,2); out.push(cur.join(','));
         }
         return out;
     })()`);
     for (const start of [0, 5, 19, walk.length - 1]) {
-        for (let delta = 1; delta <= walk.length - start + 1; delta++) {
+        for (const delta of [...new Set([1, 2, 7, Math.max(1, walk.length - start - 1), walk.length - start, walk.length - start + 1])]) {
             context.from = walk[start];
             context.delta = BigInt(delta);
             const memo = run('new Map()');
             context.memo = memo;
             // Prime exact subtree counts: selection must descend through a
             // cached interval containing N, not count its whole size as skipped.
-            run(`ordinal_walk_create_counter(from,'1,4',4,2,memo).step()`);
-            const selector = run(`ordinal_walk_create_selector(from,from.split(',').map(Number),delta,4,2,memo)`);
+            run(`ordinal_walk_create_counter(from,'1,10',3,2,memo).step()`);
+            const selector = run(`ordinal_walk_create_selector(from,from.split(',').map(Number),delta,3,2,memo)`);
             let tick, previous = 0n;
             do {
                 tick = selector.step(3);

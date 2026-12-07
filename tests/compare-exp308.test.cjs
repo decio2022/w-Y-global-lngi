@@ -128,7 +128,7 @@ test('rank-proved long sequence validation agrees with the original validator', 
 
 test('scientific requests preserve the real cap and reject fractional steps', () => {
     const result=run(`ordinal_walk_create_advancer('1,1','1e308',2,3).step(Infinity)`);
-    const reference=run(`ordinal_walk_create_counter('1,1','1,4',2,3).step(Infinity)`);
+    const reference=run(`ordinal_walk_create_counter('1,1','1,10',2,3).step(Infinity)`);
     assert.equal(result.result.status,'exceeds_cap');
     assert.equal(result.result.stepsToCap,reference.result.steps);
     assert.equal(result.countedSteps,reference.result.steps);
