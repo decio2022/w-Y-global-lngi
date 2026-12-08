@@ -79,3 +79,11 @@ exact step input or calculation: break_eternity's layered values are
 approximate, and the integer 10^(10^33) cannot be materialized in memory.
 The epsilon shortcut still has bounded supported term counts for bases above 2;
 it does not provide instantaneous exact results for every length or base.
+
+Normal Compare and Y Compare can join completed, forward-directed intervals
+and start a later calculation at the furthest proven reachable prefix. Y Step
+Forward also joins prefixes that fit within its requested step count. Term
+Tracker caches completed searches and reuses them for compatible later start
+boundaries; settings and increasing-only searches remain isolated. Partial or
+cancelled searches are not cached. These optimizations speed up warm related
+requests, not arbitrary cold calculations, and do not guarantee a given rate.

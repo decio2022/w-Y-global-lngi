@@ -130,6 +130,32 @@ function ordinal_term_cache_state(key, state) {
     ordinal_term_prefix_cache_bytes += bytes
 }
 
+// Completed ordered searches prove no earlier matching sequence exists.
+// Cache only successful/exhausted results, never errors or partial searches.
+const ordinal_term_completed_searches = []
+const ORDINAL_TERM_COMPLETED_LIMIT = 128
+function ordinal_term_reuse_search(term, max, base, increasingOnly, lower) {
+    for (let i = ordinal_term_completed_searches.length - 1; i >= 0; i--) {
+        const entry = ordinal_term_completed_searches[i]
+        if (entry.term !== term || entry.maxTerms !== max || entry.base !== base || entry.increasingOnly !== increasingOnly) continue
+        // A search starting earlier also proves the answer for any later
+        // boundary strictly before its first result (or through the cap).
+        if (entry.lower && (!lower || ordinal_walk_arr_cmp(lower, entry.lower) < 0)) continue
+        if (entry.sequence && lower && ordinal_walk_arr_cmp(lower, entry.sequence) >= 0) continue
+        return { status: entry.sequence ? "ok" : "not_found", term, maxTerms: max, base,
+            after: lower ? lower.join(',') : null, ...(entry.sequence ? { sequence: entry.sequence.join(',') } : {}) }
+    }
+    return null
+}
+function ordinal_term_remember_search(result, increasingOnly, lower) {
+    if (result.status !== "ok" && result.status !== "not_found") return
+    if ((lower && lower.length > 512) || (result.sequence && result.sequence.length > 4096)) return
+    if (ordinal_term_completed_searches.length >= ORDINAL_TERM_COMPLETED_LIMIT) ordinal_term_completed_searches.shift()
+    ordinal_term_completed_searches.push({ term: result.term, maxTerms: result.maxTerms, base: result.base,
+        increasingOnly, lower: lower ? lower.slice() : null,
+        sequence: result.sequence ? result.sequence.split(',').map(Number) : null })
+}
+
 function ordinal_term_tracker_create_worker(rawTerm, rawMax, rawBase, rawAfter = "", increasingOnly = false) {
     const text = String(rawTerm ?? "").trim()
     const term = ordinal_compare_parse_term(text)
@@ -151,6 +177,8 @@ function ordinal_term_tracker_create_worker(rawTerm, rawMax, rawBase, rawAfter =
     const afterSeq = after && after.ok ? after.seq : null
     if (!result && lower && ordinal_walk_arr_cmp(lower, ORDINAL_WALK_CAP) === 0)
         result = { status: "not_found", term, maxTerms: max, base, after: afterSeq }
+    if (!result) result = ordinal_term_reuse_search(term, max, base, increasingOnly, lower)
+    let remembered = !!result
     // Nearby prefixes repeatedly descend through the same fundamental
     // sequences during maximization. Cache only complete, modest-sized FS
     // strings locally to this job; never share partial work or settings.
@@ -242,6 +270,10 @@ function ordinal_term_tracker_create_worker(rawTerm, rawMax, rawBase, rawAfter =
                     stack.push({ prefix, next, upper, state })
                 }
             } catch (e) { result = { status: "error", message: e.message } }
+            if (result && !remembered) {
+                ordinal_term_remember_search(result, increasingOnly, lower)
+                remembered = true
+            }
             return { done: !!result, result, work, candidates, current: current.join(',') }
         },
     }

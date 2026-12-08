@@ -116,13 +116,17 @@ test('final-column skips preserve results for starts, limits and targets',()=>{
         .replace('const rootCanSkip = max === 2 && term !== 1','const rootCanSkip = false')
         .replace('if (prefix.length === max - 1 && !prefix.includes(term)) {','if (false) {'),context);
     for(const [max,base,term,after] of [[2,2,2,''],[2,2,11,''],[3,2,10,'1,3'],[3,3,10,'1,3,9'],[3,3,999,'1,9'],[4,2,8,''],[4,3,10,'1,2'],[5,3,10,'1,2,3']]) {
+        run('ordinal_term_completed_searches.length=0');
         const fast=search(term,max,base,after);
+        run('ordinal_term_completed_searches.length=0');
         const ref=run(`ordinal_term_no_leaf_skip(${term},${max},${base},'${after}').step(Infinity)`);
         assert.equal(fast.result.status,ref.result.status,`${max}/${base}/${term}/${after}`);
         assert.equal(fast.result.sequence,ref.result.sequence,`${max}/${base}/${term}/${after}`);
         assert.ok(fast.candidates<=ref.candidates);
     }
+    run('ordinal_term_completed_searches.length=0');
     const fast=search(10,10,10);
+    run('ordinal_term_completed_searches.length=0');
     const ref=run(`ordinal_term_no_leaf_skip(10,10,10).step(Infinity)`);
     assert.equal(fast.result.sequence,ref.result.sequence);
     assert.equal(fast.candidates,1204);assert.equal(ref.candidates,3045);
@@ -130,9 +134,9 @@ test('final-column skips preserve results for starts, limits and targets',()=>{
 
 test('bounded standard-prefix cache reuses only immutable completed bounds across jobs',()=>{
     const result=run(`(()=>{const old=ordinal_term_child_state;let calls=0;
-        try{ordinal_term_prefix_states.clear();ordinal_term_prefix_cache_bytes=0;ordinal_term_child_state=(...a)=>{calls++;return old(...a)};
+        try{ordinal_term_completed_searches.length=0;ordinal_term_prefix_states.clear();ordinal_term_prefix_cache_bytes=0;ordinal_term_child_state=(...a)=>{calls++;return old(...a)};
             const cold=ordinal_term_tracker_create_worker(10,10,10).step(Infinity);const coldCalls=calls;
-            calls=0;const warm=ordinal_term_tracker_create_worker(10,10,10).step(Infinity);const warmCalls=calls;
+            calls=0;ordinal_term_completed_searches.length=0;const warm=ordinal_term_tracker_create_worker(10,10,10).step(Infinity);const warmCalls=calls;
             const other=ordinal_term_tracker_create_worker(10,6,3,'1,2').step(Infinity);
             return {cold,warm,coldCalls,warmCalls,other,size:ordinal_term_prefix_states.size,bytes:ordinal_term_prefix_cache_bytes};
         }finally{ordinal_term_child_state=old;ordinal_term_prefix_states.clear();ordinal_term_prefix_cache_bytes=0;}
@@ -173,9 +177,11 @@ test('job-local FS cache preserves exact results while avoiding repeated expansi
         const oldFs=ordinal_walk_fs, oldFast=ordinal_term_maximize;
         let calls=0;
         try {
+            ordinal_term_completed_searches.length=0;
             ordinal_walk_fs=(...args)=>{calls++;return oldFs(...args)};
             const fast=ordinal_term_tracker_create_worker('10',6,3).step(Infinity), cached=calls;
             calls=0;
+            ordinal_term_completed_searches.length=0;
             ordinal_term_maximize=()=>null; // force original uncached maximization
             const ref=ordinal_term_tracker_create_worker('10',6,3).step(Infinity), uncached=calls;
             return {fast,ref,cached,uncached};
@@ -231,7 +237,7 @@ test('deferred high-base reachability checks agree with always-check original se
 test('validation, deadline, budgets, stable completion and interleaved searches',()=>{
     for(const term of ['','0','-1','2.5','1e100','<img>','9007199254740992']) assert.equal(search(term,3,2).result.status,'error');
     for(const [m,b] of [[1,2],[2,1],[2.5,2],[2,NaN]]) assert.equal(search(1,m,b).result.status,'error');
-    run(`globalThis.tA=ordinal_term_tracker_create_worker('10',10,10);globalThis.tB=ordinal_term_tracker_create_worker('11',2,2)`);
+    run(`ordinal_term_completed_searches.length=0;globalThis.tA=ordinal_term_tracker_create_worker('10',10,10);globalThis.tB=ordinal_term_tracker_create_worker('11',2,2)`);
     assert.equal(run('tA.step(10,ordinal_walk_now()-1).work'),0);
     assert.equal(run('tA.step(0).work'),0);
     assert.equal(run('tA.step(1).done'),false);
@@ -313,7 +319,7 @@ test('Analyzer shortcut copies the sequence and settings into the tracker',()=>{
 });
 
 test('asynchronous tracker finishes and cancelled callbacks cannot overwrite later results',async()=>{
-    run(`ordinal_compare_set_mode('tracker')`);
+    run(`ordinal_term_completed_searches.length=0; ordinal_compare_set_mode('tracker')`);
     element('compare_term').value='10';element('compare_max_terms').value='10';element('compare_base').value='10';
     run('ordinal_compare_run()');
     const deadline=Date.now()+10000;

@@ -173,19 +173,9 @@ function y_compare_create_worker(mode, start, targetOrSteps, maxTerms, base, cap
                         if (ordinal_walk_arr_cmp(current, cap) >= 0) { finish("cap"); break }
                         if (!checkedCache) {
                             checkedCache = true
-                            let known = null
-                            if (mode === "advance") {
-                                const entries = ordinal_walk_completed_intervals.get(memo) || []
-                                for (const entry of entries) {
-                                    if (entry.start !== parsed.seq || entry.maxTerms !== max || entry.base !== effBase ||
-                                        entry.steps > target.steps) continue
-                                    if (!known || entry.steps > known.steps) known = entry
-                                }
-                            } else {
-                                const exact = y_compare_reuse_forward(memo, parsed.seq, target.arr, max, effBase)
-                                if (exact !== null) known = { end: target.arr, steps: exact }
-                                else known = ordinal_walk_completed_prefix(memo, parsed.seq, target.arr, max, effBase)
-                            }
+                            const known = ordinal_walk_forward_prefix(memo, parsed.seq, max, effBase,
+                                mode === "advance" ? null : target.arr,
+                                mode === "advance" ? target.steps : null)
                             if (known && known.steps > 0n) {
                                 current = known.end.slice()
                                 steps = known.steps

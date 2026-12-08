@@ -1432,6 +1432,31 @@ function ordinal_walk_completed_prefix(memo, start, target, maxTerms, base) {
     return best
 }
 
+// Follow only completed edges in their forward direction. A typed start may
+// be non-fixed and merge with another path, so never subtract here. Each
+// destination is an actually reached state and can safely start the suffix.
+function ordinal_walk_forward_prefix(memo, start, maxTerms, base, target = null, stepLimit = null) {
+    const entries = ordinal_walk_completed_intervals.get(memo) || []
+    const queue = [{ node: start, end: null, steps: 0n }], seen = new Set([start])
+    let best = null
+    for (let i = 0; i < queue.length; i++) {
+        const current = queue[i]
+        for (const entry of entries) {
+            if (entry.start !== current.node || entry.maxTerms !== maxTerms || entry.base !== base || entry.steps <= 0n) continue
+            const steps = current.steps + entry.steps
+            if (stepLimit !== null && steps > stepLimit) continue
+            if (target && ordinal_walk_arr_cmp(entry.end, target) > 0) continue
+            const node = entry.end.join(',')
+            if (seen.has(node)) continue
+            seen.add(node)
+            const next = { node, end: entry.end, steps }
+            queue.push(next)
+            if (!best || ordinal_walk_arr_cmp(next.end, best.end) > 0) best = next
+        }
+    }
+    return best
+}
+
 // Completed intervals form a small graph of exact rank differences. Add or
 // subtract edges to connect arbitrary previously seen starts and targets.
 // Before maximization, reuse a target only if it was a reached endpoint, not
@@ -2322,7 +2347,7 @@ function ordinal_walk_create_counter(start, target, maxTerms = ordinal_walk_limi
         status: "ok", steps: additive, start: startStr, target: targetStr,
         effectiveTarget: effTargetStr, skippedTarget, maxTerms: effMax, base: effBase,
     }, memo, targetArr)
-    let cached = ordinal_walk_completed_prefix(memo, startStr, targetArr, effMax, effBase)
+    let cached = ordinal_walk_forward_prefix(memo, startStr, effMax, effBase, targetArr)
     const epsilon = [1, 2, 4]
     // At base 2 ε₀ and everything through 1,3 maximize to 1,3. For large
     // budgets, count the fixed CNF forests below ε₀ plus that actual landing

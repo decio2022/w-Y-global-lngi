@@ -125,6 +125,6 @@ test('page visibly identifies the new cap and versions cap-dependent assets', ()
     const html=fs.readFileSync(path.join(__dirname,'../main.html'),'utf8');
     assert.match(html,/id="compare_walk_limit"[^>]*>Walk limit: <strong>1,10<\/strong>/);
     assert.match(html,/id="ordinal_walk_ceiling">Walk limit: <strong>1,10<\/strong>/);
-    assert.match(html,/src="search\.js\?v=tracker-increasing-1"/);
+    assert.match(html,/src="search\.js\?v=forward-reuse-1"/);
     assert.match(html,/src="lngi\.js\?v=analyzer-visualizer-sync-1"/);
 });
