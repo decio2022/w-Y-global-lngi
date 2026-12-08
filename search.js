@@ -1686,10 +1686,10 @@ function ordinal_walk_cnf_interval(lo, hi, inclusive, maxTerms, base, memo) {
     if (base === 2 && maxTerms > ORDINAL_WALK_CNF_MAX_TERMS) {
         maxTerms = Math.min(maxTerms, ORDINAL_WALK_BASE2_CNF_SATURATION)
     } else if (maxTerms > ORDINAL_WALK_CNF_MAX_TERMS) {
-        // Extend the proven epsilon endpoint calculation without enabling a
-        // costly synchronous rank for arbitrary long inputs.
-        if (maxTerms > 1000 || lo.length > 2 || hi.length !== 3 ||
-            hi[0] !== 1 || hi[1] !== 2 || hi[2] !== 4) return null
+        // The generating-function rank also proves arbitrary intervals below
+        // epsilon. Bound both word length and budget to avoid an unbounded
+        // synchronous polynomial calculation; unsupported cases fall back.
+        if (maxTerms > 1000 || lo.length > 16 || hi.length > 16) return null
     }
     if (lo.length > 512) return null
     const epsilon = [1, 2, 4]
@@ -2359,12 +2359,15 @@ function ordinal_walk_create_counter(start, target, maxTerms = ordinal_walk_limi
             ordinal_walk_cnf_interval(startArr, epsilon, true, effMax, effBase, memo)
         if (prefix !== null) cached = { end: ORDINAL_WALK_1D_CAP, steps: prefix }
     }
-    // For a large term budget, skip the entire proven below-epsilon prefix
+    // Skip the entire proven below-epsilon prefix when a supported rank
+    // exists, including smaller budgets and arbitrary below-epsilon starts.
     // before traversing higher-order intervals. At bases >= 3 epsilon is a
     // reachable fixed point (unlike base 2, handled above). The suffix stays
     // exact and chunkable; this does not assume a formula for 1,3.
-    if (effBase >= 3 && effMax > ORDINAL_WALK_CNF_MAX_TERMS && effMax <= 1000 &&
-        startStr === "1,1" && ordinal_walk_arr_cmp(targetArr, epsilon) > 0 &&
+    if (effBase >= 3 && effMax >= 3 && effMax <= 1000 &&
+        // Preserve the verified compiled full-walk path and milestones.
+        !(effBase === 3 && effMax >= 10 && effMax <= 15 && startStr === "1,1" && targetStr === "1,3") &&
+        ordinal_walk_arr_cmp(startArr, epsilon) < 0 && ordinal_walk_arr_cmp(targetArr, epsilon) > 0 &&
         (!cached || ordinal_walk_arr_cmp(cached.end, epsilon) < 0) &&
         maximizeordinal(epsilon.join(','), effBase, effMax) === epsilon.join(',')) {
         const prefix = ordinal_walk_cnf_interval(startArr, epsilon, true, effMax, effBase, memo)

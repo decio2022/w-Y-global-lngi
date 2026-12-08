@@ -60,9 +60,10 @@ cover higher-order targets such as `1,3` at base 3, nor Y Compare. Those
 calculations may still be slow; Infinity does not make an algorithm run
 instantly. Counts remain exact BigInts.
 
-For base 3 and above, higher-order normal comparisons starting at `1,1` and
-using 257–1,000 terms now bulk-count the proven `1,2,4` prefix and resume the
-exact calculation there. This can account for vastly more than 10^15 steps at
+For base 3 and above, higher-order normal comparisons starting below `1,2,4` can bulk-count the
+proven prefix and resume the exact calculation there. This includes the
+25-term, base-3 `1,1` → `1,3` case. The rank shortcut is bounded to supported
+inputs and budgets; existing compiled and milestone paths are preserved. This can account for vastly more than 10^15 steps at
 once, but the remaining calculation can still take a long time. The displayed
 rate includes bulk skips, is measured rather than guaranteed, and does not
 mean that every individual successor was computed.
@@ -77,7 +78,7 @@ already exceed 2^1024 without a floating-point limit; scientific step inputs
 are materialized exactly up to exponent 4096. `ee33` is not supported for
 exact step input or calculation: break_eternity's layered values are
 approximate, and the integer 10^(10^33) cannot be materialized in memory.
-The epsilon shortcut still has bounded supported term counts for bases above 2;
+The below-epsilon shortcut still has bounded supported term counts for bases above 2;
 it does not provide instantaneous exact results for every length or base.
 
 Normal Compare and Y Compare can join completed, forward-directed intervals
@@ -87,3 +88,8 @@ Tracker caches completed searches and reuses them for compatible later start
 boundaries; settings and increasing-only searches remain isolated. Partial or
 cancelled searches are not cached. These optimizations speed up warm related
 requests, not arbitrary cold calculations, and do not guarantee a given rate.
+
+For bases above 2 and term budgets from 257 through 1,000, the CNF rank
+shortcut supports below-epsilon intervals with endpoints up to 16 terms.
+Longer endpoints and larger budgets fall back to the existing exact engine;
+not every start/end or setting can be accelerated by this particular proof.

@@ -83,7 +83,7 @@ test('higher-order intervals and large term budgets retain exact chunkable fallb
         assert.equal(run(`ordinal_walk_count_steps('1,1', '1,3', ${max}, 3).steps`), steps);
     }
     assert.equal(run(`ordinal_walk_cnf_interval([1,1], [1,3], true, 30, 3, new Map())`), null);
-    assert.equal(run(`ordinal_walk_cnf_interval([1,1], [1,2,3], true, 257, 3, new Map())`), null);
+    assert.equal(run(`ordinal_walk_cnf_interval([1,1], [1,2,3], true, 257, 3, new Map())`), 254n);
     assert.equal(run(`ordinal_walk_cnf_interval([1,1], [1,2,4], true, 1001, 3, new Map())`), null);
     // The deadline is checked before any fallback node is expanded. Resuming
     // after a yield must not change either a counter or an advancer's answer.
