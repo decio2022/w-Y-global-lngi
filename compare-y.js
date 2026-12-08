@@ -290,7 +290,7 @@ function y_compare_run() {
         if (job !== y_compare_job) return
         const speed = Math.min(8, Math.max(0.25, Number(y_compare_el("speed").value) || 1))
         const tick = worker.step(Math.ceil(256 * speed), ordinal_walk_now() + 8 * speed)
-        const fmt = ordinal_compare_format_bigint
+        const fmt = ordinal_compare_format_steps
         if (tick.done) {
             y_compare_timer = null
             y_compare_el("cancel").hidden = true

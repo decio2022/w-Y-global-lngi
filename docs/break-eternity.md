@@ -66,3 +66,13 @@ exact calculation there. This can account for vastly more than 10^15 steps at
 once, but the remaining calculation can still take a long time. The displayed
 rate includes bulk skips, is measured rather than guaranteed, and does not
 mean that every individual successor was computed.
+
+The Display Settings option **Scientific notation for Compare and Y Compare
+step counts** formats exact BigInt values without rounding (e.g. `1234` becomes
+`1.234e3`). It applies to new results and subsequent progress updates. Counts
+already exceed 2^1024 without a floating-point limit; scientific step inputs
+are materialized exactly up to exponent 4096. `ee33` is not supported for
+exact step input or calculation: break_eternity's layered values are
+approximate, and the integer 10^(10^33) cannot be materialized in memory.
+The epsilon shortcut still has bounded supported term counts for bases above 2;
+it does not provide instantaneous exact results for every length or base.

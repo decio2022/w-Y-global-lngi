@@ -238,6 +238,7 @@ function saveAllSettings() {
         font_size: Number(document.getElementById("font_size").value),
 
         // Notation Settings
+        compare_scientific_steps: !!(document.getElementById("compare_scientific_steps") && document.getElementById("compare_scientific_steps").checked),
         compress_bms: document.getElementById("compress_bms").checked,
         format_cOCF: document.getElementById("format_cOCF").checked,
 
@@ -337,6 +338,7 @@ function loadAllSettings() {
         // Apply values
         setVal("font_family", settings.font_family);
         setVal("font_size", settings.font_size);
+        setCheck("compare_scientific_steps", settings.compare_scientific_steps === true);
         setCheck("compress_bms", settings.compress_bms);
         setCheck("format_cOCF", settings.format_cOCF);
         setVal("Y_Terms", settings.Y_Terms);
@@ -401,7 +403,7 @@ function loadAllSettings() {
 // Automatically attach event listeners to save settings instantly whenever a change occurs
 function attachAutoSaveListeners() {
     const selectorIds = [
-        "font_family", "font_size", "compress_bms", "format_cOCF",
+        "font_family", "font_size", "compare_scientific_steps", "compress_bms", "format_cOCF",
         "Y_Terms", "BMS_Terms", "ordinal_walk_max_terms", "ordinal_walk_base",
         "compare_start", "compare_target", "compare_steps", "compare_term", "compare_tracker_after", "compare_tracker_increasing", "compare_max_terms", "compare_base", "compare_speed",
         "y_compare_start", "y_compare_target", "y_compare_steps", "y_compare_max_terms", "y_compare_base", "y_compare_speed",

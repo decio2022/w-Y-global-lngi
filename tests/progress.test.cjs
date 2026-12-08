@@ -479,6 +479,7 @@ test('comparison mode UI renders step count & status, supports cancel, and wires
     assert.equal(uiEl('future-milestone').style.display, 'none');
 
     // Settings round-trip for compare inputs (including compare_mode & compare_steps)
+    uiEl('compare_scientific_steps').checked = true;
     uiEl('compare_start').value = '1,2';
     uiEl('compare_target').value = '1,2,4';
     uiEl('compare_steps').value = '2500';
@@ -489,6 +490,7 @@ test('comparison mode UI renders step count & status, supports cancel, and wires
     let restoredMode = null;
     uiCtx.ordinal_compare_set_mode = m => { restoredMode = m; };
     vm.runInContext('saveAllSettings()', uiCtx);
+    uiEl('compare_scientific_steps').checked = false;
     uiEl('compare_start').value = '';
     uiEl('compare_target').value = '';
     uiEl('compare_steps').value = '';
@@ -496,6 +498,7 @@ test('comparison mode UI renders step count & status, supports cancel, and wires
     uiEl('compare_base').value = '';
     uiEl('compare_speed').value = '';
     vm.runInContext('loadAllSettings()', uiCtx);
+    assert.equal(uiEl('compare_scientific_steps').checked, true);
     assert.equal(uiEl('compare_start').value, '1,2');
     assert.equal(uiEl('compare_target').value, '1,2,4');
     assert.equal(uiEl('compare_steps').value, '2500');

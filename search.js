@@ -936,6 +936,19 @@ function ordinal_compare_format_bigint(n) {
     return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",")
 }
 
+// Format integer steps without converting them to an approximate Decimal.
+// Removing only trailing zeroes keeps every significant digit exact.
+function ordinal_compare_format_steps(n) {
+    const setting = typeof document !== "undefined" && document.getElementById("compare_scientific_steps")
+    if (!setting || !setting.checked) return ordinal_compare_format_bigint(n)
+    const text = String(n)
+    const negative = text.startsWith("-")
+    const digits = negative ? text.slice(1) : text
+    if (digits.length <= 3) return text
+    const tail = digits.slice(1).replace(/0+$/, "")
+    return (negative ? "-" : "") + digits[0] + (tail ? "." + tail : "") + "e" + (digits.length - 1)
+}
+
 // Decimal is used for the measured rate, which can exceed Number's range.
 // The underlying step count remains exact BigInt and is never multiplied by
 // the work-rate control. Approximation is explicitly marked in the UI.
@@ -2963,7 +2976,7 @@ function ordinal_compare_progress_bar_html(startPct, endPct, shareText) {
 function ordinal_compare_share_text(steps, fullWalkSteps, prefixLabel = "Walk share") {
     if (fullWalkSteps === null || fullWalkSteps === undefined) return ""
     const pct = ordinal_compare_format_ratio_pct(steps, fullWalkSteps)
-    return `${prefixLabel}: ${pct} of ${ordinal_compare_format_bigint(fullWalkSteps)} total steps (1,1 → ${ORDINAL_WALK_CAP_STR})`
+    return `${prefixLabel}: ${pct} of ${ordinal_compare_format_steps(fullWalkSteps)} total steps (1,1 → ${ORDINAL_WALK_CAP_STR})`
 }
 
 function ordinal_compare_render_validation_error(res) {
@@ -3021,7 +3034,7 @@ function ordinal_compare_render_result(res, fullWalkSteps = null) {
     }
 
     if (res.status === "ok") {
-        const stepsFmt = ordinal_compare_format_bigint(res.steps)
+        const stepsFmt = ordinal_compare_format_steps(res.steps)
         const unit = res.steps === 1n ? "step" : "steps"
         const startPct = ordinal_walk_lngi_percent(res.start)
         const targetPct = ordinal_walk_lngi_percent(res.target)
@@ -3060,7 +3073,7 @@ function ordinal_compare_render_advance_result(res, fullWalkSteps = null) {
     const endPct = ordinal_walk_lngi_percent(res.result)
 
     if (res.status === "ok") {
-        const stepsFmt = ordinal_compare_format_bigint(res.steps)
+        const stepsFmt = ordinal_compare_format_steps(res.steps)
         const unit = res.steps === 1n ? "step" : "steps"
         const sharePrefix = res.start === "1,1" ? `Position on 1,1 → ${ORDINAL_WALK_CAP_STR}` : "Step span"
         const shareText = res.steps > 0n ? ordinal_compare_share_text(res.steps, fullWalkSteps, sharePrefix) : ""
@@ -3082,9 +3095,9 @@ function ordinal_compare_render_advance_result(res, fullWalkSteps = null) {
     }
 
     if (res.status === "exceeds_cap") {
-        const capFmt = ordinal_compare_format_bigint(res.stepsToCap)
-        const reqFmt = ordinal_compare_format_bigint(res.steps)
-        const overFmt = ordinal_compare_format_bigint(res.steps - res.stepsToCap)
+        const capFmt = ordinal_compare_format_steps(res.stepsToCap)
+        const reqFmt = ordinal_compare_format_steps(res.steps)
+        const overFmt = ordinal_compare_format_steps(res.steps - res.stepsToCap)
         const unit = res.stepsToCap === 1n ? "step" : "steps"
         const shareText = res.stepsToCap > 0n ? ordinal_compare_share_text(res.stepsToCap, fullWalkSteps) : ""
         const html =
@@ -3284,11 +3297,11 @@ function ordinal_compare_run() {
         const elapsedMs = Math.max(1, now - startedAt)
         const elapsed = (elapsedMs / 1000).toFixed(1)
         const counted = tick.countedSteps ?? 0n
-        const stepsFmt = ordinal_compare_format_bigint(counted)
+        const stepsFmt = ordinal_compare_format_steps(counted)
         const rate = ordinal_compare_format_rate(counted, elapsedMs)
         const requested = mode === "advance" ? ordinal_walk_parse_steps(stepsVal).steps : null
         const progress = mode === "advance"
-            ? `${stepsFmt} / ${ordinal_compare_format_bigint(requested)} steps resolved (${ordinal_compare_format_ratio_pct(counted, requested)})`
+            ? `${stepsFmt} / ${ordinal_compare_format_steps(requested)} steps resolved (${ordinal_compare_format_ratio_pct(counted, requested)})`
             : `At least ${stepsFmt} steps counted`
         const desc = mode === "advance"
             ? `Advancing +${ordinal_compare_escape(String(stepsVal).trim())} steps from ${ordinal_compare_escape(String(startVal).trim())}...`
