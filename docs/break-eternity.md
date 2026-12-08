@@ -68,8 +68,11 @@ rate includes bulk skips, is measured rather than guaranteed, and does not
 mean that every individual successor was computed.
 
 The Display Settings option **Scientific notation for Compare and Y Compare
-step counts** formats exact BigInt values without rounding (e.g. `1234` becomes
-`1.234e3`). It applies to new results and subsequent progress updates. Counts
+results** formats large steps and sequence terms with three decimal places
+(e.g. `1234` becomes `1.234e3`); rounded values are marked `≈`. Computation
+remains exact. The option applies to new results and subsequent progress updates,
+including Term Tracker. Scientific input is accepted for integer sequence and
+tracker terms only within the safe-integer range. Counts
 already exceed 2^1024 without a floating-point limit; scientific step inputs
 are materialized exactly up to exponent 4096. `ee33` is not supported for
 exact step input or calculation: break_eternity's layered values are

@@ -877,11 +877,20 @@ let ordinal_walk_lcp_len = function(a, b) {
     return i
 }
 
+// Sequence terms remain exact safe integers, even when entered scientifically.
+function ordinal_compare_parse_term(raw) {
+    const text = String(raw).trim()
+    if (!/^(?:\d+(?:\.\d*)?|\.\d+)(?:[eE]\+?\d+)?$/.test(text)) return NaN
+    if (/^\d+$/.test(text)) return Number(text)
+    const parsed = ordinal_walk_parse_steps(text)
+    return parsed.ok && parsed.steps <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(parsed.steps) : NaN
+}
+
 function ordinal_walk_parse_sequence(raw, proofBase = null) {
     const t = Array.isArray(raw) ? raw.join(",") : String(raw ?? "").trim()
     if (!t) return { ok: false, reason: "empty" }
-    if (!/^\d+(\s*,\s*\d+)*$/.test(t)) return { ok: false, reason: "malformed" }
-    const arr = t.split(",").map(p => Number(p.trim()))
+    const parts = t.split(",")
+    const arr = parts.map(ordinal_compare_parse_term)
     if (arr.length < 2 || !arr.every(n => Number.isSafeInteger(n) && n >= 1)) {
         return { ok: false, reason: "malformed" }
     }
@@ -936,17 +945,32 @@ function ordinal_compare_format_bigint(n) {
     return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",")
 }
 
-// Format integer steps without converting them to an approximate Decimal.
-// Removing only trailing zeroes keeps every significant digit exact.
-function ordinal_compare_format_steps(n) {
+// Display-only rounding to four significant digits (three decimal places).
+// Exact integers stay in the engine and rounded displays are marked ≈.
+function ordinal_compare_scientific_enabled() {
     const setting = typeof document !== "undefined" && document.getElementById("compare_scientific_steps")
-    if (!setting || !setting.checked) return ordinal_compare_format_bigint(n)
+    return !!(setting && setting.checked)
+}
+function ordinal_compare_format_integer(n, grouped = false) {
     const text = String(n)
+    if (!ordinal_compare_scientific_enabled()) return grouped ? ordinal_compare_format_bigint(n) : text
     const negative = text.startsWith("-")
     const digits = negative ? text.slice(1) : text
-    if (digits.length <= 3) return text
-    const tail = digits.slice(1).replace(/0+$/, "")
-    return (negative ? "-" : "") + digits[0] + (tail ? "." + tail : "") + "e" + (digits.length - 1)
+    if (!/^\d+$/.test(digits) || digits.length <= 3) return text
+    const discarded = digits.slice(4)
+    const rounded = /[1-9]/.test(discarded)
+    let significant = Number(digits.slice(0, 4))
+    if (discarded && discarded[0] >= "5") significant++
+    let exponent = digits.length - 1
+    if (significant === 10000) { significant = 1000; exponent++ }
+    const mantissa = String(significant).padStart(4, "0")
+    return (rounded ? "≈" : "") + (negative ? "-" : "") + mantissa[0] + "." + mantissa.slice(1) + "e" + exponent
+}
+function ordinal_compare_format_steps(n) { return ordinal_compare_format_integer(n, true) }
+function ordinal_compare_format_sequence(seq) {
+    const text = Array.isArray(seq) ? seq.join(",") : String(seq ?? "")
+    if (!/^\d+(\s*,\s*\d+)*$/.test(text)) return text
+    return text.split(",").map(part => ordinal_compare_format_integer(part.trim())).join(",")
 }
 
 // Decimal is used for the measured rate, which can exceed Number's range.
@@ -2948,7 +2972,7 @@ function ordinal_compare_seq_row_html(label, seq, pct) {
     const notation = ordinal_compare_notation_html(seq)
     const pctStr = pct !== null ? ` <span class="compare-result-pct">(${ordinal_compare_format_pct(pct)} to ${ORDINAL_WALK_CAP_STR})</span>` : ""
     const notationStr = notation ? ` <span class="compare-result-notation">= ${notation}</span>` : ""
-    return `<div class="compare-result-row"><span class="compare-result-row-label">${ordinal_compare_escape(label)}:</span><span class="compare-result-seq">${ordinal_compare_escape(seq)}</span>${notationStr}${pctStr}</div>`
+    return `<div class="compare-result-row"><span class="compare-result-row-label">${ordinal_compare_escape(label)}:</span><span class="compare-result-seq">${ordinal_compare_escape(ordinal_compare_format_sequence(seq))}</span>${notationStr}${pctStr}</div>`
 }
 
 function ordinal_compare_progress_bar_html(startPct, endPct, shareText) {
@@ -3022,14 +3046,14 @@ function ordinal_compare_render_result(res, fullWalkSteps = null) {
         const pct = ordinal_walk_lngi_percent(res.start)
         resultEl.innerHTML =
             `<div class="compare-result-steps">0 steps</div>` +
-            `<div class="compare-result-meta">Start and target are the same sequence (${ordinal_compare_escape(res.start)}).</div>` +
+            `<div class="compare-result-meta">Start and target are the same sequence (${ordinal_compare_escape(ordinal_compare_format_sequence(res.start))}).</div>` +
             `<div class="compare-result-grid">${ordinal_compare_seq_row_html("Sequence", res.start, pct)}</div>`
         return
     }
 
     if (res.status === "start_greater") {
         resultEl.innerHTML =
-            `<div class="compare-result-error">Start (${ordinal_compare_escape(res.start)}) is greater than target (${ordinal_compare_escape(res.target)}). Target must be at least start.</div>`
+            `<div class="compare-result-error">Start (${ordinal_compare_escape(ordinal_compare_format_sequence(res.start))}) is greater than target (${ordinal_compare_escape(ordinal_compare_format_sequence(res.target))}). Target must be at least start.</div>`
         return
     }
 
@@ -3054,11 +3078,11 @@ function ordinal_compare_render_result(res, fullWalkSteps = null) {
             `<div class="compare-result-grid">${rowsHtml}</div>` +
             ordinal_compare_progress_bar_html(startPct, landedPct, shareText)
         if (res.skippedTarget) {
-            html += `<div class="compare-result-note">Note: ${ordinal_compare_escape(res.target)} is skipped under Maximum terms ${res.maxTerms}, Base ${res.base} (auto-maximizes to ${ordinal_compare_escape(res.effectiveTarget)}). This is the number of steps to reach &ge; ${ordinal_compare_escape(res.target)} (landing on ${ordinal_compare_escape(res.effectiveTarget)}).</div>`
+            html += `<div class="compare-result-note">Note: ${ordinal_compare_escape(ordinal_compare_format_sequence(res.target))} is skipped under Maximum terms ${res.maxTerms}, Base ${res.base} (auto-maximizes to ${ordinal_compare_escape(ordinal_compare_format_sequence(res.effectiveTarget))}). This is the number of steps to reach &ge; ${ordinal_compare_escape(ordinal_compare_format_sequence(res.target))} (landing on ${ordinal_compare_escape(ordinal_compare_format_sequence(res.effectiveTarget))}).</div>`
         }
         html +=
             `<div class="compare-result-actions">` +
-            `<button type="button" class="compare-helper-btn" onclick="ordinal_compare_open_in_analyzer('${res.effectiveTarget}')">Open ${ordinal_compare_escape(res.effectiveTarget)} in Analyzer</button>` +
+            `<button type="button" class="compare-helper-btn" onclick="ordinal_compare_open_in_analyzer('${res.effectiveTarget}')">Open ${ordinal_compare_escape(ordinal_compare_format_sequence(res.effectiveTarget))} in Analyzer</button>` +
             `</div>`
         resultEl.innerHTML = html
     }
@@ -3079,7 +3103,7 @@ function ordinal_compare_render_advance_result(res, fullWalkSteps = null) {
         const shareText = res.steps > 0n ? ordinal_compare_share_text(res.steps, fullWalkSteps, sharePrefix) : ""
         const html =
             `<div class="compare-result-header">` +
-            `<div class="compare-result-steps">${ordinal_compare_escape(res.result)}</div>` +
+            `<div class="compare-result-steps">${ordinal_compare_escape(ordinal_compare_format_sequence(res.result))}</div>` +
             `<div class="compare-result-meta">After +${stepsFmt} ${unit} (Maximum terms: ${res.maxTerms}, Base: ${res.base})</div>` +
             `</div>` +
             `<div class="compare-result-grid">` +
@@ -3088,7 +3112,7 @@ function ordinal_compare_render_advance_result(res, fullWalkSteps = null) {
             `</div>` +
             ordinal_compare_progress_bar_html(startPct, endPct, shareText) +
             `<div class="compare-result-actions">` +
-            `<button type="button" class="compare-helper-btn" onclick="ordinal_compare_open_in_analyzer('${res.result}')">Open ${ordinal_compare_escape(res.result)} in Analyzer</button>` +
+            `<button type="button" class="compare-helper-btn" onclick="ordinal_compare_open_in_analyzer('${res.result}')">Open ${ordinal_compare_escape(ordinal_compare_format_sequence(res.result))} in Analyzer</button>` +
             `</div>`
         resultEl.innerHTML = html
         return
@@ -3304,8 +3328,8 @@ function ordinal_compare_run() {
             ? `${stepsFmt} / ${ordinal_compare_format_steps(requested)} steps resolved (${ordinal_compare_format_ratio_pct(counted, requested)})`
             : `At least ${stepsFmt} steps counted`
         const desc = mode === "advance"
-            ? `Advancing +${ordinal_compare_escape(String(stepsVal).trim())} steps from ${ordinal_compare_escape(String(startVal).trim())}...`
-            : `Calculating steps from ${ordinal_compare_escape(String(startVal).trim())} to ${ordinal_compare_escape(String(targetVal).trim())}...`
+            ? `Advancing +${ordinal_compare_escape(String(stepsVal).trim())} steps from ${ordinal_compare_escape(ordinal_compare_format_sequence(String(startVal).trim()))}...`
+            : `Calculating steps from ${ordinal_compare_escape(ordinal_compare_format_sequence(String(startVal).trim()))} to ${ordinal_compare_escape(ordinal_compare_format_sequence(String(targetVal).trim()))}...`
         resultEl.innerHTML = `<div class="compare-result-meta">${desc} (${progress}, ${elapsed}s; ${rate} steps/s; work rate ×${ordinal_compare_speed()}${worker.engine ? `; ${worker.engine} engine` : ""})</div>`
     }
 

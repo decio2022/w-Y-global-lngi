@@ -132,7 +132,7 @@ function ordinal_term_cache_state(key, state) {
 
 function ordinal_term_tracker_create_worker(rawTerm, rawMax, rawBase, rawAfter = "", increasingOnly = false) {
     const text = String(rawTerm ?? "").trim()
-    const term = /^\d+$/.test(text) ? Number(text) : NaN
+    const term = ordinal_compare_parse_term(text)
     const max = Number(rawMax), base = Number(rawBase)
     const afterText = String(rawAfter ?? "").trim()
     const after = afterText ? ordinal_walk_parse_sequence(afterText) : null
@@ -280,16 +280,17 @@ function ordinal_term_tracker_run(jobId, term, max, base, after = "", increasing
         if (res.status === "error") {
             output.innerHTML = `<div class="compare-result-error">${ordinal_compare_escape(res.message)}</div>`
         } else if (res.status === "not_found") {
-            const range = res.after ? `after ${ordinal_compare_escape(res.after)}` : `from ${increasingOnly ? "1,2" : "1,1"}`
+            const range = res.after ? `after ${ordinal_compare_escape(ordinal_compare_format_sequence(res.after))}` : `from ${increasingOnly ? "1,2" : "1,1"}`
             const walk = increasingOnly ? "strictly increasing walk" : "walk"
-            output.innerHTML = `<div class="compare-result-note">Term ${res.term} does not occur in the ${walk} ${range} through ${ORDINAL_WALK_CAP_STR} with Maximum terms ${res.maxTerms} and Base ${res.base}.</div>`
+            output.innerHTML = `<div class="compare-result-note">Term ${ordinal_compare_format_integer(res.term)} does not occur in the ${walk} ${range} through ${ORDINAL_WALK_CAP_STR} with Maximum terms ${res.maxTerms} and Base ${res.base}.</div>`
         } else {
-            const seq = ordinal_compare_escape(res.sequence)
-            const range = res.after ? `after ${ordinal_compare_escape(res.after)}` : `starting at ${increasingOnly ? "1,2" : "1,1"}`
+            const seq = ordinal_compare_escape(ordinal_compare_format_sequence(res.sequence))
+            const rawSeq = ordinal_compare_escape(res.sequence)
+            const range = res.after ? `after ${ordinal_compare_escape(ordinal_compare_format_sequence(res.after))}` : `starting at ${increasingOnly ? "1,2" : "1,1"}`
             const kind = increasingOnly ? "strictly increasing sequence" : "sequence"
             output.innerHTML = `<div class="compare-result-header"><div class="compare-result-steps">${seq}</div>` +
-                `<div class="compare-result-meta">First reachable ${kind} containing ${res.term}, ${range} (Maximum terms: ${res.maxTerms}, Base: ${res.base}).</div></div>` +
-                `<div class="compare-result-actions"><button type="button" class="compare-helper-btn" onclick="ordinal_compare_open_in_analyzer('${seq}')">Open ${seq} in Analyzer</button></div>`
+                `<div class="compare-result-meta">First reachable ${kind} containing ${ordinal_compare_format_integer(res.term)}, ${range} (Maximum terms: ${res.maxTerms}, Base: ${res.base}).</div></div>` +
+                `<div class="compare-result-actions"><button type="button" class="compare-helper-btn" onclick="ordinal_compare_open_in_analyzer('${rawSeq}')">Open ${seq} in Analyzer</button></div>`
         }
         if (res.status !== "error") {
             const elapsed = Math.max(1, ordinal_walk_now() - started)
@@ -300,7 +301,7 @@ function ordinal_term_tracker_run(jobId, term, max, base, after = "", increasing
     function progress(tick) {
         if (!output) return
         const rate = ordinal_compare_format_rate(BigInt(tick.candidates), ordinal_walk_now() - started)
-        output.innerHTML = `<div class="compare-result-meta">Searching in sequence order: ${ordinal_compare_format_bigint(BigInt(tick.candidates))} candidate prefixes examined; ${rate} candidates/s; current ${ordinal_compare_escape(tick.current)}. This is not a step count.</div>`
+        output.innerHTML = `<div class="compare-result-meta">Searching in sequence order: ${ordinal_compare_format_bigint(BigInt(tick.candidates))} candidate prefixes examined; ${rate} candidates/s; current ${ordinal_compare_escape(ordinal_compare_format_sequence(tick.current))}. This is not a step count.</div>`
     }
     const first = ordinal_compare_slice(worker, true)
     if (first.done) { finish(first.result, first); return first.result }

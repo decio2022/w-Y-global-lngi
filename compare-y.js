@@ -43,8 +43,7 @@ function y_compare_reuse_forward(memo, start, target, maxTerms, base) {
 
 function y_compare_parse(raw, cap = Y_COMPARE_CAP) {
     const text = Array.isArray(raw) ? raw.join(",") : String(raw ?? "").trim()
-    if (!/^\d+(\s*,\s*\d+)*$/.test(text)) return { ok: false, reason: "Enter comma-separated positive integers." }
-    const arr = text.split(",").map(Number)
+    const arr = text.split(",").map(ordinal_compare_parse_term)
     if (arr.length < 2 || arr[0] !== 1 || !arr.every(Number.isSafeInteger))
         return { ok: false, reason: "Start with 1 and use at least two safe positive integers." }
     if (arr.some((n, i) => i > 0 && n <= arr[i - 1]))
@@ -299,11 +298,11 @@ function y_compare_run() {
             const cap = res.status === "cap" ? ` Reached the Y-only cap ${Y_COMPARE_CAP.join(',')} before all requested steps; no wraparound.` : ""
             const skipped = res.skippedTarget ? " Target is skipped by the current Base / Maximum terms settings; showing the first reached sequence above it." : ""
             const rate = ordinal_compare_format_rate(res.steps, ordinal_walk_now() - started)
-            output.textContent = `${fmt(res.steps)} Y steps: ${res.start} → ${res.result}.${cap}${skipped} Maximum terms ${res.maxTerms}; Base ${res.base}. Measured average: ${rate} accounted Y steps/s (includes bulk skips and cached results).`
+            output.textContent = `${fmt(res.steps)} Y steps: ${ordinal_compare_format_sequence(res.start)} → ${ordinal_compare_format_sequence(res.result)}.${cap}${skipped} Maximum terms ${res.maxTerms}; Base ${res.base}. Measured average: ${rate} accounted Y steps/s (includes bulk skips and cached results).`
             return
         }
         const rate = ordinal_compare_format_rate(tick.countedSteps, ordinal_walk_now() - started)
-        output.textContent = `${fmt(tick.countedSteps)} Y steps resolved; current sequence ${tick.current}; ${rate} accounted Y steps/s (includes bulk skips and cached results). Calculating…`
+        output.textContent = `${fmt(tick.countedSteps)} Y steps resolved; current sequence ${ordinal_compare_format_sequence(tick.current)}; ${rate} accounted Y steps/s (includes bulk skips and cached results). Calculating…`
         y_compare_timer = ordinal_compare_schedule(pump)
     }
     pump()

@@ -229,7 +229,7 @@ test('deferred high-base reachability checks agree with always-check original se
 });
 
 test('validation, deadline, budgets, stable completion and interleaved searches',()=>{
-    for(const term of ['','0','-1','2.5','1e4','<img>','9007199254740992']) assert.equal(search(term,3,2).result.status,'error');
+    for(const term of ['','0','-1','2.5','1e100','<img>','9007199254740992']) assert.equal(search(term,3,2).result.status,'error');
     for(const [m,b] of [[1,2],[2,1],[2.5,2],[2,NaN]]) assert.equal(search(1,m,b).result.status,'error');
     run(`globalThis.tA=ordinal_term_tracker_create_worker('10',10,10);globalThis.tB=ordinal_term_tracker_create_worker('11',2,2)`);
     assert.equal(run('tA.step(10,ordinal_walk_now()-1).work'),0);

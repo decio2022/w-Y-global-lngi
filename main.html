@@ -235,7 +235,7 @@
             <div id="compare_tracker_group" class="compare-field-group" hidden>
                 <div class="compare-input-row">
                     <label for="compare_term">Find term:</label>
-                    <input type="text" id="compare_term" value="10" inputmode="numeric" placeholder="e.g. 10"
+                    <input type="text" id="compare_term" value="10" inputmode="text" placeholder="e.g. 10 or 1e3"
                         aria-describedby="compare_tracker_help">
                 </div>
                 <div class="compare-input-row">
@@ -497,8 +497,8 @@
             </div>
 
             <div class="modal-body checkbox-row">
-                <label><input id="compare_scientific_steps" type="checkbox"> Scientific notation for Compare and Y Compare step counts</label>
-                <small>Exact digits are retained; applies to new results and running progress.</small>
+                <label><input id="compare_scientific_steps" type="checkbox"> Scientific notation for Compare and Y Compare results</label>
+                <small>Large values are shown with three decimal places; ≈ marks rounded values. Calculations remain exact. Applies to new results and running progress.</small>
             </div>
 
             <div class="modal-header">
@@ -553,9 +553,9 @@
 <script src="conv.js"></script>
 <script src="compare-kernel.js?v=saturated-1"></script>
 <script src="compare-higher.js?v=higher-3"></script>
-<script src="search.js?v=scientific-steps-1"></script>
-<script src="compare-term.js?v=tracker-increasing-1"></script>
-<script src="compare-y.js?v=scientific-steps-1"></script>
+<script src="search.js?v=scientific-display-2"></script>
+<script src="compare-term.js?v=scientific-display-2"></script>
+<script src="compare-y.js?v=scientific-display-2"></script>
 <script src="analyzer-y.js?v=y-analyzer-10-highest-1"></script>
 <script src="lngi.js?v=analyzer-visualizer-sync-1"></script>
 <script src="visualizer.js"></script>
