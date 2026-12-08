@@ -59,3 +59,10 @@ short starting sequences to `1,2,4` supports up to 1,000 terms. It does not
 cover higher-order targets such as `1,3` at base 3, nor Y Compare. Those
 calculations may still be slow; Infinity does not make an algorithm run
 instantly. Counts remain exact BigInts.
+
+For base 3 and above, higher-order normal comparisons starting at `1,1` and
+using 257–1,000 terms now bulk-count the proven `1,2,4` prefix and resume the
+exact calculation there. This can account for vastly more than 10^15 steps at
+once, but the remaining calculation can still take a long time. The displayed
+rate includes bulk skips, is measured rather than guaranteed, and does not
+mean that every individual successor was computed.

@@ -2297,6 +2297,17 @@ function ordinal_walk_create_counter(start, target, maxTerms = ordinal_walk_limi
             ordinal_walk_cnf_interval(startArr, epsilon, true, effMax, effBase, memo)
         if (prefix !== null) cached = { end: ORDINAL_WALK_1D_CAP, steps: prefix }
     }
+    // For a large term budget, skip the entire proven below-epsilon prefix
+    // before traversing higher-order intervals. At bases >= 3 epsilon is a
+    // reachable fixed point (unlike base 2, handled above). The suffix stays
+    // exact and chunkable; this does not assume a formula for 1,3.
+    if (effBase >= 3 && effMax > ORDINAL_WALK_CNF_MAX_TERMS && effMax <= 1000 &&
+        startStr === "1,1" && ordinal_walk_arr_cmp(targetArr, epsilon) > 0 &&
+        (!cached || ordinal_walk_arr_cmp(cached.end, epsilon) < 0) &&
+        maximizeordinal(epsilon.join(','), effBase, effMax) === epsilon.join(',')) {
+        const prefix = ordinal_walk_cnf_interval(startArr, epsilon, true, effMax, effBase, memo)
+        if (prefix !== null) cached = { end: epsilon, steps: prefix }
+    }
     const known = startStr === "1,1" && effBase === 3 &&
         ordinal_walk_arr_cmp(targetArr, ORDINAL_WALK_1D_CAP) >= 0
         ? ordinal_walk_known_milestones.get(effMax) : undefined
