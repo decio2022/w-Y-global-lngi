@@ -505,16 +505,23 @@ test('comparison mode UI renders step count & status, supports cancel, and wires
     assert.equal(restoredMode, 'advance');
     uiEl('compare_term').value = '27';
     uiEl('compare_tracker_after').value = '1,3,9';
+    uiEl('compare_tracker_increasing').checked = true;
     uiCtx.ordinal_compare_mode = 'tracker';
     vm.runInContext('saveAllSettings()', uiCtx);
     uiEl('compare_term').value = '';
     uiEl('compare_tracker_after').value = '';
+    uiEl('compare_tracker_increasing').checked = false;
     vm.runInContext('loadAllSettings()', uiCtx);
     assert.equal(uiEl('compare_term').value, '27');
     assert.equal(uiEl('compare_tracker_after').value, '1,3,9');
+    assert.equal(uiEl('compare_tracker_increasing').checked, true);
     assert.equal(restoredMode, 'tracker');
     // Legacy saves default to 1x. Corrupt/out-of-range speed values are safe.
     const settings = JSON.parse(uiStorage.get('lngi_app_settings'));
+    delete settings.compare_tracker_increasing;
+    uiStorage.set('lngi_app_settings', JSON.stringify(settings));
+    vm.runInContext('loadAllSettings()', uiCtx);
+    assert.equal(uiEl('compare_tracker_increasing').checked, false, 'legacy saves default to ordinary search');
     for (const [value, expected] of [[undefined,1], ['bad',1], [null,1], [-3,1], [99,8], [0.01,0.25]]) {
         if (value === undefined) delete settings.compare_speed;
         else settings.compare_speed = value;

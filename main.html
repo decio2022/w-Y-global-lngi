@@ -245,7 +245,10 @@
                     <button type="button" id="compare_tracker_from_analyzer" class="compare-helper-btn"
                         onclick="ordinal_term_copy_analyzer()">Use Analyzer</button>
                 </div>
-                <p id="compare_tracker_help" class="compare-help">Find the first reachable sequence containing this term, starting at 1,1 if Start after is blank. Otherwise search strictly after that sequence. The search stops at 1,10 and may take time.</p>
+                <div class="compare-input-row">
+                    <label><input id="compare_tracker_increasing" type="checkbox" aria-describedby="compare_tracker_help"> Strictly increasing sequences only</label>
+                </div>
+                <p id="compare_tracker_help" class="compare-help">Find the first reachable sequence containing this term, starting at 1,1 if Start after is blank (1,2 with strictly increasing only). Otherwise search strictly after that standard sequence, even if the boundary is not increasing. When checked, every term must be greater than the previous term; unchecked includes non-increasing sequences. The search stops at 1,10 and may take time.</p>
             </div>
             <div class="compare-settings">
                 <label for="compare_max_terms">Maximum terms:</label>
@@ -541,12 +544,12 @@
 <script src="vendor/break_eternity.min.js"></script>
 <script src="changelog-history.js?v=79ca9d1104c6"></script>
 <script src="changelog.js?v=2"></script>
-<script src="ui.js?v=y-analyzer-10-highest-1"></script>
+<script src="ui.js?v=tracker-increasing-1"></script>
 <script src="conv.js"></script>
 <script src="compare-kernel.js?v=saturated-1"></script>
 <script src="compare-higher.js?v=higher-3"></script>
-<script src="search.js?v=term-tracker-after-1"></script>
-<script src="compare-term.js?v=term-tracker-prefix-cache-1"></script>
+<script src="search.js?v=tracker-increasing-1"></script>
+<script src="compare-term.js?v=tracker-increasing-1"></script>
 <script src="compare-y.js?v=y-cap-10-reuse-1"></script>
 <script src="analyzer-y.js?v=y-analyzer-10-highest-1"></script>
 <script src="lngi.js?v=analyzer-visualizer-sync-1"></script>

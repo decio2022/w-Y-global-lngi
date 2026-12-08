@@ -3210,7 +3210,9 @@ function ordinal_compare_run() {
     if (mode === "tracker") {
         const termEl = document.getElementById("compare_term")
         const afterEl = document.getElementById("compare_tracker_after")
-        return ordinal_term_tracker_run(jobId, termEl ? termEl.value : "", maxVal, baseVal, afterEl ? afterEl.value : "")
+        const increasingEl = document.getElementById("compare_tracker_increasing")
+        return ordinal_term_tracker_run(jobId, termEl ? termEl.value : "", maxVal, baseVal,
+            afterEl ? afterEl.value : "", !!(increasingEl && increasingEl.checked))
     }
 
     const effMax = Math.floor(Number(maxVal))
@@ -3297,7 +3299,7 @@ function ordinal_compare_run() {
     return null
 }
 
-for (const compareInputId of ["compare_start", "compare_target", "compare_steps", "compare_term", "compare_tracker_after", "compare_max_terms", "compare_base"]) {
+for (const compareInputId of ["compare_start", "compare_target", "compare_steps", "compare_term", "compare_tracker_after", "compare_tracker_increasing", "compare_max_terms", "compare_base"]) {
     const el = document.getElementById(compareInputId)
     if (!el) continue
     el.addEventListener("keydown", e => {

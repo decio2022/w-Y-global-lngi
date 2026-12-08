@@ -130,13 +130,13 @@ function ordinal_term_cache_state(key, state) {
     ordinal_term_prefix_cache_bytes += bytes
 }
 
-function ordinal_term_tracker_create_worker(rawTerm, rawMax, rawBase, rawAfter = "") {
+function ordinal_term_tracker_create_worker(rawTerm, rawMax, rawBase, rawAfter = "", increasingOnly = false) {
     const text = String(rawTerm ?? "").trim()
     const term = /^\d+$/.test(text) ? Number(text) : NaN
     const max = Number(rawMax), base = Number(rawBase)
     const afterText = String(rawAfter ?? "").trim()
     const after = afterText ? ordinal_walk_parse_sequence(afterText) : null
-    let result = null, work = 0, candidates = 0, current = [1, 1]
+    let result = null, work = 0, candidates = 0, current = increasingOnly ? [1, 2] : [1, 1]
     if (!Number.isSafeInteger(term) || term < 1)
         result = { status: "error", message: "Enter a positive safe-integer term." }
     else if (!Number.isSafeInteger(max) || max < 2)
@@ -169,7 +169,7 @@ function ordinal_term_tracker_create_worker(rawTerm, rawMax, rawBase, rawAfter =
     }
     // Each frame lists the children of an already validated prefix in numeric
     // order. Preorder is exactly the lexicographic order of sequences.
-    const rootNext = lower ? lower[1] : 1
+    const rootNext = Math.max(increasingOnly ? 2 : 1, lower ? lower[1] : 1)
     const rootCanSkip = max === 2 && term !== 1
     const stack = result ? [] : [{ prefix: [1],
         next: rootCanSkip && rootNext <= term ? term : rootNext,
@@ -196,7 +196,11 @@ function ordinal_term_tracker_create_worker(rawTerm, rawMax, rawBase, rawAfter =
                     // Entire lexicographic prefix subtrees before the lower
                     // bound can be skipped; descendants of the bound remain.
                     if (relation < 0 && !containsLower) continue
-                    const matches = prefix.includes(term) && relation > 0
+                    const hasTerm = prefix.includes(term)
+                    const matches = hasTerm && relation > 0
+                    // No strictly increasing descendant can introduce a term
+                    // below its last value if it is not already in the prefix.
+                    if (increasingOnly && !hasTerm && value > term) continue
                     // With a base at least as large as the term budget, defer
                     // reachability checks for non-matches. This may visit extra
                     // standard prefixes but never skips a possible match. A
@@ -217,11 +221,16 @@ function ordinal_term_tracker_create_worker(rawTerm, rawMax, rawBase, rawAfter =
                         if (!fixed && !inside) continue
                     }
                     if (prefix.length >= max || ordinal_walk_arr_cmp(prefix, ORDINAL_WALK_CAP) >= 0) continue
+                    // No safe strictly larger child can follow MAX_SAFE_INTEGER.
+                    if (increasingOnly && value === Number.MAX_SAFE_INTEGER) continue
                     const key = prefix.join(',')
                     const cached = ordinal_term_prefix_states.get(key)
                     const state = cached ? cached.state : ordinal_term_child_state(frame, value)
                     if (!cached) ordinal_term_cache_state(key, state)
-                    let next = containsLower && prefix.length < lower.length ? lower[prefix.length] : 1
+                    // A non-increasing prefix cannot have an increasing
+                    // descendant, so never enumerate that entire subtree.
+                    let next = Math.max(increasingOnly ? value + 1 : 1,
+                        containsLower && prefix.length < lower.length ? lower[prefix.length] : 1)
                     let upper = state.bound
                     // At the length limit, a prefix without the wanted term
                     // can match only when its final child equals that term.
@@ -262,22 +271,24 @@ function ordinal_term_open_after_analyzer() {
     if (typeof update_page === "function") { page = 8; update_page() }
 }
 
-function ordinal_term_tracker_run(jobId, term, max, base, after = "") {
+function ordinal_term_tracker_run(jobId, term, max, base, after = "", increasingOnly = false) {
     const output = document.getElementById("compare_result")
     const started = ordinal_walk_now()
-    const worker = ordinal_term_tracker_create_worker(term, max, base, after)
+    const worker = ordinal_term_tracker_create_worker(term, max, base, after, increasingOnly)
     function finish(res, tick) {
         if (!output) return
         if (res.status === "error") {
             output.innerHTML = `<div class="compare-result-error">${ordinal_compare_escape(res.message)}</div>`
         } else if (res.status === "not_found") {
-            const range = res.after ? `after ${ordinal_compare_escape(res.after)}` : "from 1,1"
-            output.innerHTML = `<div class="compare-result-note">Term ${res.term} does not occur in the walk ${range} through ${ORDINAL_WALK_CAP_STR} with Maximum terms ${res.maxTerms} and Base ${res.base}.</div>`
+            const range = res.after ? `after ${ordinal_compare_escape(res.after)}` : `from ${increasingOnly ? "1,2" : "1,1"}`
+            const walk = increasingOnly ? "strictly increasing walk" : "walk"
+            output.innerHTML = `<div class="compare-result-note">Term ${res.term} does not occur in the ${walk} ${range} through ${ORDINAL_WALK_CAP_STR} with Maximum terms ${res.maxTerms} and Base ${res.base}.</div>`
         } else {
             const seq = ordinal_compare_escape(res.sequence)
-            const range = res.after ? `after ${ordinal_compare_escape(res.after)}` : "starting at 1,1"
+            const range = res.after ? `after ${ordinal_compare_escape(res.after)}` : `starting at ${increasingOnly ? "1,2" : "1,1"}`
+            const kind = increasingOnly ? "strictly increasing sequence" : "sequence"
             output.innerHTML = `<div class="compare-result-header"><div class="compare-result-steps">${seq}</div>` +
-                `<div class="compare-result-meta">First reachable sequence containing ${res.term}, ${range} (Maximum terms: ${res.maxTerms}, Base: ${res.base}).</div></div>` +
+                `<div class="compare-result-meta">First reachable ${kind} containing ${res.term}, ${range} (Maximum terms: ${res.maxTerms}, Base: ${res.base}).</div></div>` +
                 `<div class="compare-result-actions"><button type="button" class="compare-helper-btn" onclick="ordinal_compare_open_in_analyzer('${seq}')">Open ${seq} in Analyzer</button></div>`
         }
         if (res.status !== "error") {

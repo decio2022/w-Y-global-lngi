@@ -7,8 +7,8 @@ const {run,context,element,trigger}=require('./helpers/compare-app.cjs');
 vm.runInContext(fs.readFileSync(path.join(__dirname,'../compare-term.js'),'utf8'),context);
 element('compare_tracker_after').value='';
 
-function search(term,max,base,after='') {
-    return run(`ordinal_term_tracker_create_worker(${JSON.stringify(term)},${max},${base},${JSON.stringify(after)}).step(Infinity)`);
+function search(term,max,base,after='',increasing=false) {
+    return run(`ordinal_term_tracker_create_worker(${JSON.stringify(term)},${max},${base},${JSON.stringify(after)},${increasing}).step(Infinity)`);
 }
 
 test('requested example finds the first 10 with ten terms and base ten',()=>{
@@ -61,6 +61,42 @@ test('start-after searches strictly after the boundary, including non-fixed inpu
     assert.equal(search(10,3,2,'1,10').result.status,'not_found');
     for(const invalid of ['1,11','1,10,1','1,0','1,2,5','bad'])
         assert.equal(search(2,3,2,invalid).result.status,'error',invalid);
+});
+
+test('strictly increasing mode agrees with independent literal walks, including arbitrary boundaries',()=>{
+    vm.runInContext(fs.readFileSync(path.join(__dirname,'../compare-y.js'),'utf8'),context);
+    for(const [max,base,steps] of [[2,2,20],[3,2,1200],[3,3,1200],[4,2,1200],[4,3,1200]]) {
+        // Reference comes from the ordinary +1 walk, filtered afterward; it
+        // never uses the tracker, its bounds, or Y's optimized ceiling.
+        const walk=Array.from(run(`(()=>{const out=[];let a=[1,1];for(let i=0;i<${steps};i++){
+            if(a.every((v,j)=>j===0||v>a[j-1]))out.push(a.join(','));
+            if(a.join(',')==='1,10')break;a=ordinal_walk_next(a,${max},${base});
+        }return out;})()`));
+        for (const after of ['', '1,2', '1,2,1', '1,2,3', '1,3,2']) {
+            for (const term of [1,2,3,4,5,6,10,11,999]) {
+                const expected=walk.find(s=>(!after||run(`Y_Sequence.cmp('${s}','${after}')>0`))&&s.split(',').map(Number).includes(term));
+                if(!expected && walk.at(-1)!=='1,10')continue; // reference is intentionally bounded
+                const actual=search(term,max,base,after,true).result;
+                assert.equal(actual.status,expected?'ok':'not_found',`${max}/${base}/${term}/${after}`);
+                if(expected)assert.equal(actual.sequence,expected,`${max}/${base}/${term}/${after}`);
+            }
+        }
+        // Cross-check the separate Y walk on several steps in the same prefix.
+        let cur='1,2';
+        for(const expected of walk.slice(1,20)) {
+            cur=run(`y_compare_next([${cur}],${max},${base}).join(',')`);
+            assert.equal(cur,expected,`${max}/${base}`);
+        }
+    }
+    assert.equal(search(1,4,3,'',true).result.sequence,'1,2');
+    assert.equal(search(2,4,3,'1,3',false).result.sequence,'1,3,1,2');
+    assert.equal(search(2,4,3,'1,3',true).result.status,'not_found');
+    assert.equal(search(4,4,3,'1,3,2',false).result.sequence,'1,3,2,4');
+    assert.equal(search(4,4,3,'1,3,2',true).result.sequence,'1,3,4');
+    assert.equal(search(4,4,3,'1,2,4,2',true).result.sequence,'1,2,4,5');
+    assert.equal(search(10,2,2,'1,10',true).result.status,'not_found');
+    assert.equal(search(11,2,2,'',true).result.status,'not_found');
+    assert.equal(search(2,3,2,'1,11',true).result.status,'error');
 });
 
 test('lower-bound seeking skips early prefix subtrees and preserves deadlines',()=>{
@@ -225,6 +261,16 @@ test('sub-tab, mode switching, rendering, cancellation and keyboard input',()=>{
     run('ordinal_compare_run()');
     assert.match(element('compare_result').innerHTML,/after 1,3/);
     assert.match(element('compare_result').innerHTML,/1,3,2/);
+    element('compare_max_terms').value='4';element('compare_base').value='3';
+    element('compare_term').value='4';element('compare_tracker_after').value='1,3,2';
+    run('ordinal_compare_run()');assert.match(element('compare_result').innerHTML,/1,3,2,4/);
+    element('compare_tracker_increasing').checked=true;trigger('compare_tracker_increasing','input');
+    run('ordinal_compare_run()');
+    assert.match(element('compare_result').innerHTML,/First reachable strictly increasing sequence/);
+    assert.match(element('compare_result').innerHTML,/1,3,4/);
+    element('compare_term').value='2';run('ordinal_compare_run()');
+    assert.match(element('compare_result').innerHTML,/does not occur in the strictly increasing walk/);
+    element('compare_tracker_increasing').checked=false;trigger('compare_tracker_increasing','input');
     element('compare_tracker_after').value='';
     element('compare_term').value='11';element('compare_max_terms').value='2';
     trigger('compare_term','keydown',{key:'Enter'});
@@ -233,6 +279,10 @@ test('sub-tab, mode switching, rendering, cancellation and keyboard input',()=>{
     run('ordinal_compare_run()');
     assert.equal(element('compare_cancel').hidden,false);
     assert.match(element('compare_result').innerHTML,/not a step count/);
+    element('compare_tracker_increasing').checked=true;
+    trigger('compare_tracker_increasing','input');
+    assert.equal(element('compare_cancel').hidden,true);
+    element('compare_tracker_increasing').checked=false;trigger('compare_tracker_increasing','input');
     element('compare_tracker_after').value='1,2';
     trigger('compare_tracker_after','input');
     assert.equal(element('compare_cancel').hidden,true);
@@ -275,18 +325,22 @@ test('asynchronous tracker finishes and cancelled callbacks cannot overwrite lat
     element('compare_term').value='100';element('compare_base').value='3';
     run('ordinal_compare_run()');
     assert.equal(element('compare_cancel').hidden,false);
-    run('ordinal_compare_cancel(false)');
+    element('compare_tracker_increasing').checked=true;trigger('compare_tracker_increasing','input');
+    assert.equal(element('compare_cancel').hidden,true);
     element('compare_term').value='11';element('compare_max_terms').value='2';
     run('ordinal_compare_run()');
     assert.match(element('compare_result').innerHTML,/does not occur/);
     await new Promise(r=>setTimeout(r,40));
-    assert.match(element('compare_result').innerHTML,/does not occur/);
+    assert.match(element('compare_result').innerHTML,/does not occur in the strictly increasing walk/);
+    element('compare_tracker_increasing').checked=false;trigger('compare_tracker_increasing','input');
 });
 
 test('page loads the tracker and identifies its starting point and cap',()=>{
     const html=fs.readFileSync(path.join(__dirname,'../main.html'),'utf8');
     assert.match(html,/id="compare_mode_tracker"/);
     assert.match(html,/id="compare_term"/);
+    assert.match(html,/id="compare_tracker_increasing" type="checkbox"/);
+    assert.match(html,/Strictly increasing sequences only/);
     assert.match(html,/starting at 1,1/);
     assert.ok(html.indexOf('src="compare-term.js')>html.indexOf('src="search.js'));
 });
