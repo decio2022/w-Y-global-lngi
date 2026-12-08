@@ -53,3 +53,14 @@ Run the regression tests with:
 ```sh
 node --test tests/*.test.cjs
 ```
+
+## Fast bounded comparisons
+
+Compare and Y Compare default to **Fast bounded count**. After 100,000 engine
+work units without completing, the UI uses `Decimal.dInf` as an unfinished
+sentinel and displays the proven lower bound. This is not an assertion that
+there are infinitely many steps, nor a numeric estimate of the finite count.
+Uncheck the option to run the exact count without this work limit. The limit
+is not a wall-clock guarantee: a single work unit can itself be expensive.
+Incomplete results are not cached as completed intervals. Step Forward and
+term tracking remain exact and are unaffected by the option.
