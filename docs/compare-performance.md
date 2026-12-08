@@ -734,3 +734,8 @@ rooted at `1,10`, check advancement, wrapping, and the new share denominator,
 and compare higher-dimensional batch expansions against the raw FS engine at
 newly supported roots. Historical measurements above retain their original
 endpoints and do not claim to measure full walks to `1,10`.
+
+### Later Y Analyzer ceiling update
+
+Y Analyzer now shares Y Compare's `1,10` ceiling. References above to the
+Analyzer retaining `1,6` describe the behavior at the time of those measurements.

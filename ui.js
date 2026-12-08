@@ -249,6 +249,7 @@ function saveAllSettings() {
 
         // Y Analyzer has its own input, walk settings and exact click count.
         y_analyzer_clicks: typeof y_analyzer_clicks === "bigint" ? String(y_analyzer_clicks) : "0",
+        y_analyzer_highest_term: typeof y_analyzer_highest_term === "number" ? y_analyzer_highest_term : null,
         y_analyzer_input: document.getElementById("y_analyzer_input") ? document.getElementById("y_analyzer_input").value : "1,2",
         y_analyzer_max_terms: document.getElementById("y_analyzer_max_terms") ? document.getElementById("y_analyzer_max_terms").value : "4",
         y_analyzer_base: document.getElementById("y_analyzer_base") ? document.getElementById("y_analyzer_base").value : "3",
@@ -346,6 +347,7 @@ function loadAllSettings() {
         setVal("y_analyzer_base", settings.y_analyzer_base);
         setVal("y_analyzer_notation", settings.y_analyzer_notation);
         if (typeof y_analyzer_restore_clicks === "function") y_analyzer_restore_clicks(settings.y_analyzer_clicks);
+        if (typeof y_analyzer_restore_highest === "function") y_analyzer_restore_highest(settings.y_analyzer_highest_term);
         if (typeof y_analyzer_analyze === "function") y_analyzer_analyze();
         setVal("y_compare_start", settings.y_compare_start);
         setVal("y_compare_target", settings.y_compare_target);

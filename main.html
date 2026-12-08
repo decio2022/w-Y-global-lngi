@@ -276,7 +276,7 @@
                 Uses the same standardness and Base rules as Compare, but skips non-increasing sequences.
                 Each arrow counts as one Y step: with Maximum terms 4 and Base 3,
                 <strong>1,2 → 1,2,3 → 1,2,3,4 → 1,2,4</strong>.
-                The original Compare and Analyzer also use a 1,10 limit; Y Analyzer remains capped at 1,6.</p>
+                The original Compare and Analyzer and Y Analyzer also use a 1,10 limit.</p>
             <div class="compare-mode-tabs" role="tablist" aria-label="Y comparison mode">
                 <button type="button" role="tab" aria-selected="true" id="y_compare_mode_count" class="compare-mode-tab active"
                     onclick="y_compare_set_mode('count')">Count Steps (Start → Target)</button>
@@ -323,7 +323,7 @@
         <div class="fmilestone-box2 compare-box">
             <h2>Y Analyzer</h2>
             <p class="compare-help">Analyze strictly increasing standard Y sequences, starting at <strong>1,2</strong>,
-                with a Y-only ceiling of <strong>1,6</strong>. Every term must be at least 1 higher than the previous term.
+                with a ceiling of <strong>1,10</strong>, matching Y Compare. Every term must be at least 1 higher than the previous term.
                 The original Analyzer and Compare use a 1,10 limit.</p>
             <div class="compare-field-group">
                 <div class="compare-input-row">
@@ -341,10 +341,12 @@
                 <label for="y_analyzer_base">Base:</label>
                 <input id="y_analyzer_base" type="number" min="2" step="1" value="3">
                 <span id="y_analyzer_clicks">Y +1 clicks: 0</span>
+                <span id="y_analyzer_highest_term" role="status" aria-live="polite">Highest term in this run: 2</span>
             </div>
             <p id="y_analyzer_help" class="compare-help">At length 4 / Base 3:
-                1,2 → 1,2,3 → 1,2,3,4 → 1,2,4. +1 skips non-increasing sequences and stops at 1,6.
-                Editing the sequence, Base, or Maximum terms resets the click counter, not the input.</p>
+                1,2 → 1,2,3 → 1,2,3,4 → 1,2,4. +1 skips non-increasing sequences and stops at 1,10.
+                The highest term includes the starting sequence and all successful +1 results. Reset or editing the sequence starts a new run;
+                editing Base or Maximum terms resets only the click counter, not the highest term or input.</p>
             <div id="y_analyzer_result" class="compare-result" role="status" aria-live="polite">Enter a Y sequence to analyze.</div>
             <div id="y_analyzer_details" class="compare-help"></div>
             <div class="compare-input-row">
@@ -539,14 +541,14 @@
 <script src="vendor/break_eternity.min.js"></script>
 <script src="changelog-history.js?v=79ca9d1104c6"></script>
 <script src="changelog.js?v=2"></script>
-<script src="ui.js?v=term-tracker-after-1"></script>
+<script src="ui.js?v=y-analyzer-10-highest-1"></script>
 <script src="conv.js"></script>
 <script src="compare-kernel.js?v=saturated-1"></script>
 <script src="compare-higher.js?v=higher-3"></script>
 <script src="search.js?v=term-tracker-after-1"></script>
 <script src="compare-term.js?v=term-tracker-prefix-cache-1"></script>
 <script src="compare-y.js?v=y-cap-10-reuse-1"></script>
-<script src="analyzer-y.js?v=y-cap-6-explicit-1"></script>
+<script src="analyzer-y.js?v=y-analyzer-10-highest-1"></script>
 <script src="lngi.js?v=analyzer-visualizer-sync-1"></script>
 <script src="visualizer.js"></script>
 <script src="final_load.js" defer></script>

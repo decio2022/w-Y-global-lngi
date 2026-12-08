@@ -1,9 +1,11 @@
-// Separate Y Analyzer state. Its cap stays at 1,6 while Y Compare uses 1,10.
+// Separate Y Analyzer state; it uses the same ceiling as Y Compare.
 // Never write search_input, omega-Y progress, or its walk click counter.
-const Y_ANALYZER_CAP = Object.freeze([1, 6])
+const Y_ANALYZER_CAP = Y_COMPARE_CAP
 let y_analyzer_job = 0
 let y_analyzer_timer = null
 let y_analyzer_clicks = 0n
+// Highest term in the current run, including its starting sequence.
+let y_analyzer_highest_term = null
 
 function y_analyzer_el(id) { return document.getElementById(`y_analyzer_${id}`) }
 function y_analyzer_save() {
@@ -27,6 +29,16 @@ function y_analyzer_cancel(message = true) {
 function y_analyzer_update_clicks() {
     y_analyzer_el("clicks").textContent = `Y +1 clicks: ${ordinal_compare_format_bigint(y_analyzer_clicks)}`
 }
+function y_analyzer_update_highest() {
+    const el = y_analyzer_el("highest_term")
+    if (el) el.textContent = `Highest term in this run: ${y_analyzer_highest_term === null ? "—" : y_analyzer_highest_term}`
+}
+function y_analyzer_restore_highest(value) {
+    // Treat missing/corrupt legacy saved values as unset; analysis below will
+    // initialize the peak from the currently saved valid sequence.
+    y_analyzer_highest_term = typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : null
+    y_analyzer_update_highest()
+}
 
 function y_analyzer_analyze() {
     const parsed = y_compare_parse(y_analyzer_el("input").value, Y_ANALYZER_CAP)
@@ -40,10 +52,13 @@ function y_analyzer_analyze() {
         result.textContent = parsed.reason.replace("Y Compare has a separate cap", "Y Analyzer has a cap")
         return parsed
     }
+    const largest = parsed.arr[parsed.arr.length - 1]
+    y_analyzer_highest_term = Math.max(y_analyzer_highest_term ?? 0, largest)
+    y_analyzer_update_highest()
     const settings = y_analyzer_settings()
     if (!settings.ok) { result.textContent = settings.reason; return settings }
     result.textContent = `Valid strictly increasing standard Y sequence: ${parsed.seq}.` +
-        (parsed.seq === "1,6" ? " Y ceiling reached; +1 stops here." : "")
+        (parsed.seq === Y_ANALYZER_CAP.join(",") ? " Y ceiling reached; +1 stops here." : "")
     const gaps = parsed.arr.slice(1).map((value, i) => value - parsed.arr[i])
     details.textContent = `${parsed.arr.length} terms. Consecutive differences: ${gaps.join(", ")}. ` +
         `Maximum terms ${settings.max}; Base ${settings.base}.` +
@@ -76,9 +91,13 @@ function y_analyzer_render_notation(seq) {
     } catch (_) { output.textContent = `${mode} conversion is not available for this sequence. Y: ${seq}` }
 }
 
-function y_analyzer_input_changed() {
+function y_analyzer_input_changed(sequenceChanged = false) {
     y_analyzer_cancel(false)
     y_analyzer_clicks = 0n
+    if (sequenceChanged) {
+        y_analyzer_highest_term = null
+        y_analyzer_update_highest()
+    }
     y_analyzer_analyze()
     y_analyzer_save()
 }
@@ -86,6 +105,7 @@ function y_analyzer_reset() {
     y_analyzer_cancel(false)
     y_analyzer_el("input").value = "1,2"
     y_analyzer_clicks = 0n
+    y_analyzer_highest_term = null
     y_analyzer_analyze()
     y_analyzer_save()
 }
@@ -98,7 +118,7 @@ function y_analyzer_restore_clicks(value) {
 function y_analyzer_plus_one() {
     y_analyzer_cancel(false)
     const parsed = y_analyzer_analyze()
-    if (!parsed.ok || parsed.seq === "1,6") return
+    if (!parsed.ok || parsed.seq === Y_ANALYZER_CAP.join(",")) return
     const settings = y_analyzer_settings()
     const worker = y_compare_create_worker("advance", parsed.seq, 1n, settings.max, settings.base, Y_ANALYZER_CAP)
     const job = y_analyzer_job
@@ -144,7 +164,7 @@ function y_analyzer_use_compare(which) {
 for (const id of ["input", "max_terms", "base"]) {
     const el = y_analyzer_el(id)
     if (!el) continue
-    el.addEventListener("input", y_analyzer_input_changed)
+    el.addEventListener("input", () => y_analyzer_input_changed(id === "input"))
     el.addEventListener("keydown", event => {
         if (event.key === "Enter") { y_analyzer_cancel(false); y_analyzer_analyze() }
     })
