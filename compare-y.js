@@ -281,11 +281,9 @@ function y_compare_sync() {
 function y_compare_run() {
     y_compare_cancel(false)
     const job = y_compare_job, mode = y_compare_mode, started = ordinal_walk_now()
-    let worker = y_compare_create_worker(mode, y_compare_el("start").value,
+    const worker = y_compare_create_worker(mode, y_compare_el("start").value,
         y_compare_el(mode === "advance" ? "steps" : "target").value,
         y_compare_el("max_terms").value, y_compare_el("base").value)
-    const bounded = y_compare_el("bounded")
-    if (mode === "count" && bounded && bounded.checked) worker = ordinal_compare_bounded_counter(worker)
     const output = y_compare_el("result")
     y_compare_el("cancel").hidden = false
     function pump() {
@@ -298,10 +296,6 @@ function y_compare_run() {
             y_compare_el("cancel").hidden = true
             const res = tick.result
             if (res.status === "error") { output.textContent = res.message; return }
-            if (res.status === "bounded") {
-                output.textContent = `${res.sentinel.toString()} (unfinished; not a finite count). At least ${fmt(res.lowerBound)} Y steps were proven. Disable Fast bounded count to continue exactly.`
-                return
-            }
             const cap = res.status === "cap" ? ` Reached the Y-only cap ${Y_COMPARE_CAP.join(',')} before all requested steps; no wraparound.` : ""
             const skipped = res.skippedTarget ? " Target is skipped by the current Base / Maximum terms settings; showing the first reached sequence above it." : ""
             const rate = ordinal_compare_format_rate(res.steps, ordinal_walk_now() - started)

@@ -264,11 +264,10 @@
                 <button type="button" id="compare_sync_analyzer" class="compare-helper-btn"
                     onclick="ordinal_compare_sync_analyzer()"
                     title="Copy Maximum terms and Base from the Analyzer tab">Sync Analyzer</button>
-                <label><input id="compare_bounded" type="checkbox" checked> Fast bounded count</label>
                 <button type="button" id="compare_run" onclick="ordinal_compare_run()">Compare</button>
                 <button type="button" id="compare_cancel" onclick="ordinal_compare_cancel()" hidden>Cancel</button>
             </div>
-            <div id="compare_speed_help" class="compare-speed-help">Higher work rates run longer calculation slices; controls may feel less responsive. This is a CPU-budget multiplier, not a guaranteed speedup. Fast bounded count stops after 100,000 work units and displays Infinity as an unfinished-result marker, not a finite estimate; uncheck it for exact counts. Step Forward is always exact. Completed comparisons and advances can be reused immediately; the first calculation may still take time. Measured steps/s includes proven bulk skips and cached results, not individual operations. Small limits may reach 1,10 first.</div>
+            <div id="compare_speed_help" class="compare-speed-help">Higher work rates run longer calculation slices; controls may feel less responsive. This is a CPU-budget multiplier, not a guaranteed speedup. Exact step counts are unchanged. Completed comparisons and advances can be reused immediately; the first calculation may still take time. Measured steps/s includes proven bulk skips and cached results, not individual operations. Small limits may reach 1,10 first.</div>
             <div id="compare_result" class="compare-result" role="status" aria-live="polite">Enter a start and target sequence, then click Compare.</div>
         </div>
     </div>
@@ -314,12 +313,11 @@
                 <label for="y_compare_speed">Work rate ×:</label>
                 <input id="y_compare_speed" type="number" min="0.25" max="8" step="0.25" value="1" aria-describedby="y_compare_speed_help">
                 <button type="button" class="compare-helper-btn" onclick="y_compare_sync()">Sync Analyzer</button>
-                <label><input id="y_compare_bounded" type="checkbox" checked> Fast bounded count</label>
                 <button type="button" id="y_compare_run" onclick="y_compare_run()">Compare</button>
                 <button type="button" id="y_compare_cancel" onclick="y_compare_cancel()" hidden>Cancel</button>
             </div>
             <p id="y_compare_speed_help" class="compare-speed-help">Work rate changes the calculation budget, not the count.
-                Fast bounded count stops after 100,000 work units and displays Infinity as an unfinished-result marker, not a finite estimate; uncheck it for exact counts. +N remains exact and stops at 1,10 without wrapping. Completed Y intervals may be reused; reported steps/s includes proven bulk skips and cached results.</p>
+                Y steps are counted exactly; long walks may take time. +N stops at 1,10 without wrapping. Completed Y intervals may be reused; reported steps/s includes proven bulk skips and cached results.</p>
             <div id="y_compare_result" class="compare-result" role="status" aria-live="polite">Enter a start and target sequence, then click Compare.</div>
         </div>
     </div>
@@ -550,9 +548,9 @@
 <script src="conv.js"></script>
 <script src="compare-kernel.js?v=saturated-1"></script>
 <script src="compare-higher.js?v=higher-3"></script>
-<script src="search.js?v=bounded-count-1"></script>
+<script src="search.js?v=epsilon-1000-1"></script>
 <script src="compare-term.js?v=tracker-increasing-1"></script>
-<script src="compare-y.js?v=bounded-count-1"></script>
+<script src="compare-y.js?v=exact-count-1"></script>
 <script src="analyzer-y.js?v=y-analyzer-10-highest-1"></script>
 <script src="lngi.js?v=analyzer-visualizer-sync-1"></script>
 <script src="visualizer.js"></script>

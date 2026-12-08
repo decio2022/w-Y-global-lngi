@@ -1623,7 +1623,12 @@ function ordinal_walk_cnf_interval(lo, hi, inclusive, maxTerms, base, memo) {
     // not add any fixed points below ε₀, so use that saturated budget.
     if (base === 2 && maxTerms > ORDINAL_WALK_CNF_MAX_TERMS) {
         maxTerms = Math.min(maxTerms, ORDINAL_WALK_BASE2_CNF_SATURATION)
-    } else if (maxTerms > ORDINAL_WALK_CNF_MAX_TERMS) return null
+    } else if (maxTerms > ORDINAL_WALK_CNF_MAX_TERMS) {
+        // Extend the proven epsilon endpoint calculation without enabling a
+        // costly synchronous rank for arbitrary long inputs.
+        if (maxTerms > 1000 || lo.length > 2 || hi.length !== 3 ||
+            hi[0] !== 1 || hi[1] !== 2 || hi[2] !== 4) return null
+    }
     if (lo.length > 512) return null
     const epsilon = [1, 2, 4]
     if (ordinal_walk_arr_cmp(hi, epsilon) > 0) return null
@@ -3189,28 +3194,6 @@ function ordinal_compare_slice(worker, initial = false) {
     return worker.step(Math.floor((initial ? 2500 : 8000) * speed * (worker.workBudgetScale || 1)), ordinal_walk_now() + 8 * speed)
 }
 
-// A bounded count is deliberately not an estimate of the true finite count.
-// Infinity is a sentinel for an unfinished calculation, never a cached result.
-function ordinal_compare_bounded_counter(worker, limit = 100000) {
-    let stopped = null
-    return {
-        get engine() { return worker.engine },
-        get workBudgetScale() { return worker.workBudgetScale || 1 },
-        step(budget = Infinity, deadline = Infinity) {
-            if (stopped) return stopped
-            const tick = worker.step(Math.min(budget, limit - (this.work || 0)), deadline)
-            this.work = tick.work
-            if (!tick.done && this.work >= limit) {
-                stopped = { ...tick, done: true, result: {
-                    status: "bounded", lowerBound: tick.countedSteps, sentinel: Decimal.dInf
-                } }
-                return stopped
-            }
-            return tick
-        },
-    }
-}
-
 function ordinal_compare_run() {
     ordinal_compare_cancel(false)
     const jobId = ordinal_compare_job_id
@@ -3245,17 +3228,11 @@ function ordinal_compare_run() {
     const sharedMemo = cache ? cache.memo : null
 
     const startedAt = ordinal_walk_now()
-    let worker = mode === "advance"
+    const worker = mode === "advance"
         ? ordinal_walk_create_advancer(startVal, stepsVal, maxVal, baseVal, sharedMemo)
         : ordinal_walk_create_counter(startVal, targetVal, maxVal, baseVal, sharedMemo)
-    const bounded = document.getElementById("compare_bounded")
-    if (mode === "count" && bounded && bounded.checked) worker = ordinal_compare_bounded_counter(worker)
 
     function finish(res) {
-        if (res && res.status === "bounded") {
-            if (resultEl) resultEl.textContent = `${res.sentinel.toString()} (unfinished; not a finite count). At least ${ordinal_compare_format_bigint(res.lowerBound)} steps were proven. Disable Fast bounded count to continue exactly.`
-            return
-        }
         const fullSteps = cache ? cache.fullWalkSteps : null
         if (mode === "advance") {
             ordinal_compare_render_advance_result(res, fullSteps)
