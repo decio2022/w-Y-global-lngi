@@ -215,6 +215,196 @@ var searched_value = null
 //notice when the browser restores a typed value after a reload
 var last_search_input = null
 
+function search_input_mode() {
+    const el = document.getElementById("search_input_mode")
+    return el && el.value === "BMS" ? "BMS" : "wY"
+}
+
+function search_input_mode_update_ui() {
+    const input = document.getElementById("search_input")
+    if (!input) return
+    if (search_input_mode() === "BMS") {
+        input.placeholder = "e.g. (0,0,0)(1,1,1)(2,2,0)"
+        input.title = "Enter a BMS sequence with parentheses (relates to an existing ω-Y sequence below 1,3)"
+    } else {
+        input.placeholder = "e.g. 1,2,4"
+        input.title = "The analysis part shows this ordinal (1,1 when nothing valid is searched)"
+    }
+}
+
+function bms_strip_zero_rows(matrix) {
+    let maxRow = 1
+    for (const col of matrix) {
+        for (let r = col.length - 1; r >= 1; r--) {
+            if (col[r] > 0) {
+                maxRow = Math.max(maxRow, r + 1)
+                break
+            }
+        }
+    }
+    return matrix.map(col => {
+        const copy = col.slice(0, maxRow)
+        while (copy.length < maxRow) copy.push(0)
+        return copy
+    })
+}
+
+function parse_bms_parentheses(raw) {
+    const s = String(raw ?? "").trim()
+    if (!s) return { ok: false, reason: "empty" }
+    let i = 0
+    const cols = []
+    while (i < s.length) {
+        while (i < s.length && /\s/.test(s[i])) i++
+        if (i >= s.length) break
+        if (s[i] !== "(") return { ok: false, reason: "syntax" }
+        const close = s.indexOf(")", i + 1)
+        if (close === -1) return { ok: false, reason: "syntax" }
+        const inner = s.slice(i + 1, close).trim()
+        if (inner === "") {
+            cols.push([0])
+        } else {
+            const parts = inner.split(",")
+            const col = []
+            for (const p of parts) {
+                const pt = p.trim()
+                if (!/^\d+$/.test(pt)) return { ok: false, reason: "syntax" }
+                const n = Number(pt)
+                if (!Number.isSafeInteger(n)) return { ok: false, reason: "safe_integer" }
+                col.push(n)
+            }
+            cols.push(col)
+        }
+        i = close + 1
+    }
+    if (cols.length === 0) return { ok: false, reason: "empty" }
+    return { ok: true, cols }
+}
+
+function dbms_to_wy_array(dbms) {
+    const cols = dbms.length
+    const maxRows = Math.max(1, ...dbms.map(c => c.length)) + 1
+    const active = []
+    const val = Array.from({ length: cols }, () => [])
+    const parent = Array.from({ length: cols }, () => [])
+    for (let h = 0; h < maxRows; h++) {
+        active[h] = []
+        for (let i = 0; i < cols; i++) {
+            if (h === 0 || (dbms[i][h - 1] || 0) > 0) active[h].push(i)
+        }
+    }
+    for (let h = 0; h < maxRows; h++) {
+        for (const i of active[h]) {
+            const d = dbms[i][h] || 0
+            if (d === 0) {
+                parent[i][h] = -1
+            } else if (h === 0) {
+                let p = i - 1
+                while (p >= 0 && (dbms[p][0] || 0) >= d) p--
+                parent[i][0] = p
+            } else {
+                let c = parent[i][h - 1]
+                while (c !== -1 && (dbms[c][h - 1] || 0) > 0 && (dbms[c][h] || 0) >= d) {
+                    c = parent[c][h - 1]
+                }
+                parent[i][h] = (c !== -1 && (dbms[c][h - 1] || 0) > 0) ? c : -1
+            }
+        }
+    }
+    for (let h = maxRows - 1; h >= 0; h--) {
+        for (const i of active[h]) {
+            if (parent[i][h] === -1) {
+                val[i][h] = 1
+            } else {
+                const p = parent[i][h]
+                const sum = (val[i][h + 1] ?? 1) + val[p][h]
+                if (!Number.isSafeInteger(sum)) return null
+                val[i][h] = sum
+            }
+        }
+    }
+    return active[0].map(i => val[i][0])
+}
+
+function bms_to_wy(raw) {
+    const parsed = parse_bms_parentheses(raw)
+    if (!parsed.ok) return parsed
+    const stripped = bms_strip_zero_rows(parsed.cols)
+    if (stripped[0].some(v => v !== 0)) return { ok: false, reason: "non_standard" }
+
+    const toDbms = typeof bmsToDbms === "function" ? bmsToDbms
+        : (typeof window !== "undefined" && typeof window.bmsToDbms === "function" ? window.bmsToDbms : null)
+    const toBms = typeof dbmsToBms === "function" ? dbmsToBms
+        : (typeof window !== "undefined" && typeof window.dbmsToBms === "function" ? window.dbmsToBms : null)
+    if (!toDbms || !toBms || typeof Y_to_DBMS !== "function") return { ok: false, reason: "non_standard" }
+
+    let dbms
+    try {
+        dbms = toDbms(stripped)
+    } catch (e) {
+        return { ok: false, reason: "non_standard" }
+    }
+    const arr = dbms_to_wy_array(dbms)
+    if (!arr) return { ok: false, reason: "safe_integer" }
+    if (arr.length === 0 || arr[0] !== 1 || arr.some(v => !Number.isSafeInteger(v) || v <= 0)) {
+        return { ok: false, reason: "non_standard" }
+    }
+    if (arr.length >= 2 && !ordinal_walk_standard(arr)) {
+        return { ok: false, reason: "non_standard" }
+    }
+    if (Y_Sequence.cmp(arr, [1, 3]) >= 0) {
+        return { ok: false, reason: "above_bms_limit" }
+    }
+    const seq = arr.join(",")
+    let roundBms
+    try {
+        roundBms = bms_strip_zero_rows(toBms(Y_to_DBMS(seq)))
+    } catch (e) {
+        return { ok: false, reason: "non_standard" }
+    }
+    if (roundBms.length !== stripped.length) return { ok: false, reason: "non_standard" }
+    for (let i = 0; i < stripped.length; i++) {
+        if (roundBms[i].length !== stripped[i].length) return { ok: false, reason: "non_standard" }
+        for (let j = 0; j < stripped[i].length; j++) {
+            if (roundBms[i][j] !== stripped[i][j]) return { ok: false, reason: "non_standard" }
+        }
+    }
+    return { ok: true, seq, arr, bms: stripped }
+}
+
+function wy_to_bms_string(seq) {
+    const toBms = typeof dbmsToBms === "function" ? dbmsToBms
+        : (typeof window !== "undefined" && typeof window.dbmsToBms === "function" ? window.dbmsToBms : null)
+    const bms = bms_strip_zero_rows(toBms(Y_to_DBMS(seq)))
+    const compressed = typeof compress_BMS !== "undefined" && compress_BMS && compress_BMS.checked
+    if (!compressed) return bms.map(col => `(${col.join(",")})`).join("")
+    return bms.map(col => {
+        const trimmed = col.join(",").replace(/(,?0)+$/, "")
+        return `(${trimmed})`
+    }).join("")
+}
+
+function ordinal_analyzer_wy_input() {
+    const input = document.getElementById("search_input")
+    const raw = input ? input.value : ""
+    if (search_input_mode() === "BMS") {
+        const res = bms_to_wy(raw)
+        return res.ok ? res.seq : ""
+    }
+    return raw
+}
+
+function search_input_mode_changed() {
+    search_input_mode_update_ui()
+    clicks = 0
+    ordinal_walk_restart = false
+    ordinal_walk_show_clicks()
+    try { localStorage.setItem("lngi_search_input_mode", search_input_mode()) } catch (e) {}
+    ordinal_walk_save()
+    search_time()
+    if (typeof saveAllSettings === "function") saveAllSettings()
+}
+
 function search_time(x = document.getElementById("search_input").value) {
     //only a call coming from the Search tab input itself (no argument passed)
     //updates the sequence shown in the analysis part
@@ -228,43 +418,69 @@ function search_time(x = document.getElementById("search_input").value) {
     var t = String(x ?? "").trim()
     var r = ""
 
-    if (fromSearchTab) localStorage.setItem("lngi_searched_input", t)
-
-    if (t == "") {
-        //null sequence: the analysis part falls back to 1,1
-        if (fromSearchTab) document.getElementById("search_result").innerHTML = "Please insert ordinal!"
-        return [0, 0]
+    if (fromSearchTab) {
+        localStorage.setItem("lngi_searched_input", t)
+        localStorage.setItem("lngi_search_input_mode", search_input_mode())
     }
 
-    if (t[0] != 1) {
-        r = "Please insert valid ordinal starting with 1!"
-        document.getElementById("search_result").innerHTML = r
-        return [0, 0]
-    }
+    var bmsMatched = false
+    var l
+    if (fromSearchTab && search_input_mode() === "BMS") {
+        const bmsRes = bms_to_wy(t)
+        if (!bmsRes.ok) {
+            const msg = bmsRes.reason === "empty"
+                ? "Please insert a BMS sequence!"
+                : bmsRes.reason === "safe_integer"
+                    ? "Related ω-Y sequence terms exceed the current safe-integer limit."
+                    : bmsRes.reason === "above_bms_limit"
+                        ? "BMS sequences only relate to ω-Y sequences below 1,3."
+                        : bmsRes.reason === "non_standard"
+                            ? "Not a standard BMS sequence."
+                            : "Please insert a valid BMS sequence with parentheses (e.g. (0,0,0)(1,1,1)(2,2,0) or ()(1,1,1)(2,2))!"
+            document.getElementById("search_result").textContent = msg
+            return [0, 0]
+        }
+        bmsMatched = true
+        l = bmsRes.arr
+    } else {
+        if (t == "") {
+            //null sequence: the analysis part falls back to 1,1
+            if (fromSearchTab) document.getElementById("search_result").innerHTML = "Please insert ordinal!"
+            return [0, 0]
+        }
 
-    //every term has to be a positive integer, otherwise the sequence is invalid
-    var l = t.split(",").map(p => p.trim())
+        if (t[0] != 1) {
+            r = "Please insert valid ordinal starting with 1!"
+            document.getElementById("search_result").innerHTML = r
+            return [0, 0]
+        }
 
-    if (l.some(p => !/^-?\d+$/.test(p))) {
-        document.getElementById("search_result").innerHTML = "Please insert a valid ordinal!"
-        return [0, 0]
-    }
+        //every term has to be a positive integer, otherwise the sequence is invalid
+        l = t.split(",").map(p => p.trim())
 
-    l = l.map(Number)
+        if (l.some(p => !/^-?\d+$/.test(p))) {
+            document.getElementById("search_result").innerHTML = "Please insert a valid ordinal!"
+            return [0, 0]
+        }
 
-    if (l.some(p => p <= 0)) {
-        document.getElementById("search_result").innerHTML = `Don't put zero or negative values in!`
-        return [0, 0]
-    }
-    // The sequence expansion engine still uses native exact integer terms.
-    // Never silently round a larger decimal into a different sequence.
-    if (l.some(p => !Number.isSafeInteger(p))) {
-        document.getElementById("search_result").textContent = "Sequence terms exceed the current safe-integer limit."
-        return [0, 0]
+        l = l.map(Number)
+
+        if (l.some(p => p <= 0)) {
+            document.getElementById("search_result").innerHTML = `Don't put zero or negative values in!`
+            return [0, 0]
+        }
+        // The sequence expansion engine still uses native exact integer terms.
+        // Never silently round a larger decimal into a different sequence.
+        if (l.some(p => !Number.isSafeInteger(p))) {
+            document.getElementById("search_result").textContent = "Sequence terms exceed the current safe-integer limit."
+            return [0, 0]
+        }
     }
 
     if (l.length == 1) {
-        document.getElementById("search_result").innerHTML = `This lngi starts at 1,1 :3`
+        document.getElementById("search_result").innerHTML = bmsMatched
+            ? `Related &omega;-Y sequence: <b>1</b><br>This lngi starts at 1,1 :3`
+            : `This lngi starts at 1,1 :3`
         if (fromSearchTab) {
             searched_ordinal = "1,1"
             searched_value = 2
@@ -277,7 +493,9 @@ function search_time(x = document.getElementById("search_input").value) {
     var i = 1
 
     if (l.length == 2) {
-        document.getElementById("search_result").innerHTML = `Achievement day:<br>${format_achievement_time(r)}`
+        document.getElementById("search_result").innerHTML =
+            (bmsMatched ? `Related &omega;-Y sequence: <b>${l.join(",")}</b><br>` : "") +
+            `Achievement day:<br>${format_achievement_time(r)}`
         if (fromSearchTab) {
             searched_ordinal = l.join(",")
             searched_value = r
@@ -328,13 +546,19 @@ function search_time(x = document.getElementById("search_input").value) {
         searched_ordinal = l.join(",")
         searched_value = r
     }
-    document.getElementById("search_result").innerHTML = `Achievement day:<br>${format_achievement_time(r, true)}`
+    document.getElementById("search_result").innerHTML =
+        (bmsMatched ? `Related &omega;-Y sequence: <b>${l.join(",")}</b><br>` : "") +
+        `Achievement day:<br>${format_achievement_time(r, true)}`
     return [r,-Math.log2(i)]
 }
 
 //the search box is restored and re-read here, because browsers bring back what was
 //typed only after the page loaded, which used to leave the app showing 1,1
 window.addEventListener("DOMContentLoaded", () => {
+    const modeEl = document.getElementById("search_input_mode")
+    const savedMode = localStorage.getItem("lngi_search_input_mode")
+    if (modeEl && (savedMode === "wY" || savedMode === "BMS")) modeEl.value = savedMode
+    search_input_mode_update_ui()
     const input = document.getElementById("search_input")
     const saved = localStorage.getItem("lngi_searched_input")
     if (input && saved) input.value = saved
@@ -763,6 +987,10 @@ function ordinal_walk_next(seq, max = ordinal_walk_limit(), base = ordinal_walk_
 //continue from (empty, malformed, non-standard or already past 1,10)
 function ordinal_walk_current() {
     const t = String(document.getElementById("search_input").value ?? "").trim()
+    if (search_input_mode() === "BMS") {
+        const res = bms_to_wy(t)
+        return res.ok && res.arr.length >= 2 ? res.arr : null
+    }
     if (!/^\d+(\s*,\s*\d+)*$/.test(t)) return null
     const l = t.split(",").map(p => Number(p.trim()))
     if (l.length < 2 || !ordinal_walk_le(l, ORDINAL_WALK_CAP)) return null
@@ -778,12 +1006,16 @@ function ordinal_plus_one() {
     //Continue from the sequence that is in the box (restored, typed or walked),
     //unless a changed term limit or base already asks for a fresh start.
     const current = ordinal_walk_restart ? null : ordinal_walk_current()
-    const next = current ? ordinal_walk_next(current, max, base) : [1, 1]
+    let next = current ? ordinal_walk_next(current, max, base) : [1, 1]
+    const bmsMode = search_input_mode() === "BMS"
+    if (bmsMode && Y_Sequence.cmp(next, [1, 3]) >= 0) {
+        next = [1, 1]
+    }
 
     ordinal_walk_max = max
     ordinal_walk_base = base
     ordinal_walk_restart = false
-    input.value = next.join(",")
+    input.value = bmsMode ? wy_to_bms_string(next.join(",")) : next.join(",")
     //same path as typing it: refreshes the result, the analysis part and the saved input
     search_time()
     ordinal_walk_add_click(1)
@@ -2883,7 +3115,7 @@ function ordinal_compare_use_analyzer(which) {
     const searchEl = document.getElementById("search_input")
     const seq = (typeof searched_ordinal === "string" && searched_ordinal)
         ? searched_ordinal
-        : (searchEl && String(searchEl.value ?? "").trim() ? String(searchEl.value).trim() : "1,1")
+        : (search_input_mode() === "wY" && searchEl && String(searchEl.value ?? "").trim() ? String(searchEl.value).trim() : "1,1")
     destEl.value = seq
     ordinal_compare_cancel(false)
     ordinal_compare_update_previews()
@@ -2902,6 +3134,10 @@ function ordinal_compare_sync_analyzer() {
 function ordinal_compare_open_in_analyzer(seq) {
     const parsed = ordinal_walk_parse_sequence(seq)
     if (!parsed.ok) return
+    const modeEl = document.getElementById("search_input_mode")
+    if (modeEl) modeEl.value = "wY"
+    search_input_mode_update_ui()
+    try { localStorage.setItem("lngi_search_input_mode", "wY") } catch (e) {}
     const input = document.getElementById("search_input")
     if (input) input.value = parsed.seq
     ordinal_walk_restart = false
@@ -2909,6 +3145,7 @@ function ordinal_compare_open_in_analyzer(seq) {
     ordinal_walk_show_clicks()
     ordinal_walk_save()
     if (typeof search_time === "function") search_time()
+    if (typeof saveAllSettings === "function") saveAllSettings()
     if (typeof update_page === "function") {
         page = 2
         update_page()

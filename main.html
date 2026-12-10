@@ -110,8 +110,14 @@
     <div id="future-milestone" hidden>
         <div class="fmilestone-box2">
             <div class="ordinal-input-row">
+                <label for="search_input_mode">Input mode:</label>
+                <select id="search_input_mode" onchange="search_input_mode_changed()">
+                    <option value="wY">&omega;-Y sequence</option>
+                    <option value="BMS">BMS (parentheses)</option>
+                </select>
                 <label for="search_input">input ordinal:</label>
                 <input type="text" id="search_input" oninput="search_time()"
+                    placeholder="e.g. 1,2,4"
                     title="The analysis part shows this ordinal (1,1 when nothing valid is searched)">
                 <button type="button" id="ordinal_plus_one" onclick="ordinal_plus_one()"
                     title="Add +1 (successor) to the ω-Y sequence and automatically maximize when the base limit or maximum terms limit is reached. After 1,10, start again at 1,1.">+1</button>

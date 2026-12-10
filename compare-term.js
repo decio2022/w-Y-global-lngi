@@ -250,7 +250,10 @@ function ordinal_term_tracker_create_worker(rawTerm, rawMax, rawBase, rawAfter =
 function ordinal_term_copy_analyzer(errorId = "compare_result") {
     ordinal_compare_cancel(false)
     const input = document.getElementById("search_input")
-    const parsed = ordinal_walk_parse_sequence(input ? input.value : "")
+    const raw = typeof ordinal_analyzer_wy_input === "function"
+        ? ordinal_analyzer_wy_input()
+        : (input ? input.value : "")
+    const parsed = ordinal_walk_parse_sequence(raw)
     if (!parsed.ok) {
         const message = document.getElementById(errorId)
         if (message) message.textContent = parsed.reason === "above_cap"

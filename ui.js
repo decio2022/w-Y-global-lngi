@@ -244,6 +244,7 @@ function saveAllSettings() {
         // Performance Settings
         Y_Terms: Number(document.getElementById("Y_Terms").value),
         BMS_Terms: Number(document.getElementById("BMS_Terms").value),
+        search_input_mode: (document.getElementById("search_input_mode") && document.getElementById("search_input_mode").value === "BMS") ? "BMS" : "wY",
         ordinal_walk_max_terms: Number(document.getElementById("ordinal_walk_max_terms").value),
         ordinal_walk_base: Number(document.getElementById("ordinal_walk_base").value),
 
@@ -341,6 +342,10 @@ function loadAllSettings() {
         setCheck("format_cOCF", settings.format_cOCF);
         setVal("Y_Terms", settings.Y_Terms);
         setVal("BMS_Terms", settings.BMS_Terms);
+        if (settings.search_input_mode === "wY" || settings.search_input_mode === "BMS") {
+            setVal("search_input_mode", settings.search_input_mode);
+        }
+        if (typeof search_input_mode_update_ui === "function") search_input_mode_update_ui();
         setVal("ordinal_walk_max_terms", settings.ordinal_walk_max_terms);
         setVal("ordinal_walk_base", settings.ordinal_walk_base);
         setVal("y_analyzer_input", settings.y_analyzer_input);
@@ -402,7 +407,7 @@ function loadAllSettings() {
 function attachAutoSaveListeners() {
     const selectorIds = [
         "font_family", "font_size", "compress_bms", "format_cOCF",
-        "Y_Terms", "BMS_Terms", "ordinal_walk_max_terms", "ordinal_walk_base",
+        "Y_Terms", "BMS_Terms", "search_input_mode", "ordinal_walk_max_terms", "ordinal_walk_base",
         "compare_start", "compare_target", "compare_steps", "compare_term", "compare_tracker_after", "compare_tracker_increasing", "compare_max_terms", "compare_base", "compare_speed",
         "y_compare_start", "y_compare_target", "y_compare_steps", "y_compare_max_terms", "y_compare_base", "y_compare_speed",
         "y_analyzer_input", "y_analyzer_max_terms", "y_analyzer_base", "y_analyzer_notation",
