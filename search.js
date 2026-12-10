@@ -222,13 +222,23 @@ function search_input_mode() {
 
 function search_input_mode_update_ui() {
     const input = document.getElementById("search_input")
-    if (!input) return
+    const maxEl = document.getElementById("ordinal_walk_max_terms")
     if (search_input_mode() === "BMS") {
-        input.placeholder = "e.g. (0,0,0)(1,1,1)(2,2,0)"
-        input.title = "Enter a BMS sequence with parentheses (relates to an existing ω-Y sequence below 1,3)"
+        if (input) {
+            input.placeholder = "e.g. (0,0,0)(1,1,1)(2,2,0)"
+            input.title = "Enter a BMS sequence with parentheses (relates to an existing ω-Y sequence below 1,3)"
+        }
+        if (maxEl) {
+            maxEl.title = "Maximum number of BMS terms (columns) for +1 (at least 2). Automatically maximizes when exceeded, and restarts when changed."
+        }
     } else {
-        input.placeholder = "e.g. 1,2,4"
-        input.title = "The analysis part shows this ordinal (1,1 when nothing valid is searched)"
+        if (input) {
+            input.placeholder = "e.g. 1,2,4"
+            input.title = "The analysis part shows this ordinal (1,1 when nothing valid is searched)"
+        }
+        if (maxEl) {
+            maxEl.title = "Maximum number of ω-Y terms for +1 (at least 2). Automatically maximizes when exceeded, and restarts when changed."
+        }
     }
 }
 
@@ -326,11 +336,9 @@ function dbms_to_wy_array(dbms) {
     return active[0].map(i => val[i][0])
 }
 
-function bms_to_wy(raw) {
-    const parsed = parse_bms_parentheses(raw)
-    if (!parsed.ok) return parsed
-    const stripped = bms_strip_zero_rows(parsed.cols)
-    if (stripped[0].some(v => v !== 0)) return { ok: false, reason: "non_standard" }
+function bms_validate_matrix(matrix) {
+    const stripped = bms_strip_zero_rows(matrix)
+    if (stripped.length === 0 || stripped[0].some(v => v !== 0)) return { ok: false, reason: "non_standard" }
 
     const toDbms = typeof bmsToDbms === "function" ? bmsToDbms
         : (typeof window !== "undefined" && typeof window.bmsToDbms === "function" ? window.bmsToDbms : null)
@@ -370,6 +378,67 @@ function bms_to_wy(raw) {
         }
     }
     return { ok: true, seq, arr, bms: stripped }
+}
+
+function bms_to_wy(raw) {
+    const parsed = parse_bms_parentheses(raw)
+    if (!parsed.ok) return parsed
+    return bms_validate_matrix(parsed.cols)
+}
+
+function bms_maximize_terms(bms, maxCols) {
+    const stripped = bms_strip_zero_rows(bms)
+    if (stripped.length <= maxCols) return bms_validate_matrix(stripped)
+    const H = stripped[0].length
+    for (let len = maxCols; len >= 2; len--) {
+        const prefix = stripped.slice(0, len)
+        const last = prefix[len - 1]
+        for (let r = H - 1; r >= 0; r--) {
+            const candLast = last.slice()
+            candLast[r]++
+            for (let z = r + 1; z < H; z++) candLast[z] = 0
+            const cand = prefix.slice(0, len - 1).concat([candLast])
+            const res = bms_validate_matrix(cand)
+            if (res.ok) return res
+        }
+        if (len === 2) {
+            const cand = [Array(H + 1).fill(0), Array(H + 1).fill(1)]
+            const res = bms_validate_matrix(cand)
+            if (res.ok) return res
+        }
+    }
+    return { ok: false, reason: "above_bms_limit" }
+}
+
+function bms_maximize_ordinal(seq, base = ordinal_walk_base_limit(), maxCols = ordinal_walk_limit()) {
+    const toBms = typeof dbmsToBms === "function" ? dbmsToBms
+        : (typeof window !== "undefined" && typeof window.dbmsToBms === "function" ? window.dbmsToBms : null)
+    const effCols = Math.max(2, Math.floor(Number(maxCols) || 2))
+    const effBase = Math.max(1, Math.floor(Number(base) || 2))
+    let cur = Array.isArray(seq) ? seq.join(",") : String(seq).trim()
+    if (!cur || Y_Sequence.cmp(cur, [1, 3]) >= 0) return [1, 1]
+
+    for (let iter = 0; iter < 64; iter++) {
+        if (Y_Sequence.cmp(cur, [1, 3]) >= 0) return [1, 1]
+        const curBms = bms_strip_zero_rows(toBms(Y_to_DBMS(cur)))
+        let next = cur
+        if (curBms.length > effCols) {
+            const raised = bms_maximize_terms(curBms, effCols)
+            if (!raised.ok) return [1, 1]
+            next = raised.seq
+        }
+        next = maximizeordinal_base(next, effBase, ORDINAL_WALK_CAP, ordinal_walk_fs)
+        if (Y_Sequence.cmp(next, [1, 3]) >= 0) return [1, 1]
+        const nextBms = bms_strip_zero_rows(toBms(Y_to_DBMS(next)))
+        if (nextBms.length > effCols) {
+            const raised = bms_maximize_terms(nextBms, effCols)
+            if (!raised.ok) return [1, 1]
+            next = raised.seq
+        }
+        if (next === cur) return cur.split(",").map(Number)
+        cur = next
+    }
+    return cur.split(",").map(Number)
 }
 
 function wy_to_bms_string(seq) {
@@ -1006,11 +1075,10 @@ function ordinal_plus_one() {
     //Continue from the sequence that is in the box (restored, typed or walked),
     //unless a changed term limit or base already asks for a fresh start.
     const current = ordinal_walk_restart ? null : ordinal_walk_current()
-    let next = current ? ordinal_walk_next(current, max, base) : [1, 1]
     const bmsMode = search_input_mode() === "BMS"
-    if (bmsMode && Y_Sequence.cmp(next, [1, 3]) >= 0) {
-        next = [1, 1]
-    }
+    const next = bmsMode
+        ? (current ? bms_maximize_ordinal(current.concat([1]), base, max) : [1, 1])
+        : (current ? ordinal_walk_next(current, max, base) : [1, 1])
 
     ordinal_walk_max = max
     ordinal_walk_base = base

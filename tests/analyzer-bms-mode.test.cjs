@@ -143,6 +143,64 @@ test('BMS mode +1 walk advances in BMS below 1,3 and wraps before 1,3, and helpe
     assert.equal(element('search_input').value, '(0)(0)');
     assert.equal(run('searched_ordinal'), '1,1');
 
+    // Max terms in BMS mode counts BMS columns, not w-Y terms!
+    // With max_terms=2, base=10, (0)(0) walks through 2-column BMS expressions even though w-Y length exceeds 2:
+    element('ordinal_walk_max_terms').value = '2';
+    element('ordinal_walk_base').value = '10';
+    searchInMode('BMS', '(0)(0)');
+    for (const [expectedBms, expectedWy] of [
+        ['(0)(1)', '1,2'],
+        ['(0,0)(1,1)', '1,2,4'],
+        ['(0,0,0)(1,1,1)', '1,2,4,8'],
+        ['(0,0,0,0)(1,1,1,1)', '1,2,4,8,16'],
+    ]) {
+        run('ordinal_plus_one()');
+        assert.equal(element('search_input').value, expectedBms);
+        assert.equal(run('searched_ordinal'), expectedWy);
+    }
+
+    // Whereas in w-Y mode with max_terms=2, base=10, 1,2 maximizes to 1,3 instead of 1,2,4:
+    searchInMode('wY', '1,2');
+    run('ordinal_plus_one()');
+    assert.equal(element('search_input').value, '1,3');
+
+    // With max_terms=3, base=10 in BMS mode, walk stays within 3 BMS columns across 4- and 5-term w-Y sequences:
+    element('ordinal_walk_max_terms').value = '3';
+    element('ordinal_walk_base').value = '10';
+    searchInMode('BMS', '(0,0)(1,1)');
+    for (const expectedBms of [
+        '(0,0)(1,1)(0,0)',
+        '(0,0)(1,1)(1,0)',
+        '(0,0)(1,1)(1,1)',
+        '(0,0)(1,1)(2,0)',
+        '(0,0)(1,1)(2,1)',
+        '(0,0)(1,1)(2,2)',
+        '(0,0,0)(1,1,1)',
+        '(0,0,0)(1,1,1)(0,0,0)',
+    ]) {
+        run('ordinal_plus_one()');
+        assert.equal(element('search_input').value, expectedBms);
+    }
+    searchInMode('BMS', '(0,0,0)(1,1,1)(2,1,1)');
+    for (const expectedBms of [
+        '(0,0,0)(1,1,1)(2,2,0)',
+        '(0,0,0)(1,1,1)(2,2,1)',
+        '(0,0,0)(1,1,1)(2,2,2)',
+        '(0,0,0,0)(1,1,1,1)',
+    ]) {
+        run('ordinal_plus_one()');
+        assert.equal(element('search_input').value, expectedBms);
+    }
+
+    // Over-length BMS input carries within max BMS columns:
+    searchInMode('BMS', '(0,0,0)(1,1,1)(2,2,0)(3,3,0)');
+    run('ordinal_plus_one()');
+    assert.equal(element('search_input').value, '(0,0,0)(1,1,1)(2,2,1)');
+
+    // Restore settings for helper checks below
+    element('ordinal_walk_max_terms').value = '10';
+    element('ordinal_walk_base').value = '3';
+
     // Compare & Term Tracker helpers receive the related w-Y sequence
     searchInMode('BMS', '(0,0,0)(1,1,1)(2,2,0)');
     run(`ordinal_compare_use_analyzer('start')`);
