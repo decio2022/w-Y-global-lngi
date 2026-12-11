@@ -1372,7 +1372,7 @@ let ordinal_walk_lcp_len = function(a, b) {
     return i
 }
 
-function ordinal_walk_parse_sequence(raw, proofBase = null) {
+function ordinal_walk_parse_sequence(raw, proofBase = null, opts = null) {
     const t = Array.isArray(raw) ? raw.join(",") : String(raw ?? "").trim()
     if (!t) return { ok: false, reason: "empty" }
     if (!/^\d+(\s*,\s*\d+)*$/.test(t)) return { ok: false, reason: "malformed" }
@@ -1380,7 +1380,9 @@ function ordinal_walk_parse_sequence(raw, proofBase = null) {
     if (arr.length < 2 || !arr.every(n => Number.isSafeInteger(n) && n >= 1)) {
         return { ok: false, reason: "malformed" }
     }
-    if (!ordinal_walk_le(arr, ORDINAL_WALK_CAP)) return { ok: false, reason: "above_cap" }
+    const maxSum = opts && opts.maxSum != null ? opts.maxSum : null
+    const cap = opts && opts.cap ? opts.cap : (maxSum !== null ? [1, maxSum - 1] : ORDINAL_WALK_CAP)
+    if (!ordinal_walk_le(arr, cap)) return { ok: false, reason: "above_cap" }
     // A successful hereditary rank proves a canonical CNF forest below ε₀;
     // that proves standardness without thousands of repeated FS expansions.
     // Inconclusive cases still use the original independent validator.
@@ -1392,6 +1394,12 @@ function ordinal_walk_parse_sequence(raw, proofBase = null) {
         proven = index !== null && index.rank(arr) !== null
     }
     if (!proven && !ordinal_walk_standard(arr)) return { ok: false, reason: "non_standard" }
+    if (maxSum !== null) {
+        const sum = ordinal_sequence_sum(arr)
+        if (sum > BigInt(maxSum)) {
+            return { ok: false, reason: "above_sum", sum, maxSum }
+        }
+    }
     return { ok: true, seq: arr.join(","), arr }
 }
 
@@ -1878,12 +1886,13 @@ const ordinal_walk_known_milestones = new Map([
     [13, 81367755n], [14, 550653803n], [15, 3784390156n],
 ])
 
-function ordinal_walk_completed_prefix(memo, start, target, maxTerms, base) {
+function ordinal_walk_completed_prefix(memo, start, target, maxTerms, base, maxSum = null) {
     const entries = ordinal_walk_completed_intervals.get(memo)
     if (!entries) return null
     let best = null
     for (const entry of entries) {
         if (entry.start !== start || entry.maxTerms !== maxTerms || entry.base !== base ||
+            (entry.maxSum ?? null) !== maxSum ||
             ordinal_walk_arr_cmp(entry.end, target) > 0) continue
         if (!best || ordinal_walk_arr_cmp(entry.end, best.end) > 0) best = entry
     }
@@ -1894,14 +1903,14 @@ function ordinal_walk_completed_prefix(memo, start, target, maxTerms, base) {
 // subtract edges to connect arbitrary previously seen starts and targets.
 // Before maximization, reuse a target only if it was a reached endpoint, not
 // merely a typed (possibly non-fixed) start of an earlier calculation.
-function ordinal_walk_reuse_interval(memo, startArr, targetArr, maxTerms, base) {
+function ordinal_walk_reuse_interval(memo, startArr, targetArr, maxTerms, base, maxSum = null) {
     const entries = ordinal_walk_completed_intervals.get(memo)
     if (!entries) return null
     const edges = []
     const start = startArr.join(','), target = targetArr.join(',')
     let reachedTarget = false
     for (const entry of entries) {
-        if (entry.maxTerms !== maxTerms || entry.base !== base) continue
+        if (entry.maxTerms !== maxTerms || entry.base !== base || (entry.maxSum ?? null) !== maxSum) continue
         const end = entry.end.join(',')
         if (end === target) reachedTarget = true
         edges.push({ start: entry.start, end, steps: entry.steps })
@@ -1926,33 +1935,34 @@ function ordinal_walk_reuse_interval(memo, startArr, targetArr, maxTerms, base) 
 
 // A completed count or advance also identifies its exact endpoint. Reuse it
 // for a later identical +N request, or a request known to exceed the cap.
-function ordinal_walk_completed_advance(memo, start, steps, maxTerms, base) {
+function ordinal_walk_completed_advance(memo, start, steps, maxTerms, base, cap = ORDINAL_WALK_CAP, maxSum = null) {
     const entries = ordinal_walk_completed_intervals.get(memo)
     if (!entries) return null
     for (const entry of entries) {
-        if (entry.start !== start || entry.maxTerms !== maxTerms || entry.base !== base) continue
+        if (entry.start !== start || entry.maxTerms !== maxTerms || entry.base !== base ||
+            (entry.maxSum ?? null) !== maxSum) continue
         if (entry.steps === steps) return { status: "ok", end: entry.end }
-        if (entry.steps < steps && ordinal_walk_arr_cmp(entry.end, ORDINAL_WALK_CAP) === 0) {
+        if (entry.steps < steps && ordinal_walk_arr_cmp(entry.end, cap) === 0) {
             return { status: "exceeds_cap", end: entry.end, stepsToCap: entry.steps }
         }
     }
     return null
 }
 
-function ordinal_walk_remember_interval(memo, start, end, maxTerms, base, steps) {
+function ordinal_walk_remember_interval(memo, start, end, maxTerms, base, steps, maxSum = null) {
     // Avoid retaining exceptionally large user inputs in the bounded cache.
     if (end.length > 512 || start.length > 4096) return
     let entries = ordinal_walk_completed_intervals.get(memo)
     if (!entries) ordinal_walk_completed_intervals.set(memo, entries = [])
     const index = entries.findIndex(e => e.start === start && e.maxTerms === maxTerms &&
-        e.base === base && ordinal_walk_arr_cmp(e.end, end) === 0)
+        e.base === base && (e.maxSum ?? null) === maxSum && ordinal_walk_arr_cmp(e.end, end) === 0)
     if (index >= 0) entries.splice(index, 1)
     if (entries.length >= ORDINAL_WALK_COMPLETED_LIMIT) entries.shift()
-    entries.push({ start, end: end.slice(), maxTerms, base, steps })
+    entries.push({ start, end: end.slice(), maxTerms, base, maxSum, steps })
 }
 
-function ordinal_walk_get_engine_cache(effMax, effBase) {
-    const key = ORDINAL_WALK_CAP_STR + "|" + effMax + "|" + effBase
+function ordinal_walk_get_engine_cache(effMax, effBase, capStr = ORDINAL_WALK_CAP_STR, maxSum = null) {
+    const key = capStr + "|" + (maxSum === null ? "" : maxSum) + "|" + effMax + "|" + effBase
     let entry = ordinal_walk_engine_caches.get(key)
     if (entry) {
         ordinal_walk_engine_caches.delete(key)
@@ -2151,37 +2161,53 @@ let ordinal_walk_now = function() {
 //Internal chunkable FS-tree interval counter shared by both step counting and
 //reverse "+N steps" descent. When `stopAt` (BigInt) is provided, aborts early
 //as soon as the lower bound `runningMin >= stopAt` without corrupting `memo`.
-let ordinal_walk_make_interval_counter = function(loArr, hiArr, inclHi, remMax, effBase, memo, stopAt = null, selectAt = null) {
+let ordinal_walk_make_interval_counter = function(loArr, hiArr, inclHi, remMax, effBase, memo, stopAt = null, selectAt = null, remSum = null) {
     let remaining = selectAt
     let selection = null
+    const initRemSum = remSum === null ? null : (typeof remSum === "bigint" ? remSum : BigInt(remSum))
     function memoSet(k, v) {
         if (k === null) return
         if (memo.size >= ORDINAL_WALK_MAX_MEMO) return
         memo.set(k, v)
     }
 
-    function prepare(lo, hi, incl, rem, prefix = []) {
-        const result = prepareCount(lo, hi, incl, rem, prefix)
+    function prepare(lo, hi, incl, rem, prefix = [], curRemSum = initRemSum) {
+        const result = prepareCount(lo, hi, incl, rem, prefix, curRemSum)
         if (selectAt !== null && typeof result === "bigint" && remaining <= result) {
-            selection = { lo, hi, incl, rem, prefix, remaining }
+            selection = { lo, hi, incl, rem, remSum: curRemSum, prefix, remaining }
         }
         return result
     }
 
-    function prepareCount(lo, hi, incl, rem, prefix) {
+    function prepareCount(lo, hi, incl, rem, prefix, curRemSum) {
         while (true) {
-            if (rem <= 0) return 0n
+            if (rem <= 0 || (curRemSum !== null && curRemSum <= 0n)) return 0n
+            if (curRemSum !== null && curRemSum < BigInt(rem)) {
+                rem = Number(curRemSum)
+            }
             if (ordinal_walk_arr_cmp(lo, hi) >= 0) return 0n
 
             const lcp = ordinal_walk_lcp_len(lo, hi)
             if (lcp >= rem) return 0n
+            if (curRemSum !== null && lcp > 0) {
+                const lcpSum = ordinal_sequence_sum(hi.slice(0, lcp))
+                if (lcpSum >= curRemSum) return 0n
+                const maxTail = curRemSum - lcpSum
+                if (maxTail < BigInt(rem - lcp)) rem = lcp + Number(maxTail)
+            }
 
             //O(1) leaf count when lo and hi agree on the first rem - 1 terms:
             //every standard [prefix, k] < hi is fixed under effBase >= 2.
             if (lcp === rem - 1) {
                 const loVal = lo.length > lcp ? lo[lcp] : 0
                 const hiVal = hi[lcp]
-                const upper = (hi.length === rem && !incl) ? hiVal - 1 : hiVal
+                let upper = (hi.length === rem && !incl) ? hiVal - 1 : hiVal
+                if (curRemSum !== null) {
+                    const preSum = ordinal_sequence_sum(hi.slice(0, lcp))
+                    const remForLast = curRemSum - preSum
+                    if (remForLast <= 0n) return 0n
+                    if (remForLast < BigInt(upper)) upper = Number(remForLast)
+                }
                 return upper > loVal ? BigInt(upper - loVal) : 0n
             }
 
@@ -2195,6 +2221,10 @@ let ordinal_walk_make_interval_counter = function(loArr, hiArr, inclHi, remMax, 
                 }
             }
             if (stripP !== -1) {
+                if (curRemSum !== null) {
+                    curRemSum -= ordinal_sequence_sum(hi.slice(0, stripP))
+                    if (curRemSum <= 0n) return 0n
+                }
                 if (selectAt !== null) prefix = prefix.concat(hi.slice(0, stripP))
                 lo = lo.slice(stripP)
                 hi = hi.slice(stripP)
@@ -2216,23 +2246,31 @@ let ordinal_walk_make_interval_counter = function(loArr, hiArr, inclHi, remMax, 
                     mid[lcp] = low + 32
                     return {
                         key: null, acc: 0n, idx: 0, prefix,
-                        children: [[lo, mid, true, rem], [mid, hi, incl, rem]],
+                        children: [[lo, mid, true, rem, curRemSum], [mid, hi, incl, rem, curRemSum]],
                     }
                 }
                 if (high - low > 1 && high - low <= 32) {
                     const candidate = hi.slice()
+                    const basePreSum = curRemSum !== null ? ordinal_sequence_sum(hi.slice(0, lcp)) : 0n
                     let total = 0n, supported = true
                     for (let value = low + 1; value <= high; value++) {
+                        if (curRemSum !== null && basePreSum + BigInt(value - 1) > curRemSum) break
                         let upper = 0
                         if (value > 1) {
                             candidate[lcp] = value
                             upper = ordinal_walk_tail_upper(candidate, effBase)
                             if (upper === null) { supported = false; break }
                         }
+                        if (curRemSum !== null) {
+                            const remForTail = curRemSum - basePreSum - BigInt(value - 1)
+                            if (remForTail <= 0n) upper = 0
+                            else if (remForTail < BigInt(upper)) upper = Number(remForTail)
+                        }
                         const subtract = value === low + 1 && lo.length >= rem ? lo[rem - 1] : 0
-                        total += BigInt(Math.max(0, upper - subtract)) + 1n
+                        const countSelf = (value < high || incl) && (curRemSum === null || basePreSum + BigInt(value) <= curRemSum)
+                        total += BigInt(Math.max(0, upper - subtract)) + (countSelf ? 1n : 0n)
                     }
-                    if (supported) return total - (incl ? 0n : 1n)
+                    if (supported) return total
                 }
             }
 
@@ -2244,19 +2282,30 @@ let ordinal_walk_make_interval_counter = function(loArr, hiArr, inclHi, remMax, 
                     const upper = ordinal_walk_tail_upper(hi, effBase)
                     if (upper !== null) {
                         const loVal = lo.length >= rem ? lo[rem - 1] : 0
-                        const sub = upper > loVal ? BigInt(upper - loVal) : 0n
-                        return sub + (incl ? 1n : 0n)
+                        let effUpper = upper
+                        let hiOk = incl
+                        if (curRemSum !== null) {
+                            const preSum = ordinal_sequence_sum(hi.slice(0, rem - 2))
+                            const remForLast = curRemSum - preSum - BigInt(v - 1)
+                            if (remForLast <= 0n) effUpper = 0
+                            else if (remForLast < BigInt(effUpper)) effUpper = Number(remForLast)
+                            if (preSum + BigInt(v) > curRemSum) hiOk = false
+                        }
+                        const sub = effUpper > loVal ? BigInt(effUpper - loVal) : 0n
+                        return sub + (hiOk ? 1n : 0n)
                     }
                 }
             }
 
-            if (rem - lcp >= 5) {
+            if (curRemSum === null && rem - lcp >= 5) {
                 const bulk = ordinal_walk_cnf_interval(lo, hi, incl, rem, effBase, memo)
                 if (bulk !== null) return bulk
             }
 
             const canMemo = hi.length < rem - 1
-            const key = canMemo ? (lo.join(",") + "|" + hi.join(",") + "|" + (incl ? "1" : "0") + "|" + rem) : null
+            const key = canMemo
+                ? (lo.join(",") + "|" + hi.join(",") + "|" + (incl ? "1" : "0") + "|" + rem + (curRemSum !== null ? "|" + curRemSum : ""))
+                : null
             if (key !== null) {
                 const cached = memo.get(key)
                 // A cached interval containing the requested rank cannot be
@@ -2269,15 +2318,16 @@ let ordinal_walk_make_interval_counter = function(loArr, hiArr, inclHi, remMax, 
                 return {
                     key, acc: 0n, idx: 0, prefix,
                     children: [
-                        [lo, pre, true, rem],
-                        [pre, hi, incl, rem],
+                        [lo, pre, true, rem, curRemSum],
+                        [pre, hi, incl, rem, curRemSum],
                     ],
                 }
             }
 
+            const hiAllowed = incl && hi.length <= rem && (curRemSum === null || ordinal_sequence_sum(hi) <= curRemSum)
             const vLast = hi[hi.length - 1]
             if (vLast <= 1) {
-                const val = (incl && hi.length <= rem) ? 1n : 0n
+                const val = hiAllowed ? 1n : 0n
                 memoSet(key, val)
                 return val
             }
@@ -2287,8 +2337,8 @@ let ordinal_walk_make_interval_counter = function(loArr, hiArr, inclHi, remMax, 
                 return {
                     key, acc: 0n, idx: 0, prefix,
                     children: [
-                        [lo, stepDown, true, rem],
-                        [stepDown, hi, incl, rem],
+                        [lo, stepDown, true, rem, curRemSum],
+                        [stepDown, hi, incl, rem, curRemSum],
                     ],
                 }
             }
@@ -2301,11 +2351,11 @@ let ordinal_walk_make_interval_counter = function(loArr, hiArr, inclHi, remMax, 
                 const k = i + 1
                 if (ordinal_walk_arr_cmp(lo, childArr) < 0) {
                     const subLo = ordinal_walk_arr_cmp(lo, prevChild) > 0 ? lo : prevChild
-                    children.push([subLo, childArr, k < effBase, rem])
+                    children.push([subLo, childArr, k < effBase, rem, curRemSum])
                 }
                 prevChild = childArr
             }
-            const baseAcc = (incl && hi.length <= rem) ? 1n : 0n
+            const baseAcc = hiAllowed ? 1n : 0n
             if (children.length === 0) {
                 memoSet(key, baseAcc)
                 return baseAcc
@@ -2321,7 +2371,7 @@ let ordinal_walk_make_interval_counter = function(loArr, hiArr, inclHi, remMax, 
     let finalVal = null
     let exceeded = false
     let runningMin = 0n
-    const init = prepare(loArr, hiArr, inclHi, remMax)
+    const init = prepare(loArr, hiArr, inclHi, remMax, [], initRemSum)
     if (typeof init === "bigint") {
         finalVal = init
         if (selectAt !== null && !selection) remaining -= init
@@ -2367,7 +2417,7 @@ let ordinal_walk_make_interval_counter = function(loArr, hiArr, inclHi, remMax, 
                     continue
                 }
                 const ch = top.children[top.idx++]
-                const res = prepare(ch[0], ch[1], ch[2], ch[3], top.prefix)
+                const res = prepare(ch[0], ch[1], ch[2], ch[3], top.prefix, ch[4])
                 if (selection) break
                 if (typeof res === "bigint") {
                     if (selectAt !== null) remaining -= res
@@ -2647,29 +2697,45 @@ function ordinal_walk_finished_worker(result) {
 }
 
 function ordinal_walk_finished_counter(result, memo, targetArr) {
-    ordinal_walk_remember_interval(memo, result.start, targetArr, result.maxTerms, result.base, result.steps)
+    ordinal_walk_remember_interval(memo, result.start, targetArr, result.maxTerms, result.base, result.steps, result.maxSum ?? null)
     return ordinal_walk_finished_worker(result)
 }
 
 //Create an incremental, exact BigInt step counter for the +1 walk from `start`
-//to `target` under `maxTerms` and `base`. Because `maximizeordinal` is
-//order-preserving, every +1 step moves to the exact next valid fixed point in
-//ordinal order, so the step count equals the number of valid fixed points X in
-//(start, maximizeordinal(target, base, maxTerms)] with length <= maxTerms.
-function ordinal_walk_create_counter(start, target, maxTerms = ordinal_walk_limit(), base = ordinal_walk_base_limit(), sharedMemo = null) {
-    const parsedStart = ordinal_walk_parse_sequence(start, base)
+//to `target` under `maxTerms`, `base`, and optional `maxSum`. Because
+//`maximizeordinal` is order-preserving, every +1 step moves to the exact next
+//valid fixed point in ordinal order, so the step count equals the number of
+//valid fixed points X in (start, maximizeordinal(target, base, maxTerms, cap, fs, maxSum)]
+//with length <= maxTerms (and sum <= maxSum when Sum mode is active).
+function ordinal_walk_create_counter(start, target, maxTerms = ordinal_walk_limit(), base = ordinal_walk_base_limit(), sharedMemo = null, maxSum = null) {
+    let effMaxSum = null
+    let cap = ORDINAL_WALK_CAP
+    if (maxSum !== null && maxSum !== undefined) {
+        const n = Math.floor(Number(maxSum))
+        if (!isFinite(n) || n < 2) {
+            return {
+                step() {
+                    return { done: true, result: { status: "invalid_max_sum" }, work: 0, countedSteps: 0n }
+                },
+            }
+        }
+        effMaxSum = Math.min(Number.MAX_SAFE_INTEGER, n)
+        cap = [1, effMaxSum - 1]
+    }
+    const parseOpts = effMaxSum !== null ? { cap, maxSum: effMaxSum } : null
+    const parsedStart = ordinal_walk_parse_sequence(start, base, parseOpts)
     if (!parsedStart.ok) {
         return {
             step() {
-                return { done: true, result: { status: "invalid_start", reason: parsedStart.reason }, work: 0, countedSteps: 0n }
+                return { done: true, result: { status: "invalid_start", reason: parsedStart.reason, maxSum: effMaxSum }, work: 0, countedSteps: 0n }
             },
         }
     }
-    const parsedTarget = ordinal_walk_parse_sequence(target, base)
+    const parsedTarget = ordinal_walk_parse_sequence(target, base, parseOpts)
     if (!parsedTarget.ok) {
         return {
             step() {
-                return { done: true, result: { status: "invalid_target", reason: parsedTarget.reason }, work: 0, countedSteps: 0n }
+                return { done: true, result: { status: "invalid_target", reason: parsedTarget.reason, maxSum: effMaxSum }, work: 0, countedSteps: 0n }
             },
         }
     }
@@ -2708,6 +2774,7 @@ function ordinal_walk_create_counter(start, target, maxTerms = ordinal_walk_limi
                         skippedTarget: false,
                         maxTerms: effMax,
                         base: effBase,
+                        maxSum: effMaxSum,
                     },
                     work: 0,
                     countedSteps: 0n,
@@ -2727,6 +2794,7 @@ function ordinal_walk_create_counter(start, target, maxTerms = ordinal_walk_limi
                         target: targetStr,
                         maxTerms: effMax,
                         base: effBase,
+                        maxSum: effMaxSum,
                     },
                     work: 0,
                     countedSteps: 0n,
@@ -2737,12 +2805,12 @@ function ordinal_walk_create_counter(start, target, maxTerms = ordinal_walk_limi
 
     const startArr = parsedStart.arr
     const memo = sharedMemo || new Map()
-    const reused = ordinal_walk_reuse_interval(memo, startArr, parsedTarget.arr, effMax, effBase)
+    const reused = ordinal_walk_reuse_interval(memo, startArr, parsedTarget.arr, effMax, effBase, effMaxSum)
     if (reused !== null) return ordinal_walk_finished_counter({
         status: "ok", steps: reused, start: startStr, target: targetStr,
-        effectiveTarget: targetStr, skippedTarget: false, maxTerms: effMax, base: effBase,
+        effectiveTarget: targetStr, skippedTarget: false, maxTerms: effMax, base: effBase, maxSum: effMaxSum,
     }, memo, parsedTarget.arr)
-    {
+    if (effMaxSum === null) {
         // A successful direct proof establishes that the original target is
         // already fixed, so avoid costly maximization of very long outputs.
         const direct = ordinal_walk_direct_count(startArr, parsedTarget.arr, effMax, effBase) ??
@@ -2750,44 +2818,44 @@ function ordinal_walk_create_counter(start, target, maxTerms = ordinal_walk_limi
                 ? ordinal_walk_bounded_direct_count(startArr, parsedTarget.arr, effMax, effBase) : null)
         if (direct !== null) return ordinal_walk_finished_counter({
             status: "ok", steps: direct, start: startStr, target: targetStr,
-            effectiveTarget: targetStr, skippedTarget: false, maxTerms: effMax, base: effBase,
+            effectiveTarget: targetStr, skippedTarget: false, maxTerms: effMax, base: effBase, maxSum: null,
         }, memo, parsedTarget.arr)
     }
-    const effTargetStr = maximizeordinal(targetStr, effBase, effMax)
+    const effTargetStr = maximizeordinal(targetStr, effBase, effMax, cap, ordinal_walk_fs, effMaxSum)
     const skippedTarget = effTargetStr !== targetStr
     const targetArr = effTargetStr.split(",").map(Number)
-    const reusedTarget = ordinal_walk_reuse_interval(memo, startArr, targetArr, effMax, effBase)
+    const reusedTarget = ordinal_walk_reuse_interval(memo, startArr, targetArr, effMax, effBase, effMaxSum)
     if (reusedTarget !== null) return ordinal_walk_finished_counter({
         status: "ok", steps: reusedTarget, start: startStr, target: targetStr,
-        effectiveTarget: effTargetStr, skippedTarget, maxTerms: effMax, base: effBase,
+        effectiveTarget: effTargetStr, skippedTarget, maxTerms: effMax, base: effBase, maxSum: effMaxSum,
     }, memo, targetArr)
-    if (skippedTarget) {
+    if (effMaxSum === null && skippedTarget) {
         const direct = ordinal_walk_direct_count(startArr, targetArr, effMax, effBase) ??
             (effMax > ORDINAL_WALK_CNF_MAX_TERMS
                 ? ordinal_walk_bounded_direct_count(startArr, targetArr, effMax, effBase) : null)
         if (direct !== null) return ordinal_walk_finished_counter({
             status: "ok", steps: direct, start: startStr, target: targetStr,
-            effectiveTarget: effTargetStr, skippedTarget, maxTerms: effMax, base: effBase,
+            effectiveTarget: effTargetStr, skippedTarget, maxTerms: effMax, base: effBase, maxSum: null,
         }, memo, targetArr)
     }
-    const additive = ordinal_walk_direct_additive_count(startArr, targetArr, effMax, effBase)
+    const additive = effMaxSum === null ? ordinal_walk_direct_additive_count(startArr, targetArr, effMax, effBase) : null
     if (additive !== null) return ordinal_walk_finished_counter({
         status: "ok", steps: additive, start: startStr, target: targetStr,
-        effectiveTarget: effTargetStr, skippedTarget, maxTerms: effMax, base: effBase,
+        effectiveTarget: effTargetStr, skippedTarget, maxTerms: effMax, base: effBase, maxSum: null,
     }, memo, targetArr)
-    let cached = ordinal_walk_completed_prefix(memo, startStr, targetArr, effMax, effBase)
+    let cached = ordinal_walk_completed_prefix(memo, startStr, targetArr, effMax, effBase, effMaxSum)
     const epsilon = [1, 2, 4]
     // At base 2 ε₀ and everything through 1,3 maximize to 1,3. For large
     // budgets, count the fixed CNF forests below ε₀ plus that actual landing
     // point, then reuse it for later targets. Do not cache ε₀ as reachable.
-    if (effBase === 2 && effMax > ORDINAL_WALK_CNF_MAX_TERMS &&
+    if (effMaxSum === null && effBase === 2 && effMax > ORDINAL_WALK_CNF_MAX_TERMS &&
         ordinal_walk_arr_cmp(startArr, epsilon) < 0 && ordinal_walk_arr_cmp(targetArr, ORDINAL_WALK_1D_CAP) >= 0 &&
         (!cached || ordinal_walk_arr_cmp(cached.end, ORDINAL_WALK_1D_CAP) < 0)) {
         const prefix = ordinal_walk_direct_count(startArr, ORDINAL_WALK_1D_CAP, effMax, effBase) ??
             ordinal_walk_cnf_interval(startArr, epsilon, true, effMax, effBase, memo)
         if (prefix !== null) cached = { end: ORDINAL_WALK_1D_CAP, steps: prefix }
     }
-    const known = startStr === "1,1" && effBase === 3 &&
+    const known = effMaxSum === null && startStr === "1,1" && effBase === 3 &&
         ordinal_walk_arr_cmp(targetArr, ORDINAL_WALK_1D_CAP) >= 0
         ? ordinal_walk_known_milestones.get(effMax) : undefined
     if (known !== undefined && (!cached || ordinal_walk_arr_cmp(cached.end, ORDINAL_WALK_1D_CAP) < 0)) {
@@ -2796,7 +2864,7 @@ function ordinal_walk_create_counter(start, target, maxTerms = ordinal_walk_limi
     if (cached && ordinal_walk_arr_cmp(cached.end, targetArr) === 0) {
         return ordinal_walk_finished_counter({
             status: "ok", steps: cached.steps, start: startStr, target: targetStr,
-            effectiveTarget: effTargetStr, skippedTarget, maxTerms: effMax, base: effBase,
+            effectiveTarget: effTargetStr, skippedTarget, maxTerms: effMax, base: effBase, maxSum: effMaxSum,
         }, memo, targetArr)
     }
     const offset = cached ? cached.steps : 0n
@@ -2804,12 +2872,12 @@ function ordinal_walk_create_counter(start, target, maxTerms = ordinal_walk_limi
     // A completed interval ends at a maximized (therefore reachable) target.
     // Counts are additive across that boundary, even for an unmaximized start.
     // Keep the optional full-walk kernel on its original verified domain only.
-    const fallback = () => ordinal_walk_make_interval_counter(countStart, targetArr, true, effMax, effBase, memo, null)
-    const tryCompiled = () => !cached && typeof ordinal_walk_compiled_counter === "function"
+    const fallback = () => ordinal_walk_make_interval_counter(countStart, targetArr, true, effMax, effBase, memo, null, null, effMaxSum)
+    const tryCompiled = () => effMaxSum === null && !cached && typeof ordinal_walk_compiled_counter === "function"
         ? ordinal_walk_compiled_counter(startArr, targetArr, effMax, effBase, fallback) : null
     const compiled = tryCompiled()
     let sub = compiled || fallback()
-    let attempted = !!compiled || !!cached, proven = offset, work = 0
+    let attempted = !!compiled || !!cached || effMaxSum !== null, proven = offset, work = 0
 
     return {
         get workBudgetScale() { return sub.compiled ? 8 : 1 },
@@ -2832,7 +2900,7 @@ function ordinal_walk_create_counter(start, target, maxTerms = ordinal_walk_limi
             if (offset + tick.countedSteps > proven) proven = offset + tick.countedSteps
             if (tick.done) {
                 const steps = offset + tick.val
-                ordinal_walk_remember_interval(memo, startStr, targetArr, effMax, effBase, steps)
+                ordinal_walk_remember_interval(memo, startStr, targetArr, effMax, effBase, steps, effMaxSum)
                 return {
                     done: true,
                     result: {
@@ -2844,6 +2912,7 @@ function ordinal_walk_create_counter(start, target, maxTerms = ordinal_walk_limi
                         skippedTarget,
                         maxTerms: effMax,
                         base: effBase,
+                        maxSum: effMaxSum,
                     },
                     work,
                     countedSteps: steps,
@@ -2855,8 +2924,10 @@ function ordinal_walk_create_counter(start, target, maxTerms = ordinal_walk_limi
 }
 
 //Synchronous helper returning the exact step count result object.
-function ordinal_walk_count_steps(start, target, maxTerms = ordinal_walk_limit(), base = ordinal_walk_base_limit(), maxWork = 0) {
-    const counter = ordinal_walk_create_counter(start, target, maxTerms, base)
+function ordinal_walk_count_steps(start, target, maxTerms = ordinal_walk_limit(), base = ordinal_walk_base_limit(), maxWork = 0, maxSum = null) {
+    const memo = maxSum instanceof Map ? maxSum : null
+    const effMaxSum = maxSum instanceof Map ? null : maxSum
+    const counter = ordinal_walk_create_counter(start, target, maxTerms, base, memo, effMaxSum)
     const tick = counter.step(maxWork > 0 ? maxWork : Infinity)
     if (!tick.done) {
         return { status: "limit_exceeded", work: tick.work, countedSteps: tick.countedSteps }
@@ -2867,17 +2938,18 @@ function ordinal_walk_count_steps(start, target, maxTerms = ordinal_walk_limit()
 // Select a large step index in one ordered traversal. Completed left-hand
 // intervals are skipped once; unlike repeated stopAt probes, their partial
 // counts are never thrown away and recomputed at every ancestor.
-function ordinal_walk_create_selector(start, startArr, steps, maxTerms, base, memo) {
-    const counter = ordinal_walk_make_interval_counter(startArr, ORDINAL_WALK_CAP, true, maxTerms, base, memo, null, steps)
+function ordinal_walk_create_selector(start, startArr, steps, maxTerms, base, memo, cap = ORDINAL_WALK_CAP, maxSum = null) {
+    const capStr = cap.join(",")
+    const counter = ordinal_walk_make_interval_counter(startArr, cap, true, maxTerms, base, memo, null, steps, maxSum)
     let selectorWork = 0, skipped = 0n, descent = null, result = null, descentWork = 0
     function finish(sequence, stepsToCap = null) {
         result = {
             status: stepsToCap === null ? "ok" : "exceeds_cap",
-            start, result: sequence, steps, maxTerms, base,
+            start, result: sequence, steps, maxTerms, base, maxSum,
         }
         if (stepsToCap !== null) result.stepsToCap = stepsToCap
         ordinal_walk_remember_interval(memo, start, sequence.split(',').map(Number), maxTerms, base,
-            stepsToCap === null ? steps : stepsToCap)
+            stepsToCap === null ? steps : stepsToCap, maxSum)
     }
     return {
         step(budget = Infinity, deadline = Infinity) {
@@ -2886,10 +2958,10 @@ function ordinal_walk_create_selector(start, startArr, steps, maxTerms, base, me
                 selectorWork += tick.used
                 skipped = tick.countedSteps
                 if (tick.done) {
-                    if (!tick.selection) finish(ORDINAL_WALK_CAP_STR, tick.val)
+                    if (!tick.selection) finish(capStr, tick.val)
                     else if (tick.selection.sequence) finish(tick.selection.sequence.join(","))
                     else {
-                        descent = ordinal_walk_create_advancer(start, tick.selection.remaining, maxTerms, base, memo, tick.selection)
+                        descent = ordinal_walk_create_advancer(start, tick.selection.remaining, maxTerms, base, memo, tick.selection, maxSum)
                     }
                 }
                 budget -= tick.used
@@ -2901,7 +2973,7 @@ function ordinal_walk_create_selector(start, startArr, steps, maxTerms, base, me
                 countedSteps += tick.countedSteps
                 if (tick.done) {
                     if (tick.result.status === "ok") finish(tick.result.result)
-                    else finish(ORDINAL_WALK_CAP_STR, skipped + tick.result.stepsToCap)
+                    else finish(capStr, skipped + tick.result.stepsToCap)
                 }
             }
             if (result) countedSteps = result.status === "ok" ? steps : result.stepsToCap
@@ -2911,16 +2983,30 @@ function ordinal_walk_create_selector(start, startArr, steps, maxTerms, base, me
 }
 
 //Create an incremental, exact "+N steps" advancer: starting from `start`, find
-//the exact sequence reached after `steps` presses of `+1` under `maxTerms` and
-//`base` (without walking step-by-step). Uses left-to-right FS-tree descent with
-//`runningMin >= remK` early pruning so small/medium N finish in milliseconds
-//even when the full 1,1 -> 1,10 walk has astronomically many steps.
-function ordinal_walk_create_advancer(start, steps, maxTerms = ordinal_walk_limit(), base = ordinal_walk_base_limit(), sharedMemo = null, range = null) {
-    const parsedStart = ordinal_walk_parse_sequence(start, base)
+//the exact sequence reached after `steps` presses of `+1` under `maxTerms`,
+//`base`, and optional `maxSum` (without walking step-by-step).
+function ordinal_walk_create_advancer(start, steps, maxTerms = ordinal_walk_limit(), base = ordinal_walk_base_limit(), sharedMemo = null, range = null, maxSum = null) {
+    let effMaxSum = null
+    let cap = ORDINAL_WALK_CAP
+    if (maxSum !== null && maxSum !== undefined) {
+        const n = Math.floor(Number(maxSum))
+        if (!isFinite(n) || n < 2) {
+            return {
+                step() {
+                    return { done: true, result: { status: "invalid_max_sum" }, work: 0, countedSteps: 0n }
+                },
+            }
+        }
+        effMaxSum = Math.min(Number.MAX_SAFE_INTEGER, n)
+        cap = [1, effMaxSum - 1]
+    }
+    const capStr = cap.join(",")
+    const parseOpts = effMaxSum !== null ? { cap, maxSum: effMaxSum } : null
+    const parsedStart = ordinal_walk_parse_sequence(start, base, parseOpts)
     if (!parsedStart.ok) {
         return {
             step() {
-                return { done: true, result: { status: "invalid_start", reason: parsedStart.reason }, work: 0, countedSteps: 0n }
+                return { done: true, result: { status: "invalid_start", reason: parsedStart.reason, maxSum: effMaxSum }, work: 0, countedSteps: 0n }
             },
         }
     }
@@ -2964,6 +3050,7 @@ function ordinal_walk_create_advancer(start, steps, maxTerms = ordinal_walk_limi
                         steps: 0n,
                         maxTerms: effMax,
                         base: effBase,
+                        maxSum: effMaxSum,
                     },
                     work: 0,
                     countedSteps: 0n,
@@ -2974,35 +3061,38 @@ function ordinal_walk_create_advancer(start, steps, maxTerms = ordinal_walk_limi
 
     const memo = sharedMemo || new Map()
     if (!range) {
-        const cached = ordinal_walk_completed_advance(memo, startStr, targetSteps, effMax, effBase)
+        const cached = ordinal_walk_completed_advance(memo, startStr, targetSteps, effMax, effBase, cap, effMaxSum)
         if (cached) {
             const result = { status: cached.status, start: startStr, result: cached.end.join(','),
-                steps: targetSteps, maxTerms: effMax, base: effBase }
+                steps: targetSteps, maxTerms: effMax, base: effBase, maxSum: effMaxSum }
             if (cached.status === "exceeds_cap") result.stepsToCap = cached.stepsToCap
             const tick = { done: true, result, work: 0,
                 countedSteps: cached.status === "ok" ? targetSteps : cached.stepsToCap }
             return { step() { return tick } }
         }
-        const direct = ordinal_walk_direct_advance(parsedStart.arr, targetSteps, effMax, effBase)
-        if (direct !== null) {
-            ordinal_walk_remember_interval(memo, startStr, direct, effMax, effBase, targetSteps)
-            return ordinal_walk_finished_worker({
-                status: "ok", start: startStr, result: direct.join(","), steps: targetSteps,
-                maxTerms: effMax, base: effBase,
-            })
+        if (effMaxSum === null) {
+            const direct = ordinal_walk_direct_advance(parsedStart.arr, targetSteps, effMax, effBase)
+            if (direct !== null) {
+                ordinal_walk_remember_interval(memo, startStr, direct, effMax, effBase, targetSteps, null)
+                return ordinal_walk_finished_worker({
+                    status: "ok", start: startStr, result: direct.join(","), steps: targetSteps,
+                    maxTerms: effMax, base: effBase, maxSum: null,
+                })
+            }
         }
     }
     // Small jumps benefit from early probes; large jumps avoid repeated
     // ancestor probes with a single pass. `range` is an internal leaf handoff.
     if (!range && targetSteps >= 100000n) {
-        return ordinal_walk_create_selector(startStr, parsedStart.arr, targetSteps, effMax, effBase, memo)
+        return ordinal_walk_create_selector(startStr, parsedStart.arr, targetSteps, effMax, effBase, memo, cap, effMaxSum)
     }
     let totalWork = 0
     let prefix = range ? range.prefix : []
     let loArr = range ? range.lo : parsedStart.arr
-    let hiArr = range ? range.hi : ORDINAL_WALK_CAP.slice()
+    let hiArr = range ? range.hi : cap.slice()
     let inclHi = range ? range.incl : true
     let remMax = range ? range.rem : effMax
+    let remSum = range ? (range.remSum ?? null) : (effMaxSum !== null ? BigInt(effMaxSum) : null)
     let remK = targetSteps
     let consumed = 0n
     let pendingChildren = null
@@ -3019,28 +3109,33 @@ function ordinal_walk_create_advancer(start, steps, maxTerms = ordinal_walk_limi
             steps: targetSteps,
             maxTerms: effMax,
             base: effBase,
+            maxSum: effMaxSum,
         }
-        if (!range) ordinal_walk_remember_interval(memo, startStr, seqArr, effMax, effBase, targetSteps)
+        if (!range) ordinal_walk_remember_interval(memo, startStr, seqArr, effMax, effBase, targetSteps, effMaxSum)
     }
 
     function finishCap(stepsToCap) {
         doneResult = {
             status: "exceeds_cap",
             start: startStr,
-            result: ORDINAL_WALK_CAP_STR,
+            result: capStr,
             steps: targetSteps,
             stepsToCap,
             maxTerms: effMax,
             base: effBase,
+            maxSum: effMaxSum,
         }
-        if (!range) ordinal_walk_remember_interval(memo, startStr, ORDINAL_WALK_CAP, effMax, effBase, stepsToCap)
+        if (!range) ordinal_walk_remember_interval(memo, startStr, cap, effMax, effBase, stepsToCap, effMaxSum)
     }
 
     function advanceDescent() {
         while (true) {
-            if (remMax <= 0 || ordinal_walk_arr_cmp(loArr, hiArr) >= 0) {
+            if (remMax <= 0 || (remSum !== null && remSum <= 0n) || ordinal_walk_arr_cmp(loArr, hiArr) >= 0) {
                 finishCap(consumed)
                 return
+            }
+            if (remSum !== null && remSum < BigInt(remMax)) {
+                remMax = Number(remSum)
             }
             const lcp = ordinal_walk_lcp_len(loArr, hiArr)
             if (lcp >= remMax) {
@@ -3050,7 +3145,13 @@ function ordinal_walk_create_advancer(start, steps, maxTerms = ordinal_walk_limi
             if (lcp === remMax - 1) {
                 const loVal = loArr.length > lcp ? loArr[lcp] : 0
                 const hiVal = hiArr[lcp]
-                const upper = (hiArr.length === remMax && !inclHi) ? hiVal - 1 : hiVal
+                let upper = (hiArr.length === remMax && !inclHi) ? hiVal - 1 : hiVal
+                if (remSum !== null) {
+                    const preSum = ordinal_sequence_sum(hiArr.slice(0, lcp))
+                    const remForLast = remSum - preSum
+                    if (remForLast <= 0n) upper = 0
+                    else if (remForLast < BigInt(upper)) upper = Number(remForLast)
+                }
                 const cnt = upper > loVal ? BigInt(upper - loVal) : 0n
                 if (remK <= cnt) {
                     finishOk(prefix.concat(hiArr.slice(0, lcp), [loVal + Number(remK)]))
@@ -3067,6 +3168,13 @@ function ordinal_walk_create_advancer(start, steps, maxTerms = ordinal_walk_limi
                 }
             }
             if (stripP !== -1) {
+                if (remSum !== null) {
+                    remSum -= ordinal_sequence_sum(hiArr.slice(0, stripP))
+                    if (remSum <= 0n) {
+                        finishCap(consumed)
+                        return
+                    }
+                }
                 prefix = prefix.concat(hiArr.slice(0, stripP))
                 loArr = loArr.slice(stripP)
                 hiArr = hiArr.slice(stripP)
@@ -3080,8 +3188,17 @@ function ordinal_walk_create_advancer(start, steps, maxTerms = ordinal_walk_limi
                     const upper = ordinal_walk_tail_upper(hiArr, effBase)
                     if (upper !== null) {
                         const loVal = loArr.length >= remMax ? loArr[remMax - 1] : 0
-                        const sub = upper > loVal ? BigInt(upper - loVal) : 0n
-                        const totalHere = sub + (inclHi ? 1n : 0n)
+                        let effUpper = upper
+                        let hiOk = inclHi
+                        if (remSum !== null) {
+                            const preSum = ordinal_sequence_sum(hiArr.slice(0, remMax - 2))
+                            const remForLast = remSum - preSum - BigInt(v - 1)
+                            if (remForLast <= 0n) effUpper = 0
+                            else if (remForLast < BigInt(effUpper)) effUpper = Number(remForLast)
+                            if (preSum + BigInt(v) > remSum) hiOk = false
+                        }
+                        const sub = effUpper > loVal ? BigInt(effUpper - loVal) : 0n
+                        const totalHere = sub + (hiOk ? 1n : 0n)
                         if (remK <= sub) {
                             finishOk(prefix.concat(hiArr.slice(0, remMax - 2), [v - 1, loVal + Number(remK)]))
                         } else if (remK <= totalHere) {
@@ -3096,25 +3213,26 @@ function ordinal_walk_create_advancer(start, steps, maxTerms = ordinal_walk_limi
 
             const pre = hiArr.slice(0, -1)
             if (pre.length > 0 && ordinal_walk_arr_cmp(loArr, pre) < 0) {
-                pendingChildren = [[loArr, pre, true, remMax], [pre, hiArr, inclHi, remMax]]
+                pendingChildren = [[loArr, pre, true, remMax, remSum], [pre, hiArr, inclHi, remMax, remSum]]
                 pendingIdx = 0
                 pendingHasSelf = false
-                activeSub = ordinal_walk_make_interval_counter(loArr, pre, true, remMax, effBase, memo, remK)
+                activeSub = ordinal_walk_make_interval_counter(loArr, pre, true, remMax, effBase, memo, remK, null, remSum)
                 return
             }
+            const hiAllowed = inclHi && hiArr.length <= remMax && (remSum === null || ordinal_sequence_sum(hiArr) <= remSum)
             const vLast = hiArr[hiArr.length - 1]
             if (vLast <= 1) {
-                const cnt = (inclHi && hiArr.length <= remMax) ? 1n : 0n
+                const cnt = hiAllowed ? 1n : 0n
                 if (remK <= cnt) finishOk(prefix.concat(hiArr))
                 else finishCap(consumed + cnt)
                 return
             }
             const stepDown = pre.concat([vLast - 1])
             if (ordinal_walk_arr_cmp(loArr, stepDown) < 0) {
-                pendingChildren = [[loArr, stepDown, true, remMax], [stepDown, hiArr, inclHi, remMax]]
+                pendingChildren = [[loArr, stepDown, true, remMax, remSum], [stepDown, hiArr, inclHi, remMax, remSum]]
                 pendingIdx = 0
                 pendingHasSelf = false
-                activeSub = ordinal_walk_make_interval_counter(loArr, stepDown, true, remMax, effBase, memo, remK)
+                activeSub = ordinal_walk_make_interval_counter(loArr, stepDown, true, remMax, effBase, memo, remK, null, remSum)
                 return
             }
             const batch = ordinal_walk_get_fs_batch(hiArr, effBase, remMax)
@@ -3125,11 +3243,11 @@ function ordinal_walk_create_advancer(start, steps, maxTerms = ordinal_walk_limi
                 const k = i + 1
                 if (ordinal_walk_arr_cmp(loArr, childArr) < 0) {
                     const subLo = ordinal_walk_arr_cmp(loArr, prevChild) > 0 ? loArr : prevChild
-                    children.push([subLo, childArr, k < effBase, remMax])
+                    children.push([subLo, childArr, k < effBase, remMax, remSum])
                 }
                 prevChild = childArr
             }
-            pendingHasSelf = (inclHi && hiArr.length <= remMax)
+            pendingHasSelf = hiAllowed
             if (children.length === 0) {
                 if (pendingHasSelf && remK === 1n) finishOk(prefix.concat(hiArr))
                 else finishCap(consumed + (pendingHasSelf ? 1n : 0n))
@@ -3138,7 +3256,7 @@ function ordinal_walk_create_advancer(start, steps, maxTerms = ordinal_walk_limi
             pendingChildren = children
             pendingIdx = 0
             const c0 = children[0]
-            activeSub = ordinal_walk_make_interval_counter(c0[0], c0[1], c0[2], c0[3], effBase, memo, remK)
+            activeSub = ordinal_walk_make_interval_counter(c0[0], c0[1], c0[2], c0[3], effBase, memo, remK, null, c0[4])
             return
         }
     }
@@ -3163,6 +3281,7 @@ function ordinal_walk_create_advancer(start, steps, maxTerms = ordinal_walk_limi
                     hiArr = ch[1]
                     inclHi = ch[2]
                     remMax = ch[3]
+                    remSum = ch[4]
                     pendingChildren = null
                     activeSub = null
                 } else {
@@ -3176,10 +3295,11 @@ function ordinal_walk_create_advancer(start, steps, maxTerms = ordinal_walk_limi
                             hiArr = nxt[1]
                             inclHi = nxt[2]
                             remMax = nxt[3]
+                            remSum = nxt[4]
                             pendingChildren = null
                             activeSub = null
                         } else {
-                            activeSub = ordinal_walk_make_interval_counter(nxt[0], nxt[1], nxt[2], nxt[3], effBase, memo, remK)
+                            activeSub = ordinal_walk_make_interval_counter(nxt[0], nxt[1], nxt[2], nxt[3], effBase, memo, remK, null, nxt[4])
                         }
                     } else {
                         if (pendingHasSelf && remK === 1n) finishOk(prefix.concat(hiArr))
@@ -3196,8 +3316,10 @@ function ordinal_walk_create_advancer(start, steps, maxTerms = ordinal_walk_limi
 }
 
 //Synchronous helper returning the exact "+N steps" result object.
-function ordinal_walk_advance_steps(start, steps, maxTerms = ordinal_walk_limit(), base = ordinal_walk_base_limit(), maxWork = 0) {
-    const advancer = ordinal_walk_create_advancer(start, steps, maxTerms, base)
+function ordinal_walk_advance_steps(start, steps, maxTerms = ordinal_walk_limit(), base = ordinal_walk_base_limit(), maxWork = 0, maxSum = null) {
+    const memo = maxSum instanceof Map ? maxSum : null
+    const effMaxSum = maxSum instanceof Map ? null : maxSum
+    const advancer = ordinal_walk_create_advancer(start, steps, maxTerms, base, memo, null, effMaxSum)
     const tick = advancer.step(maxWork > 0 ? maxWork : Infinity)
     if (!tick.done) {
         return { status: "limit_exceeded", work: tick.work, countedSteps: tick.countedSteps }
@@ -3205,13 +3327,14 @@ function ordinal_walk_advance_steps(start, steps, maxTerms = ordinal_walk_limit(
     return tick.result
 }
 
-//Pure, side-effect-free LNGI numeric value in [2, 11] for a standard ω-Y
-//sequence <= 1,10 (matches search_time() without mutating Analyzer DOM).
-function ordinal_walk_lngi_value(seqOrArr) {
+//Pure, side-effect-free LNGI numeric value in [2, ceiling] for a standard ω-Y
+//sequence <= cap (matches search_time() without mutating Analyzer DOM).
+function ordinal_walk_lngi_value(seqOrArr, cap = ORDINAL_WALK_CAP) {
+    const ceiling = (Array.isArray(cap) && cap.length >= 2 ? cap[1] : ORDINAL_WALK_CAP[1]) + 1
     const l = Array.isArray(seqOrArr) ? seqOrArr : String(seqOrArr).split(",").map(Number)
     if (l.length < 2) return 2
     let r = l[1] + 1
-    if (l.length === 2) return Math.max(2, Math.min(ORDINAL_WALK_LNGI_CEILING, r))
+    if (l.length === 2) return Math.max(2, Math.min(ceiling, r))
     let seq = `1,${l[1] + 1}`
     let i = 1
     let check = 2
@@ -3234,13 +3357,70 @@ function ordinal_walk_lngi_value(seqOrArr) {
         }
         if (l.length === check + safe - 1) break
     }
-    return Math.max(2, Math.min(ORDINAL_WALK_LNGI_CEILING, r))
+    return Math.max(2, Math.min(ceiling, r))
 }
 
-function ordinal_walk_lngi_percent(seqOrArr) {
-    const val = ordinal_walk_lngi_value(seqOrArr)
+function ordinal_walk_lngi_percent(seqOrArr, cap = ORDINAL_WALK_CAP) {
+    const ceiling = (Array.isArray(cap) && cap.length >= 2 ? cap[1] : ORDINAL_WALK_CAP[1]) + 1
+    const val = ordinal_walk_lngi_value(seqOrArr, cap)
     if (val === null || !isFinite(val)) return null
-    return Math.max(0, Math.min(100, (val - 2) / (ORDINAL_WALK_LNGI_CEILING - 2) * 100))
+    if (ceiling <= 2) return val >= 2 ? 100 : 0
+    return Math.max(0, Math.min(100, (val - 2) / (ceiling - 2) * 100))
+}
+
+function ordinal_compare_limit_mode() {
+    const el = document.getElementById("compare_limit_mode")
+    return el && el.value === "sum" ? "sum" : "normal"
+}
+
+function ordinal_compare_max_sum() {
+    const el = document.getElementById("compare_max_sum")
+    const raw = el ? String(el.value ?? "").trim() : ""
+    const n = raw === "" ? 3 : Number(raw)
+    if (!isFinite(n)) return 3
+    return Math.min(Number.MAX_SAFE_INTEGER, Math.max(2, Math.floor(n)))
+}
+
+function ordinal_compare_active_cap(maxSum = null) {
+    if (maxSum !== null && maxSum !== undefined) return [1, maxSum - 1]
+    return ordinal_compare_limit_mode() === "sum"
+        ? [1, ordinal_compare_max_sum() - 1]
+        : ORDINAL_WALK_CAP
+}
+
+function ordinal_compare_parse_opts() {
+    if (ordinal_compare_limit_mode() !== "sum") return null
+    const maxSum = ordinal_compare_max_sum()
+    return { cap: [1, maxSum - 1], maxSum }
+}
+
+function ordinal_compare_limit_mode_update_ui() {
+    const isSum = ordinal_compare_limit_mode() === "sum"
+    const maxSum = ordinal_compare_max_sum()
+    const capStr = isSum ? `1,${maxSum - 1}` : ORDINAL_WALK_CAP_STR
+    const wrap = document.getElementById("compare_max_sum_wrap")
+    if (wrap) wrap.hidden = !isSum
+    const limitEl = document.getElementById("compare_walk_limit")
+    if (limitEl) {
+        limitEl.innerHTML = isSum
+            ? `Walk limit: <strong>${capStr}</strong> (max sum ${maxSum}). Only sequences with term sum &le; ${maxSum} are valid; the walk restarts at 1,1 after ${capStr}.`
+            : `Walk limit: <strong>1,10</strong>. The walk continues past 1,3 and restarts at 1,1 only after 1,10.`
+    }
+    const startEl = document.getElementById("compare_start")
+    if (startEl) startEl.title = `Starting ω-Y sequence (standard sequence at or below ${capStr}${isSum ? `, term sum <= ${maxSum}` : ""})`
+    const targetEl = document.getElementById("compare_target")
+    if (targetEl) targetEl.title = `Target ω-Y sequence to reach (standard sequence at or below ${capStr}${isSum ? `, term sum <= ${maxSum}` : ""})`
+}
+
+function ordinal_compare_limit_mode_changed() {
+    ordinal_compare_limit_mode_update_ui()
+    ordinal_compare_cancel(false)
+    ordinal_compare_update_previews()
+    try {
+        localStorage.setItem("lngi_compare_limit_mode", ordinal_compare_limit_mode())
+        localStorage.setItem("lngi_compare_max_sum", String(ordinal_compare_max_sum()))
+    } catch (e) {}
+    if (typeof saveAllSettings === "function") saveAllSettings()
 }
 
 function ordinal_compare_format_pct(pct) {
@@ -3338,19 +3518,24 @@ function ordinal_compare_preview_one(inputId, previewId) {
         previewEl.innerHTML = ""
         return
     }
-    const parsed = ordinal_walk_parse_sequence(raw)
+    const opts = ordinal_compare_parse_opts()
+    const cap = opts ? opts.cap : ORDINAL_WALK_CAP
+    const capStr = cap.join(",")
+    const parsed = ordinal_walk_parse_sequence(raw, null, opts)
     if (!parsed.ok) {
         let msg = "Invalid sequence"
-        if (parsed.reason === "above_cap") msg = `Exceeds walk limit ${ORDINAL_WALK_CAP_STR}`
+        if (parsed.reason === "above_cap") msg = `Exceeds walk limit ${capStr}`
+        else if (parsed.reason === "above_sum") msg = `Sum ${ordinal_compare_format_bigint(parsed.sum)} exceeds max sum ${parsed.maxSum} (limit ${capStr})`
         else if (parsed.reason === "non_standard") msg = "Not a standard ω-Y sequence"
         previewEl.innerHTML = `<span class="compare-preview-invalid">${ordinal_compare_escape(msg)}</span>`
         return
     }
     const notation = ordinal_compare_notation_html(parsed.seq)
-    const pct = ordinal_walk_lngi_percent(parsed.arr)
+    const pct = ordinal_walk_lngi_percent(parsed.arr, cap)
     const parts = []
     if (notation) parts.push(`<span class="compare-result-notation">${notation}</span>`)
-    if (pct !== null) parts.push(`<span class="compare-result-pct">(${ordinal_compare_format_pct(pct)} to ${ORDINAL_WALK_CAP_STR})</span>`)
+    if (opts) parts.push(`<span class="compare-result-pct">${ordinal_compare_escape(ordinal_format_sum(parsed.arr, opts.maxSum, false))}</span>`)
+    if (pct !== null) parts.push(`<span class="compare-result-pct">(${ordinal_compare_format_pct(pct)} to ${capStr})</span>`)
     previewEl.innerHTML = parts.join(" ")
 }
 
@@ -3388,14 +3573,21 @@ function ordinal_compare_use_analyzer(which) {
 function ordinal_compare_sync_analyzer() {
     const maxDest = document.getElementById("compare_max_terms")
     const baseDest = document.getElementById("compare_base")
+    const limitDest = document.getElementById("compare_limit_mode")
+    const maxSumDest = document.getElementById("compare_max_sum")
     if (maxDest) maxDest.value = String(ordinal_walk_limit())
     if (baseDest) baseDest.value = String(ordinal_walk_base_limit())
+    if (limitDest) limitDest.value = ordinal_limit_mode()
+    if (maxSumDest) maxSumDest.value = String(ordinal_walk_max_sum())
+    ordinal_compare_limit_mode_update_ui()
     ordinal_compare_cancel(false)
+    ordinal_compare_update_previews()
     if (typeof saveAllSettings === "function") saveAllSettings()
 }
 
 function ordinal_compare_open_in_analyzer(seq) {
-    const parsed = ordinal_walk_parse_sequence(seq)
+    let parsed = ordinal_walk_parse_sequence(seq, null, ordinal_compare_parse_opts())
+    if (!parsed.ok && ordinal_compare_parse_opts()) parsed = ordinal_walk_parse_sequence(seq)
     if (!parsed.ok) return
     const modeEl = document.getElementById("search_input_mode")
     if (modeEl) modeEl.value = "wY"
@@ -3421,20 +3613,20 @@ function ordinal_compare_open_in_analyzer(seq) {
     }
 }
 
-function ordinal_compare_seq_row_html(label, seq, pct) {
+function ordinal_compare_seq_row_html(label, seq, pct, capStr = ORDINAL_WALK_CAP_STR) {
     const notation = ordinal_compare_notation_html(seq)
-    const pctStr = pct !== null ? ` <span class="compare-result-pct">(${ordinal_compare_format_pct(pct)} to ${ORDINAL_WALK_CAP_STR})</span>` : ""
+    const pctStr = pct !== null ? ` <span class="compare-result-pct">(${ordinal_compare_format_pct(pct)} to ${capStr})</span>` : ""
     const notationStr = notation ? ` <span class="compare-result-notation">= ${notation}</span>` : ""
     return `<div class="compare-result-row"><span class="compare-result-row-label">${ordinal_compare_escape(label)}:</span><span class="compare-result-seq">${ordinal_compare_escape(seq)}</span>${notationStr}${pctStr}</div>`
 }
 
-function ordinal_compare_progress_bar_html(startPct, endPct, shareText) {
+function ordinal_compare_progress_bar_html(startPct, endPct, shareText, capStr = ORDINAL_WALK_CAP_STR) {
     const left = startPct !== null ? Math.max(0, Math.min(100, startPct)) : 0
     const right = endPct !== null ? Math.max(left, Math.min(100, endPct)) : left
     const width = Math.max(0, right - left)
     const delta = endPct !== null && startPct !== null ? Math.max(0, endPct - startPct) : null
     const lngiLabel = (startPct !== null && endPct !== null)
-        ? `Ordinal progress (1,1 → ${ORDINAL_WALK_CAP_STR}): ${ordinal_compare_format_pct(startPct)} → ${ordinal_compare_format_pct(endPct)} (+${ordinal_compare_format_pct(delta)})`
+        ? `Ordinal progress (1,1 → ${capStr}): ${ordinal_compare_format_pct(startPct)} → ${ordinal_compare_format_pct(endPct)} (+${ordinal_compare_format_pct(delta)})`
         : ""
     return (
         `<div class="compare-progress-wrap">` +
@@ -3450,21 +3642,23 @@ function ordinal_compare_progress_bar_html(startPct, endPct, shareText) {
     )
 }
 
-function ordinal_compare_share_text(steps, fullWalkSteps, prefixLabel = "Walk share") {
+function ordinal_compare_share_text(steps, fullWalkSteps, prefixLabel = "Walk share", capStr = ORDINAL_WALK_CAP_STR) {
     if (fullWalkSteps === null || fullWalkSteps === undefined) return ""
     const pct = ordinal_compare_format_ratio_pct(steps, fullWalkSteps)
-    return `${prefixLabel}: ${pct} of ${ordinal_compare_format_bigint(fullWalkSteps)} total steps (1,1 → ${ORDINAL_WALK_CAP_STR})`
+    return `${prefixLabel}: ${pct} of ${ordinal_compare_format_bigint(fullWalkSteps)} total steps (1,1 → ${capStr})`
 }
 
 function ordinal_compare_render_validation_error(res) {
     const resultEl = document.getElementById("compare_result")
     if (!resultEl) return false
+    const capStr = res && res.maxSum != null ? `1,${res.maxSum - 1}` : ORDINAL_WALK_CAP_STR
 
     if (res.status === "invalid_start" || res.status === "invalid_target") {
         const label = res.status === "invalid_start" ? "Start" : "Target"
         let msg
         if (res.reason === "empty") msg = `Please enter a ${label.toLowerCase()} ω-Y sequence (for example, 1,1).`
-        else if (res.reason === "above_cap") msg = `${label} sequence exceeds the walk limit ${ORDINAL_WALK_CAP_STR}.`
+        else if (res.reason === "above_cap") msg = `${label} sequence exceeds the walk limit ${capStr}.`
+        else if (res.reason === "above_sum") msg = `${label} sequence sum exceeds max sum ${res.maxSum} (limit ${capStr}).`
         else if (res.reason === "non_standard") msg = `${label} sequence is not a standard ω-Y sequence.`
         else msg = `${label} sequence must be comma-separated positive integers with at least 2 terms (for example, 1,2).`
         resultEl.innerHTML = `<div class="compare-result-error">${ordinal_compare_escape(msg)}</div>`
@@ -3487,6 +3681,10 @@ function ordinal_compare_render_validation_error(res) {
         resultEl.innerHTML = `<div class="compare-result-error">Base must be an integer of at least 2.</div>`
         return true
     }
+    if (res.status === "invalid_max_sum") {
+        resultEl.innerHTML = `<div class="compare-result-error">Max sum must be an integer of at least 2.</div>`
+        return true
+    }
     return false
 }
 
@@ -3495,12 +3693,16 @@ function ordinal_compare_render_result(res, fullWalkSteps = null) {
     if (!resultEl) return
     if (ordinal_compare_render_validation_error(res)) return
 
+    const cap = res && res.maxSum != null ? [1, res.maxSum - 1] : ORDINAL_WALK_CAP
+    const capStr = cap.join(",")
+    const sumMeta = res && res.maxSum != null ? `, Max sum: ${res.maxSum} (limit ${capStr})` : ""
+
     if (res.status === "same") {
-        const pct = ordinal_walk_lngi_percent(res.start)
+        const pct = ordinal_walk_lngi_percent(res.start, cap)
         resultEl.innerHTML =
             `<div class="compare-result-steps">0 steps</div>` +
-            `<div class="compare-result-meta">Start and target are the same sequence (${ordinal_compare_escape(res.start)}).</div>` +
-            `<div class="compare-result-grid">${ordinal_compare_seq_row_html("Sequence", res.start, pct)}</div>`
+            `<div class="compare-result-meta">Start and target are the same sequence (${ordinal_compare_escape(res.start)})${sumMeta}.</div>` +
+            `<div class="compare-result-grid">${ordinal_compare_seq_row_html("Sequence", res.start, pct, capStr)}</div>`
         return
     }
 
@@ -3513,25 +3715,25 @@ function ordinal_compare_render_result(res, fullWalkSteps = null) {
     if (res.status === "ok") {
         const stepsFmt = ordinal_compare_format_bigint(res.steps)
         const unit = res.steps === 1n ? "step" : "steps"
-        const startPct = ordinal_walk_lngi_percent(res.start)
-        const targetPct = ordinal_walk_lngi_percent(res.target)
-        const landedPct = res.skippedTarget ? ordinal_walk_lngi_percent(res.effectiveTarget) : targetPct
-        const shareText = ordinal_compare_share_text(res.steps, fullWalkSteps)
+        const startPct = ordinal_walk_lngi_percent(res.start, cap)
+        const targetPct = ordinal_walk_lngi_percent(res.target, cap)
+        const landedPct = res.skippedTarget ? ordinal_walk_lngi_percent(res.effectiveTarget, cap) : targetPct
+        const shareText = ordinal_compare_share_text(res.steps, fullWalkSteps, "Walk share", capStr)
         let rowsHtml =
-            ordinal_compare_seq_row_html("Start", res.start, startPct) +
-            ordinal_compare_seq_row_html("Target", res.target, targetPct)
+            ordinal_compare_seq_row_html("Start", res.start, startPct, capStr) +
+            ordinal_compare_seq_row_html("Target", res.target, targetPct, capStr)
         if (res.skippedTarget) {
-            rowsHtml += ordinal_compare_seq_row_html("Lands on", res.effectiveTarget, landedPct)
+            rowsHtml += ordinal_compare_seq_row_html("Lands on", res.effectiveTarget, landedPct, capStr)
         }
         let html =
             `<div class="compare-result-header">` +
             `<div class="compare-result-steps">${stepsFmt} ${unit}</div>` +
-            `<div class="compare-result-meta">Maximum terms: ${res.maxTerms}, Base: ${res.base}</div>` +
+            `<div class="compare-result-meta">Maximum terms: ${res.maxTerms}, Base: ${res.base}${sumMeta}</div>` +
             `</div>` +
             `<div class="compare-result-grid">${rowsHtml}</div>` +
-            ordinal_compare_progress_bar_html(startPct, landedPct, shareText)
+            ordinal_compare_progress_bar_html(startPct, landedPct, shareText, capStr)
         if (res.skippedTarget) {
-            html += `<div class="compare-result-note">Note: ${ordinal_compare_escape(res.target)} is skipped under Maximum terms ${res.maxTerms}, Base ${res.base} (auto-maximizes to ${ordinal_compare_escape(res.effectiveTarget)}). This is the number of steps to reach &ge; ${ordinal_compare_escape(res.target)} (landing on ${ordinal_compare_escape(res.effectiveTarget)}).</div>`
+            html += `<div class="compare-result-note">Note: ${ordinal_compare_escape(res.target)} is skipped under Maximum terms ${res.maxTerms}, Base ${res.base}${sumMeta} (auto-maximizes to ${ordinal_compare_escape(res.effectiveTarget)}). This is the number of steps to reach &ge; ${ordinal_compare_escape(res.target)} (landing on ${ordinal_compare_escape(res.effectiveTarget)}).</div>`
         }
         html +=
             `<div class="compare-result-actions">` +
@@ -3546,24 +3748,27 @@ function ordinal_compare_render_advance_result(res, fullWalkSteps = null) {
     if (!resultEl) return
     if (ordinal_compare_render_validation_error(res)) return
 
-    const startPct = ordinal_walk_lngi_percent(res.start)
-    const endPct = ordinal_walk_lngi_percent(res.result)
+    const cap = res && res.maxSum != null ? [1, res.maxSum - 1] : ORDINAL_WALK_CAP
+    const capStr = cap.join(",")
+    const sumMeta = res && res.maxSum != null ? `, Max sum: ${res.maxSum} (limit ${capStr})` : ""
+    const startPct = ordinal_walk_lngi_percent(res.start, cap)
+    const endPct = ordinal_walk_lngi_percent(res.result, cap)
 
     if (res.status === "ok") {
         const stepsFmt = ordinal_compare_format_bigint(res.steps)
         const unit = res.steps === 1n ? "step" : "steps"
-        const sharePrefix = res.start === "1,1" ? `Position on 1,1 → ${ORDINAL_WALK_CAP_STR}` : "Step span"
-        const shareText = res.steps > 0n ? ordinal_compare_share_text(res.steps, fullWalkSteps, sharePrefix) : ""
+        const sharePrefix = res.start === "1,1" ? `Position on 1,1 → ${capStr}` : "Step span"
+        const shareText = res.steps > 0n ? ordinal_compare_share_text(res.steps, fullWalkSteps, sharePrefix, capStr) : ""
         const html =
             `<div class="compare-result-header">` +
             `<div class="compare-result-steps">${ordinal_compare_escape(res.result)}</div>` +
-            `<div class="compare-result-meta">After +${stepsFmt} ${unit} (Maximum terms: ${res.maxTerms}, Base: ${res.base})</div>` +
+            `<div class="compare-result-meta">After +${stepsFmt} ${unit} (Maximum terms: ${res.maxTerms}, Base: ${res.base}${sumMeta})</div>` +
             `</div>` +
             `<div class="compare-result-grid">` +
-            ordinal_compare_seq_row_html("Start", res.start, startPct) +
-            ordinal_compare_seq_row_html("Result", res.result, endPct) +
+            ordinal_compare_seq_row_html("Start", res.start, startPct, capStr) +
+            ordinal_compare_seq_row_html("Result", res.result, endPct, capStr) +
             `</div>` +
-            ordinal_compare_progress_bar_html(startPct, endPct, shareText) +
+            ordinal_compare_progress_bar_html(startPct, endPct, shareText, capStr) +
             `<div class="compare-result-actions">` +
             `<button type="button" class="compare-helper-btn" onclick="ordinal_compare_open_in_analyzer('${res.result}')">Open ${ordinal_compare_escape(res.result)} in Analyzer</button>` +
             `</div>`
@@ -3576,52 +3781,54 @@ function ordinal_compare_render_advance_result(res, fullWalkSteps = null) {
         const reqFmt = ordinal_compare_format_bigint(res.steps)
         const overFmt = ordinal_compare_format_bigint(res.steps - res.stepsToCap)
         const unit = res.stepsToCap === 1n ? "step" : "steps"
-        const shareText = res.stepsToCap > 0n ? ordinal_compare_share_text(res.stepsToCap, fullWalkSteps) : ""
+        const shareText = res.stepsToCap > 0n ? ordinal_compare_share_text(res.stepsToCap, fullWalkSteps, "Walk share", capStr) : ""
         const html =
             `<div class="compare-result-header">` +
-            `<div class="compare-result-steps">${ORDINAL_WALK_CAP_STR} (walk limit reached)</div>` +
-            `<div class="compare-result-meta">Maximum terms: ${res.maxTerms}, Base: ${res.base}</div>` +
+            `<div class="compare-result-steps">${capStr} (walk limit reached)</div>` +
+            `<div class="compare-result-meta">Maximum terms: ${res.maxTerms}, Base: ${res.base}${sumMeta}</div>` +
             `</div>` +
             `<div class="compare-result-grid">` +
-            ordinal_compare_seq_row_html("Start", res.start, startPct) +
-            ordinal_compare_seq_row_html("Cap", ORDINAL_WALK_CAP_STR, 100) +
+            ordinal_compare_seq_row_html("Start", res.start, startPct, capStr) +
+            ordinal_compare_seq_row_html("Cap", capStr, 100, capStr) +
             `</div>` +
-            ordinal_compare_progress_bar_html(startPct, 100, shareText) +
-            `<div class="compare-result-note">Walk reaches the limit ${ORDINAL_WALK_CAP_STR} after ${capFmt} ${unit} (+${reqFmt} requested exceeds ${ORDINAL_WALK_CAP_STR} by ${overFmt} ${res.steps - res.stepsToCap === 1n ? "step" : "steps"}).</div>` +
+            ordinal_compare_progress_bar_html(startPct, 100, shareText, capStr) +
+            `<div class="compare-result-note">Walk reaches the limit ${capStr} after ${capFmt} ${unit} (+${reqFmt} requested exceeds ${capStr} by ${overFmt} ${res.steps - res.stepsToCap === 1n ? "step" : "steps"}).</div>` +
             `<div class="compare-result-actions">` +
-            `<button type="button" class="compare-helper-btn" onclick="ordinal_compare_open_in_analyzer('${ORDINAL_WALK_CAP_STR}')">Open ${ORDINAL_WALK_CAP_STR} in Analyzer</button>` +
+            `<button type="button" class="compare-helper-btn" onclick="ordinal_compare_open_in_analyzer('${capStr}')">Open ${capStr} in Analyzer</button>` +
             `</div>`
         resultEl.innerHTML = html
     }
 }
 
-//Non-blocking background computation of the full 1,1 -> 1,10 step count so the
+//Non-blocking background computation of the full 1,1 -> cap step count so the
 //result can show exact walk share without slowing down the main answer.
 function ordinal_compare_fill_full_share(res, mode, jobId) {
     if (!res || (res.status !== "ok" && res.status !== "exceeds_cap")) return
-    const cache = ordinal_walk_get_engine_cache(res.maxTerms, res.base)
+    const maxSum = res.maxSum ?? null
+    const capStr = maxSum !== null ? `1,${maxSum - 1}` : ORDINAL_WALK_CAP_STR
+    const cache = ordinal_walk_get_engine_cache(res.maxTerms, res.base, capStr, maxSum)
     const stepsNum = res.status === "exceeds_cap" ? res.stepsToCap : res.steps
     const prefixLabel = (mode === "advance" && res.status === "ok" && res.start === "1,1")
-        ? `Position on 1,1 → ${ORDINAL_WALK_CAP_STR}`
+        ? `Position on 1,1 → ${capStr}`
         : (mode === "advance" ? "Step span" : "Walk share")
 
-    //If the query itself already computed 1,1 -> 1,10, record it directly.
-    if (res.start === "1,1" && (res.effectiveTarget === ORDINAL_WALK_CAP_STR || res.result === ORDINAL_WALK_CAP_STR)) {
+    //If the query itself already computed 1,1 -> cap, record it directly.
+    if (res.start === "1,1" && (res.effectiveTarget === capStr || res.result === capStr)) {
         cache.fullWalkSteps = stepsNum
         const slot = document.getElementById("compare_share_slot")
-        if (slot && stepsNum > 0n) slot.textContent = ordinal_compare_share_text(stepsNum, cache.fullWalkSteps, prefixLabel)
+        if (slot && stepsNum > 0n) slot.textContent = ordinal_compare_share_text(stepsNum, cache.fullWalkSteps, prefixLabel, capStr)
         return
     }
     if (stepsNum === 0n) return
 
     if (cache.fullWalkSteps !== null) {
         const slot = document.getElementById("compare_share_slot")
-        if (slot) slot.textContent = ordinal_compare_share_text(stepsNum, cache.fullWalkSteps, prefixLabel)
+        if (slot) slot.textContent = ordinal_compare_share_text(stepsNum, cache.fullWalkSteps, prefixLabel, capStr)
         return
     }
     if (cache.fullWalkSkipped) return
 
-    const fullCounter = ordinal_walk_create_counter("1,1", ORDINAL_WALK_CAP_STR, res.maxTerms, res.base, cache.memo)
+    const fullCounter = ordinal_walk_create_counter("1,1", capStr, res.maxTerms, res.base, cache.memo, maxSum)
     const AUTO_SHARE_BUDGET = 250000
     let shareCpuMs = 0
     let shareStarted = ordinal_walk_now()
@@ -3630,7 +3837,7 @@ function ordinal_compare_fill_full_share(res, mode, jobId) {
     if (first.done && first.result && first.result.status === "ok") {
         cache.fullWalkSteps = first.result.steps
         const slot = document.getElementById("compare_share_slot")
-        if (slot) slot.textContent = ordinal_compare_share_text(stepsNum, cache.fullWalkSteps, prefixLabel)
+        if (slot) slot.textContent = ordinal_compare_share_text(stepsNum, cache.fullWalkSteps, prefixLabel, capStr)
         return
     }
     if (typeof setTimeout !== "function") return
@@ -3647,7 +3854,7 @@ function ordinal_compare_fill_full_share(res, mode, jobId) {
             ordinal_compare_share_timer = null
             cache.fullWalkSteps = tick.result.steps
             const slot = document.getElementById("compare_share_slot")
-            if (slot) slot.textContent = ordinal_compare_share_text(stepsNum, cache.fullWalkSteps, prefixLabel)
+            if (slot) slot.textContent = ordinal_compare_share_text(stepsNum, cache.fullWalkSteps, prefixLabel, capStr)
             return
         }
         if (tick.work >= AUTO_SHARE_BUDGET || shareCpuMs >= 40) {
@@ -3713,25 +3920,29 @@ function ordinal_compare_run() {
     const maxVal = maxEl ? maxEl.value : ""
     const baseVal = baseEl ? baseEl.value : ""
 
+    const isSum = ordinal_compare_limit_mode() === "sum"
+    const maxSum = isSum ? ordinal_compare_max_sum() : null
+    const capStr = isSum ? `1,${maxSum - 1}` : ORDINAL_WALK_CAP_STR
+
     if (mode === "tracker") {
         const termEl = document.getElementById("compare_term")
         const afterEl = document.getElementById("compare_tracker_after")
         const increasingEl = document.getElementById("compare_tracker_increasing")
         return ordinal_term_tracker_run(jobId, termEl ? termEl.value : "", maxVal, baseVal,
-            afterEl ? afterEl.value : "", !!(increasingEl && increasingEl.checked))
+            afterEl ? afterEl.value : "", !!(increasingEl && increasingEl.checked), maxSum)
     }
 
     const effMax = Math.floor(Number(maxVal))
     const effBase = Math.floor(Number(baseVal))
     const cache = (isFinite(effMax) && effMax >= 2 && isFinite(effBase) && effBase >= 2)
-        ? ordinal_walk_get_engine_cache(effMax, effBase)
+        ? ordinal_walk_get_engine_cache(effMax, effBase, capStr, maxSum)
         : null
     const sharedMemo = cache ? cache.memo : null
 
     const startedAt = ordinal_walk_now()
     const worker = mode === "advance"
-        ? ordinal_walk_create_advancer(startVal, stepsVal, maxVal, baseVal, sharedMemo)
-        : ordinal_walk_create_counter(startVal, targetVal, maxVal, baseVal, sharedMemo)
+        ? ordinal_walk_create_advancer(startVal, stepsVal, maxVal, baseVal, sharedMemo, null, maxSum)
+        : ordinal_walk_create_counter(startVal, targetVal, maxVal, baseVal, sharedMemo, maxSum)
 
     function finish(res) {
         const fullSteps = cache ? cache.fullWalkSteps : null
@@ -3805,7 +4016,7 @@ function ordinal_compare_run() {
     return null
 }
 
-for (const compareInputId of ["compare_start", "compare_target", "compare_steps", "compare_term", "compare_tracker_after", "compare_tracker_increasing", "compare_max_terms", "compare_base"]) {
+for (const compareInputId of ["compare_start", "compare_target", "compare_steps", "compare_term", "compare_tracker_after", "compare_tracker_increasing", "compare_max_terms", "compare_base", "compare_max_sum"]) {
     const el = document.getElementById(compareInputId)
     if (!el) continue
     el.addEventListener("keydown", e => {
@@ -3815,7 +4026,11 @@ for (const compareInputId of ["compare_start", "compare_target", "compare_steps"
         if (ordinal_compare_timer !== null || ordinal_compare_share_timer !== null) {
             ordinal_compare_cancel(false)
         }
-        if (compareInputId === "compare_start" || compareInputId === "compare_target") {
+        if (compareInputId === "compare_max_sum") {
+            ordinal_compare_limit_mode_update_ui()
+            try { localStorage.setItem("lngi_compare_max_sum", String(ordinal_compare_max_sum())) } catch (e) {}
+        }
+        if (compareInputId === "compare_start" || compareInputId === "compare_target" || compareInputId === "compare_max_sum") {
             ordinal_compare_update_previews()
         }
     })
@@ -3828,6 +4043,13 @@ if (ordinalCompareSpeedEl) ordinalCompareSpeedEl.addEventListener("change", () =
 })
 
 window.addEventListener("DOMContentLoaded", () => {
+    const limitModeEl = document.getElementById("compare_limit_mode")
+    const savedLimitMode = localStorage.getItem("lngi_compare_limit_mode")
+    if (limitModeEl && (savedLimitMode === "normal" || savedLimitMode === "sum")) limitModeEl.value = savedLimitMode
+    const maxSumEl = document.getElementById("compare_max_sum")
+    const savedMaxSum = localStorage.getItem("lngi_compare_max_sum")
+    if (maxSumEl && savedMaxSum !== null && savedMaxSum !== "") maxSumEl.value = savedMaxSum
+    ordinal_compare_limit_mode_update_ui()
     ordinal_compare_update_previews()
 })
 

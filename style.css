@@ -683,12 +683,23 @@ h2 {
 #compare_max_terms,
 #compare_base,
 #compare_speed,
+#compare_max_sum,
 #y_compare_max_terms,
 #y_compare_base,
 #y_compare_speed,
 #y_analyzer_max_terms,
 #y_analyzer_base {
     width: 5em;
+}
+
+#compare_max_sum_wrap[hidden] {
+    display: none;
+}
+
+#compare_max_sum_wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45em;
 }
 
 #compare_run,

@@ -268,6 +268,16 @@
                 <p id="compare_tracker_help" class="compare-help">Find the first reachable sequence containing this term, starting at 1,1 if Start after is blank (1,2 with strictly increasing only). Otherwise search strictly after that standard sequence, even if the boundary is not increasing. When checked, every term must be greater than the previous term; unchecked includes non-increasing sequences. The search stops at 1,10 and may take time.</p>
             </div>
             <div class="compare-settings">
+                <label for="compare_limit_mode">Limit mode:</label>
+                <select id="compare_limit_mode" onchange="ordinal_compare_limit_mode_changed()">
+                    <option value="normal">Normal (1,10)</option>
+                    <option value="sum">Sum (1,x-1)</option>
+                </select>
+                <span id="compare_max_sum_wrap" hidden>
+                    <label for="compare_max_sum">Max sum (x):</label>
+                    <input id="compare_max_sum" type="number" min="2" step="1" value="3"
+                        title="Maximum sum x of all terms in a sequence (at least 2). Sequences are valid only when their term sum is at most x, and the walk limit is 1,x-1.">
+                </span>
                 <label for="compare_max_terms">Maximum terms:</label>
                 <input id="compare_max_terms" type="number" min="2" step="1" value="10"
                     title="Maximum number of ω-Y terms per +1 step (at least 2).">

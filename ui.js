@@ -276,6 +276,8 @@ function saveAllSettings() {
         compare_tracker_after: document.getElementById("compare_tracker_after") ? document.getElementById("compare_tracker_after").value : "",
         compare_tracker_increasing: !!(document.getElementById("compare_tracker_increasing") && document.getElementById("compare_tracker_increasing").checked),
         compare_speed: normalizeCompareSpeed(document.getElementById("compare_speed") ? document.getElementById("compare_speed").value : 1),
+        compare_limit_mode: (document.getElementById("compare_limit_mode") && document.getElementById("compare_limit_mode").value === "sum") ? "sum" : "normal",
+        compare_max_sum: document.getElementById("compare_max_sum") ? Number(document.getElementById("compare_max_sum").value) : 3,
         compare_max_terms: document.getElementById("compare_max_terms") && Number(document.getElementById("compare_max_terms").value) >= 2
             ? Math.floor(Number(document.getElementById("compare_max_terms").value)) : 10,
         compare_base: document.getElementById("compare_base") && Number(document.getElementById("compare_base").value) >= 2
@@ -378,6 +380,13 @@ function loadAllSettings() {
         setVal("compare_tracker_after", settings.compare_tracker_after);
         setCheck("compare_tracker_increasing", settings.compare_tracker_increasing === true);
         setVal("compare_speed", normalizeCompareSpeed(settings.compare_speed));
+        if (settings.compare_limit_mode === "normal" || settings.compare_limit_mode === "sum") {
+            setVal("compare_limit_mode", settings.compare_limit_mode);
+        }
+        setVal("compare_max_sum", settings.compare_max_sum);
+        if (typeof ordinal_compare_limit_mode_update_ui === "function") {
+            ordinal_compare_limit_mode_update_ui();
+        }
         setVal("compare_max_terms", settings.compare_max_terms);
         setVal("compare_base", settings.compare_base);
         if (typeof ordinal_compare_set_mode === "function" && (settings.compare_mode === "count" || settings.compare_mode === "advance" || settings.compare_mode === "tracker")) {
@@ -415,7 +424,7 @@ function attachAutoSaveListeners() {
     const selectorIds = [
         "font_family", "font_size", "compress_bms", "format_cOCF",
         "Y_Terms", "BMS_Terms", "search_input_mode", "ordinal_limit_mode", "ordinal_max_sum", "ordinal_walk_max_terms", "ordinal_walk_base",
-        "compare_start", "compare_target", "compare_steps", "compare_term", "compare_tracker_after", "compare_tracker_increasing", "compare_max_terms", "compare_base", "compare_speed",
+        "compare_start", "compare_target", "compare_steps", "compare_term", "compare_tracker_after", "compare_tracker_increasing", "compare_limit_mode", "compare_max_sum", "compare_max_terms", "compare_base", "compare_speed",
         "y_compare_start", "y_compare_target", "y_compare_steps", "y_compare_max_terms", "y_compare_base", "y_compare_speed",
         "y_analyzer_input", "y_analyzer_max_terms", "y_analyzer_base", "y_analyzer_notation",
         "Scratch_bar_height",

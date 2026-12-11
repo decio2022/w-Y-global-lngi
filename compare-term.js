@@ -61,12 +61,14 @@ function ordinal_term_child_state(parent, value) {
 // Array form of the same bounded maximization used by Compare. The tracker
 // invokes it for many nearby standard prefixes; retaining FS results as arrays
 // avoids repeatedly parsing the same expansion in comparisons.
-function ordinal_term_maximize(input, base, max, getFs) {
-    const cap = ORDINAL_WALK_CAP
+function ordinal_term_maximize(input, base, max, getFs, cap = ORDINAL_WALK_CAP, maxSum = null) {
     let cur = input.slice()
     if (ordinal_walk_arr_cmp(cur, cap) >= 0) return cap.slice()
     for (let iter = 0; iter < 64; iter++) {
         let next = cur.length > max ? maximizeordinal_terms(cur, max, cap) : cur
+        if (maxSum !== null && ordinal_sequence_sum(next) > BigInt(maxSum)) {
+            next = maximizeordinal_sum(next, maxSum, cap)
+        }
         const ord = next
         let hi = cap.slice(), guard = 0
         while (ordinal_walk_arr_cmp(ord, hi) < 0 && guard++ < 10000) {
@@ -102,6 +104,9 @@ function ordinal_term_maximize(input, base, max, getFs) {
         }
         next = hi
         if (next.length > max) next = maximizeordinal_terms(next, max, cap)
+        if (maxSum !== null && ordinal_sequence_sum(next) > BigInt(maxSum)) {
+            next = maximizeordinal_sum(next, maxSum, cap)
+        }
         if (ordinal_walk_arr_cmp(next, cur) === 0) return cur
         cur = next
     }
@@ -130,12 +135,20 @@ function ordinal_term_cache_state(key, state) {
     ordinal_term_prefix_cache_bytes += bytes
 }
 
-function ordinal_term_tracker_create_worker(rawTerm, rawMax, rawBase, rawAfter = "", increasingOnly = false) {
+function ordinal_term_tracker_create_worker(rawTerm, rawMax, rawBase, rawAfter = "", increasingOnly = false, maxSum = null) {
     const text = String(rawTerm ?? "").trim()
     const term = /^\d+$/.test(text) ? Number(text) : NaN
     const max = Number(rawMax), base = Number(rawBase)
+    let effMaxSum = null
+    if (maxSum !== null && maxSum !== undefined) {
+        const n = Math.floor(Number(maxSum))
+        effMaxSum = isFinite(n) && n >= 2 ? Math.min(Number.MAX_SAFE_INTEGER, n) : NaN
+    }
+    const cap = Number.isSafeInteger(effMaxSum) ? [1, effMaxSum - 1] : ORDINAL_WALK_CAP
+    const capStr = cap.join(",")
     const afterText = String(rawAfter ?? "").trim()
-    const after = afterText ? ordinal_walk_parse_sequence(afterText) : null
+    const afterOpts = Number.isSafeInteger(effMaxSum) ? { cap, maxSum: effMaxSum } : null
+    const after = afterText ? ordinal_walk_parse_sequence(afterText, null, afterOpts) : null
     let result = null, work = 0, candidates = 0, current = increasingOnly ? [1, 2] : [1, 1]
     if (!Number.isSafeInteger(term) || term < 1)
         result = { status: "error", message: "Enter a positive safe-integer term." }
@@ -143,14 +156,18 @@ function ordinal_term_tracker_create_worker(rawTerm, rawMax, rawBase, rawAfter =
         result = { status: "error", message: "Maximum terms must be an integer of at least 2." }
     else if (!Number.isSafeInteger(base) || base < 2)
         result = { status: "error", message: "Base must be an integer of at least 2." }
+    else if (effMaxSum !== null && !Number.isSafeInteger(effMaxSum))
+        result = { status: "error", message: "Max sum must be an integer of at least 2." }
     else if (after && !after.ok)
         result = { status: "error", message: after.reason === "above_cap"
-            ? `Start-after sequence exceeds the walk limit ${ORDINAL_WALK_CAP_STR}.`
-            : "Start-after must be a standard sequence of positive safe integers at or below the walk limit." }
+            ? `Start-after sequence exceeds the walk limit ${capStr}.`
+            : after.reason === "above_sum"
+              ? `Start-after sequence exceeds max sum ${effMaxSum} (limit ${capStr}).`
+              : "Start-after must be a standard sequence of positive safe integers at or below the walk limit." }
     const lower = after && after.ok ? after.arr : null
     const afterSeq = after && after.ok ? after.seq : null
-    if (!result && lower && ordinal_walk_arr_cmp(lower, ORDINAL_WALK_CAP) === 0)
-        result = { status: "not_found", term, maxTerms: max, base, after: afterSeq }
+    if (!result && lower && ordinal_walk_arr_cmp(lower, cap) === 0)
+        result = { status: "not_found", term, maxTerms: max, base, after: afterSeq, maxSum: effMaxSum, capStr }
     // Nearby prefixes repeatedly descend through the same fundamental
     // sequences during maximization. Cache only complete, modest-sized FS
     // strings locally to this job; never share partial work or settings.
@@ -173,7 +190,7 @@ function ordinal_term_tracker_create_worker(rawTerm, rawMax, rawBase, rawAfter =
     const rootCanSkip = max === 2 && term !== 1
     const stack = result ? [] : [{ prefix: [1],
         next: rootCanSkip && rootNext <= term ? term : rootNext,
-        upper: rootCanSkip ? Math.min(ORDINAL_WALK_CAP[1], term) : ORDINAL_WALK_CAP[1] }]
+        upper: rootCanSkip ? Math.min(cap[1], term) : cap[1] }]
     return {
         engine: "ordered prefix search",
         step(budget = 256, deadline = Infinity) {
@@ -182,7 +199,7 @@ function ordinal_term_tracker_create_worker(rawTerm, rawMax, rawBase, rawAfter =
                 while (!result && used < budget && ordinal_walk_now() < deadline) {
                     const frame = stack[stack.length - 1]
                     if (!frame) {
-                        result = { status: "not_found", term, maxTerms: max, base, after: afterSeq }
+                        result = { status: "not_found", term, maxTerms: max, base, after: afterSeq, maxSum: effMaxSum, capStr }
                         break
                     }
                     if (frame.next > frame.upper) { stack.pop(); used++; work++; continue }
@@ -190,6 +207,8 @@ function ordinal_term_tracker_create_worker(rawTerm, rawMax, rawBase, rawAfter =
                     const prefix = frame.prefix.concat(value)
                     current = prefix
                     used++; work++; candidates++
+                    const prefixSum = effMaxSum !== null ? ordinal_sequence_sum(prefix) : 0n
+                    if (effMaxSum !== null && prefixSum > BigInt(effMaxSum)) continue
                     const relation = lower ? ordinal_walk_arr_cmp(prefix, lower) : 1
                     const containsLower = lower && prefix.length <= lower.length &&
                         prefix.every((value, i) => value === lower[i])
@@ -205,14 +224,14 @@ function ordinal_term_tracker_create_worker(rawTerm, rawMax, rawBase, rawAfter =
                     // reachability checks for non-matches. This may visit extra
                     // standard prefixes but never skips a possible match. A
                     // matching prefix is still checked with exact maximization.
-                    if (matches || base < max) {
-                        const rounded = ordinal_term_maximize(prefix, base, max, cachedFs) ??
-                            maximizeordinal(prefix, base, max).split(",").map(Number)
+                    if (matches || base < max || effMaxSum !== null) {
+                        const rounded = ordinal_term_maximize(prefix, base, max, cachedFs, cap, effMaxSum) ??
+                            maximizeordinal(prefix, base, max, cap, ordinal_walk_fs, effMaxSum).split(",").map(Number)
                         if (!rounded.every(Number.isSafeInteger) || ordinal_walk_arr_cmp(rounded, prefix) < 0)
                             throw new Error("Could not safely maximize a candidate prefix.")
                         const fixed = ordinal_walk_arr_cmp(rounded, prefix) === 0
                         if (fixed && matches) {
-                            result = { status: "ok", term, sequence: prefix.join(","), maxTerms: max, base, after: afterSeq }
+                            result = { status: "ok", term, sequence: prefix.join(","), maxTerms: max, base, after: afterSeq, maxSum: effMaxSum, capStr }
                             break
                         }
                         // Only prune when maximization passes the whole subtree.
@@ -220,7 +239,7 @@ function ordinal_term_tracker_create_worker(rawTerm, rawMax, rawBase, rawAfter =
                             prefix.every((value, i) => rounded[i] === value)
                         if (!fixed && !inside) continue
                     }
-                    if (prefix.length >= max || ordinal_walk_arr_cmp(prefix, ORDINAL_WALK_CAP) >= 0) continue
+                    if (prefix.length >= max || (effMaxSum !== null && prefixSum >= BigInt(effMaxSum)) || ordinal_walk_arr_cmp(prefix, cap) >= 0) continue
                     // No safe strictly larger child can follow MAX_SAFE_INTEGER.
                     if (increasingOnly && value === Number.MAX_SAFE_INTEGER) continue
                     const key = prefix.join(',')
@@ -232,6 +251,10 @@ function ordinal_term_tracker_create_worker(rawTerm, rawMax, rawBase, rawAfter =
                     let next = Math.max(increasingOnly ? value + 1 : 1,
                         containsLower && prefix.length < lower.length ? lower[prefix.length] : 1)
                     let upper = state.bound
+                    if (effMaxSum !== null) {
+                        const remSum = BigInt(effMaxSum) - prefixSum
+                        if (remSum < BigInt(upper)) upper = Number(remSum)
+                    }
                     // At the length limit, a prefix without the wanted term
                     // can match only when its final child equals that term.
                     // Other children have no descendants and can be skipped.
@@ -247,18 +270,22 @@ function ordinal_term_tracker_create_worker(rawTerm, rawMax, rawBase, rawAfter =
     }
 }
 
-function ordinal_term_copy_analyzer(errorId = "compare_result") {
+function ordinal_term_copy_analyzer(errorId = "compare_result", parseOpts = null) {
     ordinal_compare_cancel(false)
     const input = document.getElementById("search_input")
     const raw = typeof ordinal_analyzer_wy_input === "function"
         ? ordinal_analyzer_wy_input()
         : (input ? input.value : "")
-    const parsed = ordinal_walk_parse_sequence(raw)
+    const opts = parseOpts || (typeof ordinal_compare_parse_opts === "function" ? ordinal_compare_parse_opts() : null)
+    const capStr = opts && opts.cap ? opts.cap.join(",") : ORDINAL_WALK_CAP_STR
+    const parsed = ordinal_walk_parse_sequence(raw, null, opts)
     if (!parsed.ok) {
         const message = document.getElementById(errorId)
         if (message) message.textContent = parsed.reason === "above_cap"
-            ? `Analyzer sequence exceeds the walk limit ${ORDINAL_WALK_CAP_STR}.`
-            : "Enter a standard Analyzer sequence before starting Term Tracker."
+            ? `Analyzer sequence exceeds the walk limit ${capStr}.`
+            : parsed.reason === "above_sum"
+              ? `Analyzer sequence exceeds max sum ${parsed.maxSum} (limit ${capStr}).`
+              : "Enter a standard Analyzer sequence before starting Term Tracker."
         return false
     }
     const after = document.getElementById("compare_tracker_after")
@@ -268,30 +295,35 @@ function ordinal_term_copy_analyzer(errorId = "compare_result") {
 }
 
 function ordinal_term_open_after_analyzer() {
-    if (!ordinal_term_copy_analyzer("search_result")) return
+    const analyzerOpts = (typeof ordinal_limit_mode === "function" && ordinal_limit_mode() === "sum")
+        ? { cap: [1, ordinal_walk_max_sum() - 1], maxSum: ordinal_walk_max_sum() }
+        : null
+    if (!ordinal_term_copy_analyzer("search_result", analyzerOpts)) return
     ordinal_compare_sync_analyzer()
     ordinal_compare_set_mode("tracker")
     if (typeof update_page === "function") { page = 8; update_page() }
 }
 
-function ordinal_term_tracker_run(jobId, term, max, base, after = "", increasingOnly = false) {
+function ordinal_term_tracker_run(jobId, term, max, base, after = "", increasingOnly = false, maxSum = null) {
     const output = document.getElementById("compare_result")
     const started = ordinal_walk_now()
-    const worker = ordinal_term_tracker_create_worker(term, max, base, after, increasingOnly)
+    const worker = ordinal_term_tracker_create_worker(term, max, base, after, increasingOnly, maxSum)
     function finish(res, tick) {
         if (!output) return
+        const capStr = res.capStr || ORDINAL_WALK_CAP_STR
+        const sumMeta = res.maxSum != null ? `, Max sum: ${res.maxSum} (limit ${capStr})` : ""
         if (res.status === "error") {
             output.innerHTML = `<div class="compare-result-error">${ordinal_compare_escape(res.message)}</div>`
         } else if (res.status === "not_found") {
             const range = res.after ? `after ${ordinal_compare_escape(res.after)}` : `from ${increasingOnly ? "1,2" : "1,1"}`
             const walk = increasingOnly ? "strictly increasing walk" : "walk"
-            output.innerHTML = `<div class="compare-result-note">Term ${res.term} does not occur in the ${walk} ${range} through ${ORDINAL_WALK_CAP_STR} with Maximum terms ${res.maxTerms} and Base ${res.base}.</div>`
+            output.innerHTML = `<div class="compare-result-note">Term ${res.term} does not occur in the ${walk} ${range} through ${capStr} with Maximum terms ${res.maxTerms} and Base ${res.base}${sumMeta}.</div>`
         } else {
             const seq = ordinal_compare_escape(res.sequence)
             const range = res.after ? `after ${ordinal_compare_escape(res.after)}` : `starting at ${increasingOnly ? "1,2" : "1,1"}`
             const kind = increasingOnly ? "strictly increasing sequence" : "sequence"
             output.innerHTML = `<div class="compare-result-header"><div class="compare-result-steps">${seq}</div>` +
-                `<div class="compare-result-meta">First reachable ${kind} containing ${res.term}, ${range} (Maximum terms: ${res.maxTerms}, Base: ${res.base}).</div></div>` +
+                `<div class="compare-result-meta">First reachable ${kind} containing ${res.term}, ${range} (Maximum terms: ${res.maxTerms}, Base: ${res.base}${sumMeta}).</div></div>` +
                 `<div class="compare-result-actions"><button type="button" class="compare-helper-btn" onclick="ordinal_compare_open_in_analyzer('${seq}')">Open ${seq} in Analyzer</button></div>`
         }
         if (res.status !== "error") {
