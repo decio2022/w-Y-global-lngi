@@ -1,0 +1,214 @@
+// Run with: node --test tests/analyzer-sum-mode.test.cjs
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const { run, context, element } = require('./helpers/compare-app.cjs');
+
+function resetAnalyzerDefaults() {
+    element('search_input_mode').value = 'wY';
+    run('search_input_mode_update_ui()');
+    element('ordinal_limit_mode').value = 'normal';
+    element('ordinal_max_sum').value = '3';
+    run('ordinal_limit_mode_update_ui()');
+    element('ordinal_walk_max_terms').value = '10';
+    element('ordinal_walk_base').value = '3';
+    run('ordinal_walk_restart = false; clicks = 0;');
+}
+
+test('Analyzer tab ships limit mode selector, max sum input, and sum readout while keeping 1,10 default', () => {
+    const html = fs.readFileSync(path.join(__dirname, '..', 'main.html'), 'utf8');
+    assert.match(html, /id="ordinal_walk_ceiling">Walk limit: <strong>1,10<\/strong><\/span>/);
+    assert.match(html, /<select id="ordinal_limit_mode" onchange="ordinal_limit_mode_changed\(\)">/);
+    assert.match(html, /<option value="normal">Normal \(1,10\)<\/option>/);
+    assert.match(html, /<option value="sum">Sum \(1,x-1\)<\/option>/);
+    assert.match(html, /<input id="ordinal_max_sum" type="number" min="2" step="1" value="3"/);
+    assert.match(html, /id="ordinal_sum_result"/);
+});
+
+test('Analyzer computes and displays term sum in Normal mode and BMS mode without overflow', () => {
+    resetAnalyzerDefaults();
+
+    element('search_input').value = '1,2,4';
+    run('search_time()');
+    assert.equal(element('ordinal_sum_result').textContent, 'Sum: 1 + 2 + 4 = 7');
+
+    element('search_input').value = '1';
+    run('search_time()');
+    assert.equal(element('ordinal_sum_result').textContent, 'Sum: 1');
+
+    // Exact BigInt sum beyond Number.MAX_SAFE_INTEGER
+    element('search_input').value = '1,9007199254740991';
+    run('search_time()');
+    assert.equal(
+        element('ordinal_sum_result').textContent,
+        'Sum: 1 + 9007199254740991 = 9,007,199,254,740,992'
+    );
+
+    // Invalid or non-standard input clears the sum readout
+    element('search_input').value = '1,3,20';
+    run('search_time()');
+    assert.equal(element('search_result').innerHTML, 'Not standard.');
+    assert.equal(element('ordinal_sum_result').textContent, '');
+
+    // BMS mode displays the sum of the related w-Y sequence
+    element('search_input_mode').value = 'BMS';
+    run('search_input_mode_changed()');
+    element('search_input').value = '(0,0)(1,1)';
+    run('search_time()');
+    assert.equal(context.searched_ordinal, '1,2,4');
+    assert.equal(element('ordinal_sum_result').textContent, 'Sum: 1 + 2 + 4 = 7');
+});
+
+test('Sum mode validates sequences against sum <= x and rejects sequences exceeding x', () => {
+    resetAnalyzerDefaults();
+    element('ordinal_limit_mode').value = 'sum';
+    element('ordinal_max_sum').value = '3';
+    run('ordinal_limit_mode_changed()');
+
+    assert.equal(element('ordinal_max_sum_wrap').hidden, false);
+    assert.match(element('ordinal_walk_ceiling').innerHTML, /1,2.*max sum 3/);
+
+    for (const seq of ['1', '1,1', '1,1,1', '1,2']) {
+        element('search_input').value = seq;
+        run('ordinal_walk_restart = false; search_time()');
+        assert.ok(context.searched_ordinal !== null, `Expected ${seq} to be valid for x=3`);
+        assert.match(element('ordinal_sum_result').textContent, /\(max sum: 3\)$/);
+    }
+
+    for (const seq of ['1,1,1,1', '1,2,1', '1,3', '1,4']) {
+        element('search_input').value = seq;
+        run('ordinal_walk_restart = false; search_time()');
+        assert.equal(context.searched_ordinal, null, `Expected ${seq} to be rejected for x=3`);
+        assert.match(element('search_result').textContent, /Sum \d+ exceeds max sum 3 \(limit 1,2\)\./);
+        assert.match(element('ordinal_sum_result').textContent, /\(exceeds max sum 3\)$/);
+    }
+});
+
+test('Sum mode +1 walk ends at 1,x-1 for any x >= 2 and wraps back to 1,1', () => {
+    resetAnalyzerDefaults();
+
+    for (const x of [2, 3, 4, 5, 11]) {
+        element('ordinal_limit_mode').value = 'sum';
+        element('ordinal_max_sum').value = String(x);
+        run('ordinal_limit_mode_changed()');
+
+        run('ordinal_plus_one()');
+        assert.equal(element('search_input').value, '1,1');
+
+        const visited = ['1,1'];
+        for (let step = 0; step < 500; step++) {
+            run('ordinal_plus_one()');
+            const cur = element('search_input').value;
+            if (cur === '1,1') break;
+            visited.push(cur);
+            const sum = cur.split(',').map(Number).reduce((a, b) => a + b, 0);
+            assert.ok(sum <= x, `Sum of ${cur} (${sum}) exceeded x=${x}`);
+        }
+
+        assert.equal(visited[visited.length - 1], `1,${x - 1}`);
+        if (x === 3) {
+            assert.deepEqual(visited, ['1,1', '1,1,1', '1,2']);
+        }
+    }
+
+    // Values of x > 11 raise the limit above 1,10 to 1,x-1
+    element('ordinal_limit_mode').value = 'sum';
+    element('ordinal_max_sum').value = '15';
+    run('ordinal_limit_mode_changed()');
+    assert.match(element('ordinal_walk_ceiling').innerHTML, /1,14.*max sum 15/);
+
+    element('search_input').value = '1,13,1';
+    run('ordinal_walk_restart = false; search_time()');
+    assert.equal(context.searched_ordinal, '1,13,1');
+    run('ordinal_plus_one()');
+    assert.equal(element('search_input').value, '1,14');
+    run('ordinal_plus_one()');
+    assert.equal(element('search_input').value, '1,1');
+
+    element('search_input').value = '1,15';
+    run('ordinal_walk_restart = false; search_time()');
+    assert.equal(context.searched_ordinal, null);
+});
+
+test('Sum mode interacts cleanly with BMS mode and max terms', () => {
+    resetAnalyzerDefaults();
+    element('search_input_mode').value = 'BMS';
+    run('search_input_mode_changed()');
+    element('ordinal_limit_mode').value = 'sum';
+    element('ordinal_max_sum').value = '3';
+    run('ordinal_limit_mode_changed()');
+
+    element('search_input').value = '(0)(0)';
+    run('ordinal_walk_restart = false; search_time()');
+    assert.equal(context.searched_ordinal, '1,1');
+    assert.equal(element('ordinal_sum_result').textContent, 'Sum: 1 + 1 = 2 (max sum: 3)');
+
+    run('ordinal_plus_one()');
+    assert.equal(element('search_input').value, '(0)(0)(0)');
+    run('ordinal_plus_one()');
+    assert.equal(element('search_input').value, '(0)(1)');
+    run('ordinal_plus_one()');
+    assert.equal(element('search_input').value, '(0)(0)');
+
+    // BMS sequence whose related w-Y sequence exceeds max sum 3 is rejected
+    element('search_input').value = '(0,0)(1,1)';
+    run('ordinal_walk_restart = false; search_time()');
+    assert.equal(context.searched_ordinal, null);
+    assert.match(element('search_result').textContent, /Sum 7 exceeds max sum 3/);
+});
+
+test('ui.js saves and restores ordinal_limit_mode and ordinal_max_sum cleanly', () => {
+    const els = new Map();
+    const storage = new Map();
+    function el(id) {
+        if (['mile_date', 'mile_month', 'mile_year'].includes(id)) return null;
+        if (!els.has(id)) {
+            els.set(id, {
+                id, value: '', style: {}, hidden: false, checked: false,
+                classList: { toggle() {} },
+                addEventListener() {},
+            });
+        }
+        return els.get(id);
+    }
+    let uiUpdated = 0;
+    const ctx = vm.createContext({
+        console: { log() {}, warn() {}, error() {} }, Date, Math, Number,
+        document: { getElementById: el, querySelector: () => ({ style: {} }), querySelectorAll: () => [], addEventListener() {}, body: { style: {} } },
+        window: { addEventListener() {} },
+        localStorage: { getItem: k => storage.get(k) || null, setItem: (k, v) => storage.set(k, String(v)) },
+        setInterval() {},
+        search_input_mode_update_ui() {},
+        ordinal_limit_mode_update_ui() { uiUpdated++; },
+    });
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'ui.js'), 'utf8'), ctx);
+    el('ordinal_limit_mode').value = 'sum';
+    el('ordinal_max_sum').value = '6';
+    vm.runInContext('saveAllSettings()', ctx);
+    const saved = JSON.parse(storage.get('lngi_app_settings'));
+    assert.equal(saved.ordinal_limit_mode, 'sum');
+    assert.equal(saved.ordinal_max_sum, 6);
+
+    el('ordinal_limit_mode').value = 'normal';
+    el('ordinal_max_sum').value = '3';
+    vm.runInContext('loadAllSettings()', ctx);
+    assert.equal(el('ordinal_limit_mode').value, 'sum');
+    assert.equal(String(el('ordinal_max_sum').value), '6');
+    assert.ok(uiUpdated >= 1);
+});
+
+test('Compare opener resets Sum mode to Normal when opened sequence exceeds maxSum', () => {
+    resetAnalyzerDefaults();
+    element('ordinal_limit_mode').value = 'sum';
+    element('ordinal_max_sum').value = '6';
+    run('ordinal_limit_mode_changed()');
+
+    // Opening a sequence from Compare whose sum exceeds maxSum=6 switches back to normal mode cleanly
+    run('ordinal_compare_open_in_analyzer("1,10")');
+    assert.equal(element('ordinal_limit_mode').value, 'normal');
+    assert.equal(element('search_input').value, '1,10');
+    assert.equal(context.searched_ordinal, '1,10');
+    assert.equal(element('ordinal_sum_result').textContent, 'Sum: 1 + 10 = 11');
+});

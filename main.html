@@ -126,6 +126,16 @@
             </div>
             <div class="ordinal-walk-settings">
                 <span id="ordinal_walk_ceiling">Walk limit: <strong>1,10</strong></span>
+                <label for="ordinal_limit_mode">Limit mode:</label>
+                <select id="ordinal_limit_mode" onchange="ordinal_limit_mode_changed()">
+                    <option value="normal">Normal (1,10)</option>
+                    <option value="sum">Sum (1,x-1)</option>
+                </select>
+                <span id="ordinal_max_sum_wrap" hidden>
+                    <label for="ordinal_max_sum">Max sum (x):</label>
+                    <input id="ordinal_max_sum" type="number" min="2" step="1" value="3"
+                        title="Maximum sum x of all terms in the sequence (at least 2). Sequences are valid only when their term sum is at most x, and the final sequence/limit is 1,x-1.">
+                </span>
                 <label for="ordinal_walk_max_terms">Maximum terms for +1:</label>
                 <input id="ordinal_walk_max_terms" type="number" min="2" step="1" value="10"
                     title="Maximum number of ω-Y terms for +1 (at least 2). Automatically maximizes when exceeded, and restarts when changed.">
@@ -136,6 +146,7 @@
                     title="How many times +1 was clicked to reach this sequence. It is kept when you leave and come back, and it resets to 0 when the maximum number of terms or base changes.">clicks: 0</span>
             </div>
             <span id="search_result">Please insert ordinal!</span>
+            <div id="ordinal_sum_result" class="compare-help"></div>
         </div>
         <div class="analysis-toolbar" id="analysis_toolbar">
 

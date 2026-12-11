@@ -528,8 +528,19 @@ h2 {
 }
 
 #ordinal_walk_max_terms,
-#ordinal_walk_base {
+#ordinal_walk_base,
+#ordinal_max_sum {
     width: 5em;
+}
+
+#ordinal_max_sum_wrap[hidden] {
+    display: none;
+}
+
+#ordinal_max_sum_wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45em;
 }
 
 #ordinal_walk_clicks {
