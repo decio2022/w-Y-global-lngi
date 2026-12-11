@@ -133,9 +133,9 @@ function update_search_progress() {
     const sequence = analysis_sequence()
     const value = analysis_value()
     const maxTerms = progress_term_limit()
-    const notationSettings = ["Y_Terms", "BMS_Terms", "compress_bms", "format_cOCF"].map(id => {
+    const notationSettings = ["Y_Terms", "BMS_Terms", "compress_bms", "format_cOCF", "ordinal_limit_mode"].map(id => {
         const el = document.getElementById(id)
-        return [el.value, el.checked]
+        return el ? [el.value, el.checked] : null
     })
     const key = JSON.stringify([sequence, value, maxTerms, scratch_bar_display, page, notationSettings])
     if (key === progress_render_key) return

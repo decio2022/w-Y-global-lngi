@@ -212,3 +212,31 @@ test('Compare opener resets Sum mode to Normal when opened sequence exceeds maxS
     assert.equal(context.searched_ordinal, '1,10');
     assert.equal(element('ordinal_sum_result').textContent, 'Sum: 1 + 10 = 11');
 });
+
+test('DBMS notation becomes w-Y sequence after 1,5 in Sum mode only', () => {
+    resetAnalyzerDefaults();
+    context.compress_BMS = { checked: true };
+
+    // Normal mode continues converting to DBMS after 1,5
+    element('ordinal_limit_mode').value = 'normal';
+    run('ordinal_limit_mode_changed()');
+    assert.equal(run('convert_From_wY("1,5", "DBMS")'), '()(1,,1,,,1,,,,1)');
+    assert.equal(run('convert_From_wY("1,5,1", "DBMS")'), '()(1,,1,,,1,,,,1)()');
+    assert.equal(run('convert_From_wY("1,6", "DBMS")'), '()(1,,1,,,1,,,,1,,,,,1)');
+
+    // Sum mode keeps DBMS up to 1,5 and returns the w-Y sequence after 1,5
+    element('ordinal_limit_mode').value = 'sum';
+    element('ordinal_max_sum').value = '15';
+    run('ordinal_limit_mode_changed()');
+
+    assert.equal(run('convert_From_wY("1,2", "DBMS")'), '()(1)');
+    assert.equal(run('convert_From_wY("1,4", "DBMS")'), '()(1,,1,,,1)');
+    assert.equal(run('convert_From_wY("1,5", "DBMS")'), '()(1,,1,,,1,,,,1)');
+
+    for (const seq of ['1,5,1', '1,5,2', '1,6', '1,10']) {
+        element('search_input').value = seq;
+        run('ordinal_walk_restart = false; search_time()');
+        assert.equal(run('analysis_sequence()'), seq);
+        assert.equal(run('safe_convert(analysis_sequence(), "DBMS")'), seq);
+    }
+});

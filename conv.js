@@ -8991,6 +8991,11 @@ function convert_From_wY(ord, mode) {
     }
 
    if (mode == "DBMS") {
+        const isSumMode = (typeof ordinal_limit_mode === "function" && ordinal_limit_mode() === "sum")
+            || (typeof document !== "undefined" && document.getElementById("ordinal_limit_mode")?.value === "sum");
+        if (isSumMode && Y_Sequence.cmp(ord, '1,5') > 0) {
+            return ord;
+        }
         if (Y_Sequence.cmp(ord, '1,3') == -1) {
             if (typeof ord == 'string') ord = ord.split(',')
             if (compress_BMS.checked)
