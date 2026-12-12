@@ -188,9 +188,11 @@ function ordinal_term_tracker_create_worker(rawTerm, rawMax, rawBase, rawAfter =
     // order. Preorder is exactly the lexicographic order of sequences.
     const rootNext = Math.max(increasingOnly ? 2 : 1, lower ? lower[1] : 1)
     const rootCanSkip = max === 2 && term !== 1
+    const rootSumSkip = effMaxSum !== null && term !== 1 && 1n + BigInt(term) >= BigInt(effMaxSum)
+    const rootSkip = rootCanSkip || rootSumSkip
     const stack = result ? [] : [{ prefix: [1],
-        next: rootCanSkip && rootNext <= term ? term : rootNext,
-        upper: rootCanSkip ? Math.min(cap[1], term) : cap[1] }]
+        next: rootSkip && rootNext <= term ? term : rootNext,
+        upper: rootSkip ? Math.min(cap[1], term) : cap[1] }]
     return {
         engine: "ordered prefix search",
         step(budget = 256, deadline = Infinity) {
@@ -240,6 +242,7 @@ function ordinal_term_tracker_create_worker(rawTerm, rawMax, rawBase, rawAfter =
                         if (!fixed && !inside) continue
                     }
                     if (prefix.length >= max || (effMaxSum !== null && prefixSum >= BigInt(effMaxSum)) || ordinal_walk_arr_cmp(prefix, cap) >= 0) continue
+                    if (effMaxSum !== null && !hasTerm && prefixSum + BigInt(term) > BigInt(effMaxSum)) continue
                     // No safe strictly larger child can follow MAX_SAFE_INTEGER.
                     if (increasingOnly && value === Number.MAX_SAFE_INTEGER) continue
                     const key = prefix.join(',')
@@ -259,6 +262,10 @@ function ordinal_term_tracker_create_worker(rawTerm, rawMax, rawBase, rawAfter =
                     // can match only when its final child equals that term.
                     // Other children have no descendants and can be skipped.
                     if (prefix.length === max - 1 && !prefix.includes(term)) {
+                        if (next <= term) next = term
+                        upper = Math.min(upper, term)
+                    }
+                    if (effMaxSum !== null && !hasTerm && prefixSum + BigInt(term) === BigInt(effMaxSum)) {
                         if (next <= term) next = term
                         upper = Math.min(upper, term)
                     }

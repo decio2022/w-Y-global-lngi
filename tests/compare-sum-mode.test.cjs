@@ -290,3 +290,31 @@ test('Sum mode handles chunked steps, cache isolation, skipped targets, and Step
     run('ordinal_compare_run()');
     assert.match(element('compare_result').innerHTML, /1,3,1/);
 });
+
+test('Sum mode with maxSum = 25 completes Count Steps, Step Forward, and Term Tracker quickly without blowing up FS', () => {
+    const full = context.ordinal_walk_count_steps('1,1', '1,24', 10, 3, 0, 25);
+    assert.equal(full.status, 'ok');
+    assert.equal(full.steps, 179818n);
+
+    const advCap = context.ordinal_walk_advance_steps('1,1', '179818', 10, 3, 0, 25);
+    assert.equal(advCap.status, 'ok');
+    assert.equal(advCap.result, '1,24');
+
+    const advOver = context.ordinal_walk_advance_steps('1,1', '179819', 10, 3, 0, 25);
+    assert.equal(advOver.status, 'exceeds_cap');
+    assert.equal(advOver.stepsToCap, 179818n);
+
+    // High base (20) across 1,7 -> 1,9 stops FS expansion once child exceeds remaining sum
+    const highBase = context.ordinal_walk_count_steps('1,7', '1,9', 10, 20, 0, 25);
+    assert.equal(highBase.status, 'ok');
+    assert.equal(highBase.steps, 30550n);
+
+    // Term Tracker sum-reachability pruning finds 1,24 and rejects 25 quickly
+    const trk24 = context.ordinal_term_tracker_create_worker('24', 10, 3, '', false, 25).step(Infinity).result;
+    assert.equal(trk24.status, 'ok');
+    assert.equal(trk24.sequence, '1,24');
+
+    const trk25 = context.ordinal_term_tracker_create_worker('25', 10, 3, '', false, 25).step(Infinity).result;
+    assert.equal(trk25.status, 'not_found');
+});
+

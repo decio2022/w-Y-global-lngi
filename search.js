@@ -2189,11 +2189,24 @@ let ordinal_walk_make_interval_counter = function(loArr, hiArr, inclHi, remMax, 
 
             const lcp = ordinal_walk_lcp_len(lo, hi)
             if (lcp >= rem) return 0n
-            if (curRemSum !== null && lcp > 0) {
-                const lcpSum = ordinal_sequence_sum(hi.slice(0, lcp))
+            if (curRemSum !== null) {
+                const lcpSum = lcp > 0 ? ordinal_sequence_sum(hi.slice(0, lcp)) : 0n
                 if (lcpSum >= curRemSum) return 0n
                 const maxTail = curRemSum - lcpSum
                 if (maxTail < BigInt(rem - lcp)) rem = lcp + Number(maxTail)
+                if (hi.length > lcp) {
+                    const hiAtLcp = BigInt(hi[lcp])
+                    if (hiAtLcp > maxTail) {
+                        hi = hi.slice(0, lcp).concat([Number(maxTail)])
+                        incl = true
+                        continue
+                    }
+                    if (hiAtLcp === maxTail && hi.length > lcp + 1) {
+                        hi = hi.slice(0, lcp + 1)
+                        incl = true
+                        continue
+                    }
+                }
             }
 
             //O(1) leaf count when lo and hi agree on the first rem - 1 terms:
@@ -2343,7 +2356,18 @@ let ordinal_walk_make_interval_counter = function(loArr, hiArr, inclHi, remMax, 
                 }
             }
 
-            const batch = ordinal_walk_get_fs_batch(hi, effBase, rem)
+            let batch = curRemSum !== null && effBase > 2
+                ? ordinal_walk_get_fs_batch(hi, 2, rem)
+                : ordinal_walk_get_fs_batch(hi, effBase, rem)
+            function fsExceedsSum(childArr) {
+                return curRemSum !== null &&
+                    childArr.length > hi.length &&
+                    childArr[hi.length - 1] === vLast - 1 &&
+                    ordinal_sequence_sum(childArr.slice(0, hi.length + 1)) > curRemSum
+            }
+            if (curRemSum !== null && effBase > 2 && batch.length === 2 && !fsExceedsSum(batch[0]) && !fsExceedsSum(batch[1])) {
+                batch = ordinal_walk_get_fs_batch(hi, effBase, rem)
+            }
             const children = []
             let prevChild = pre
             for (let i = 0; i < batch.length; i++) {
@@ -2353,6 +2377,7 @@ let ordinal_walk_make_interval_counter = function(loArr, hiArr, inclHi, remMax, 
                     const subLo = ordinal_walk_arr_cmp(lo, prevChild) > 0 ? lo : prevChild
                     children.push([subLo, childArr, k < effBase, rem, curRemSum])
                 }
+                if (fsExceedsSum(childArr)) break
                 prevChild = childArr
             }
             const baseAcc = hiAllowed ? 1n : 0n
