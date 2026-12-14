@@ -240,3 +240,86 @@ test('DBMS notation becomes w-Y sequence after 1,5 in Sum mode only', () => {
         assert.equal(run('safe_convert(analysis_sequence(), "DBMS")'), seq);
     }
 });
+
+test('Analyzer +1 copies each new sequence formatted by mode, wrapping w-Y sequences in parentheses', () => {
+    resetAnalyzerDefaults();
+    const copied = [];
+    const origNav = context.navigator;
+    context.navigator = {
+        clipboard: {
+            writeText(text) {
+                copied.push(text);
+                return Promise.resolve();
+            },
+        },
+    };
+    try {
+        // w-Y Normal mode: 1,2,3 + 1 at maxTerms=3, base=3 -> 1,2,4, copied as "(1,2,4)"
+        element('ordinal_walk_max_terms').value = '3';
+        element('ordinal_walk_base').value = '3';
+        element('search_input').value = '1,2,3';
+        run('ordinal_walk_restart = false; search_time()');
+        run('ordinal_plus_one()');
+        assert.equal(element('search_input').value, '1,2,4');
+        assert.equal(copied[copied.length - 1], '(1,2,4)');
+        assert.equal(element('ordinal_copy_status').textContent, 'Copied: (1,2,4)');
+
+        // w-Y Sum mode: copies each step with parentheses and wraps at 1,x-1 -> (1,1)
+        element('ordinal_limit_mode').value = 'sum';
+        element('ordinal_max_sum').value = '3';
+        element('ordinal_walk_base').value = '3';
+        run('ordinal_limit_mode_changed()');
+        run('ordinal_plus_one()');
+        assert.equal(copied[copied.length - 1], '(1,1)');
+        run('ordinal_plus_one()');
+        assert.equal(copied[copied.length - 1], '(1,1,1)');
+        run('ordinal_plus_one()');
+        assert.equal(copied[copied.length - 1], '(1,2)');
+        run('ordinal_plus_one()');
+        assert.equal(copied[copied.length - 1], '(1,1)');
+
+        // BMS mode: copies parenthesized BMS notation directly without double wrapping
+        const prevCompress = context.compress_BMS;
+        context.compress_BMS = { checked: false };
+        element('search_input_mode').value = 'BMS';
+        run('search_input_mode_changed()');
+        element('search_input').value = '(0)(0)';
+        run('ordinal_walk_restart = false; search_time()');
+        run('ordinal_plus_one()');
+        assert.equal(element('search_input').value, '(0)(0)(0)');
+        assert.equal(copied[copied.length - 1], '(0)(0)(0)');
+        run('ordinal_plus_one()');
+        assert.equal(element('search_input').value, '(0)(1)');
+        assert.equal(copied[copied.length - 1], '(0)(1)');
+        assert.equal(element('ordinal_copy_status').textContent, 'Copied: (0)(1)');
+        context.compress_BMS = prevCompress;
+
+        // execCommand fallback when navigator.clipboard is unavailable
+        context.navigator = undefined;
+        let execCopied = '';
+        let execCmd = '';
+        context.document.body = {
+            appendChild(node) { this._node = node; },
+            removeChild() { this._node = null; },
+        };
+        context.document.execCommand = cmd => {
+            execCmd = cmd;
+            execCopied = context.document.body._node ? context.document.body._node.value : '';
+            return true;
+        };
+        element('search_input_mode').value = 'wY';
+        run('search_input_mode_changed()');
+        element('ordinal_limit_mode').value = 'normal';
+        run('ordinal_limit_mode_changed()');
+        element('search_input').value = '1,1';
+        run('ordinal_walk_restart = false; search_time()');
+        run('ordinal_plus_one()');
+        assert.equal(execCmd, 'copy');
+        assert.equal(execCopied, '(1,1,1)');
+    } finally {
+        context.navigator = origNav;
+        delete context.document.body;
+        delete context.document.execCommand;
+    }
+});
+

@@ -120,7 +120,7 @@
                     placeholder="e.g. 1,2,4"
                     title="The analysis part shows this ordinal (1,1 when nothing valid is searched)">
                 <button type="button" id="ordinal_plus_one" onclick="ordinal_plus_one()"
-                    title="Add +1 (successor) to the ω-Y sequence and automatically maximize when the base limit or maximum terms limit is reached. After 1,10, start again at 1,1.">+1</button>
+                    title="Add +1 (successor) to the sequence, copy the new sequence to the clipboard (e.g. (1,2,4) in ω-Y mode), and automatically maximize when the base limit or maximum terms limit is reached. After 1,10, start again at 1,1.">+1</button>
                 <button type="button" id="ordinal_track_after" class="compare-helper-btn" onclick="ordinal_term_open_after_analyzer()"
                     title="Open Term Tracker to find a term strictly after this sequence using these Analyzer settings.">Track term after this</button>
             </div>
@@ -144,6 +144,7 @@
                     title="Base of the sequence for +1 maximization (at least 2). Automatically maximizes when a fundamental-sequence step reaches this base, and restarts when changed.">
                 <span id="ordinal_walk_clicks"
                     title="How many times +1 was clicked to reach this sequence. It is kept when you leave and come back, and it resets to 0 when the maximum number of terms or base changes.">clicks: 0</span>
+                <span id="ordinal_copy_status" class="compare-help" aria-live="polite"></span>
             </div>
             <span id="search_result">Please insert ordinal!</span>
             <div id="ordinal_sum_result" class="compare-help"></div>

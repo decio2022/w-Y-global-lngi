@@ -1241,6 +1241,56 @@ function ordinal_walk_current() {
 
 //the "+1" button: take the successor and auto-maximize under the current
 //maximum terms, base, and limit-mode settings.
+let ordinal_last_copied_sequence = ""
+
+function ordinal_format_copied_sequence(seqStr, bmsMode = search_input_mode() === "BMS") {
+    const text = String(seqStr ?? "").trim()
+    if (!text) return ""
+    if (bmsMode) return text
+    return `(${text})`
+}
+
+function ordinal_copy_exec_command(text) {
+    try {
+        if (typeof document === "undefined" || !document.body ||
+            typeof document.createElement !== "function" ||
+            typeof document.execCommand !== "function") {
+            return false
+        }
+        const area = document.createElement("textarea")
+        area.value = text
+        area.setAttribute("readonly", "")
+        area.style.position = "fixed"
+        area.style.top = "-9999px"
+        area.style.left = "-9999px"
+        area.style.opacity = "0"
+        document.body.appendChild(area)
+        const prevActive = document.activeElement
+        if (typeof area.focus === "function") area.focus()
+        if (typeof area.select === "function") area.select()
+        const ok = !!document.execCommand("copy")
+        document.body.removeChild(area)
+        if (prevActive && typeof prevActive.focus === "function") prevActive.focus()
+        return ok
+    } catch (e) {
+        return false
+    }
+}
+
+function ordinal_copy_to_clipboard(text) {
+    ordinal_last_copied_sequence = text
+    if (!text) return false
+    try {
+        if (typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+            Promise.resolve(navigator.clipboard.writeText(text)).catch(() => {
+                ordinal_copy_exec_command(text)
+            })
+            return true
+        }
+    } catch (e) {}
+    return ordinal_copy_exec_command(text)
+}
+
 function ordinal_plus_one() {
     const input = document.getElementById("search_input")
     const max = ordinal_walk_limit()
@@ -1261,7 +1311,12 @@ function ordinal_plus_one() {
     ordinal_walk_max = max
     ordinal_walk_base = base
     ordinal_walk_restart = false
-    input.value = bmsMode ? wy_to_bms_string(next.join(",")) : next.join(",")
+    const displayedNext = bmsMode ? wy_to_bms_string(next.join(",")) : next.join(",")
+    input.value = displayedNext
+    const copyText = ordinal_format_copied_sequence(displayedNext, bmsMode)
+    ordinal_copy_to_clipboard(copyText)
+    const copyStatusEl = document.getElementById("ordinal_copy_status")
+    if (copyStatusEl) copyStatusEl.textContent = copyText ? `Copied: ${copyText}` : ""
     //same path as typing it: refreshes the result, the analysis part and the saved input
     search_time()
     ordinal_walk_add_click(1)
@@ -1312,6 +1367,8 @@ if (searchInputEl) searchInputEl.addEventListener("input", () => {
     ordinal_walk_max = ordinal_walk_limit()
     ordinal_walk_base = ordinal_walk_base_limit()
     ordinal_walk_restart = false
+    const copyStatusEl = document.getElementById("ordinal_copy_status")
+    if (copyStatusEl) copyStatusEl.textContent = ""
     ordinal_walk_show_clicks()
     ordinal_walk_save()
 })
