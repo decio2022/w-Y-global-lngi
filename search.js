@@ -3987,7 +3987,7 @@ function ordinal_compare_build_advance_array(res) {
 
 function ordinal_compare_format_step_array(stepArray) {
     if (!Array.isArray(stepArray) || stepArray.length === 0) return ""
-    return stepArray.join("\n")
+    return stepArray.map(sequence => `= "${sequence}"`).join("\n")
 }
 
 function ordinal_compare_copy_last_array() {
@@ -4008,9 +4008,9 @@ function ordinal_compare_advance_array_html(stepArray, copiedArray) {
     const PREVIEW_HEAD = 500
     const PREVIEW_TAIL = 100
     const previewText = stepArray.length > PREVIEW_HEAD + PREVIEW_TAIL
-        ? stepArray.slice(0, PREVIEW_HEAD).join("\n") +
+        ? ordinal_compare_format_step_array(stepArray.slice(0, PREVIEW_HEAD)) +
           `\n... (${(stepArray.length - PREVIEW_HEAD - PREVIEW_TAIL).toLocaleString("en-US")} more sequences; full ${stepArray.length.toLocaleString("en-US")} in clipboard) ...\n` +
-          stepArray.slice(-PREVIEW_TAIL).join("\n")
+          ordinal_compare_format_step_array(stepArray.slice(-PREVIEW_TAIL))
         : ordinal_compare_format_step_array(stepArray)
     const statusMsg = copiedArray
         ? `Copied ${stepArray.length} ${stepArray.length === 1 ? "sequence" : "sequences"} to clipboard.`
