@@ -3851,7 +3851,7 @@ function ordinal_compare_build_advance_array(res) {
 
 function ordinal_compare_format_step_array(stepArray) {
     if (!Array.isArray(stepArray) || stepArray.length === 0) return ""
-    return stepArray.join("\n\n")
+    return stepArray.join("\n")
 }
 
 function ordinal_compare_copy_last_array() {
