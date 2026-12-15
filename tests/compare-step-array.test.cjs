@@ -49,9 +49,9 @@ test('Step Forward and Count Steps build and auto-copy the newline-separated seq
         assert.equal(res3.status, 'ok');
         assert.equal(res3.result, '1,2,1');
         const expected3 = ['(1,1)', '(1,1,1)', '(1,2)', '(1,2,1)'];
-        assert.equal(copied[copied.length - 1], '= "(1,1)"\n= "(1,1,1)"\n= "(1,2)"\n= "(1,2,1)"');
+        assert.equal(copied[copied.length - 1], '="(1,1)"\n="(1,1,1)"\n="(1,2)"\n="(1,2,1)"');
         assert.deepEqual(Array.from(run('ordinal_compare_last_step_array')), expected3);
-        assert.match(element('compare_result').innerHTML, /= &quot;\(1,1\)&quot;/);
+        assert.match(element('compare_result').innerHTML, /=&quot;\(1,1\)&quot;/);
         assert.match(element('compare_result').innerHTML, /Copied 4 sequences to clipboard/);
         assert.match(element('compare_result').innerHTML, /Copy array \(4\)/);
 
@@ -59,7 +59,7 @@ test('Step Forward and Count Steps build and auto-copy the newline-separated seq
         element('compare_steps').value = '0';
         const res0 = run('ordinal_compare_run()');
         assert.equal(res0.status, 'ok');
-        assert.equal(copied[copied.length - 1], '= "(1,1)"');
+        assert.equal(copied[copied.length - 1], '="(1,1)"');
 
         // Steps = 1000 still works
         element('compare_max_terms').value = '10';
@@ -78,8 +78,8 @@ test('Step Forward and Count Steps build and auto-copy the newline-separated seq
         assert.match(element('compare_result').innerHTML, /1,2,4,7,8,10,12,8,5,3/);
         const arr100k = copied[copied.length - 1].split('\n');
         assert.equal(arr100k.length, 100001);
-        assert.equal(arr100k[0], '= "(1,1)"');
-        assert.equal(arr100k[arr100k.length - 1], '= "(1,2,4,7,8,10,12,8,5,3)"');
+        assert.equal(arr100k[0], '="(1,1)"');
+        assert.equal(arr100k[arr100k.length - 1], '="(1,2,4,7,8,10,12,8,5,3)"');
         assert.match(element('compare_result').innerHTML, /Copy array \(100001\)/);
         assert.match(element('compare_result').innerHTML, /more sequences; full 100,001 in clipboard/);
 
@@ -98,7 +98,7 @@ test('Step Forward and Count Steps build and auto-copy the newline-separated seq
         element('compare_steps').value = '50';
         const resCap = run('ordinal_compare_run()');
         assert.equal(resCap.status, 'exceeds_cap');
-        assert.equal(copied[copied.length - 1], '= "(1,8)"\n= "(1,9)"\n= "(1,10)"');
+        assert.equal(copied[copied.length - 1], '="(1,8)"\n="(1,9)"\n="(1,10)"');
 
         // 2. Count Steps in Normal mode
         run('ordinal_compare_set_mode("count", false)');
@@ -109,7 +109,7 @@ test('Step Forward and Count Steps build and auto-copy the newline-separated seq
         const cnt3 = run('ordinal_compare_run()');
         assert.equal(cnt3.status, 'ok');
         assert.equal(cnt3.steps, 3n);
-        assert.equal(copied[copied.length - 1], '= "(1,1)"\n= "(1,1,1)"\n= "(1,2)"\n= "(1,2,1)"');
+        assert.equal(copied[copied.length - 1], '="(1,1)"\n="(1,1,1)"\n="(1,2)"\n="(1,2,1)"');
         assert.match(element('compare_result').innerHTML, /Copied 4 sequences to clipboard/);
         assert.match(element('compare_result').innerHTML, /Copy array \(4\)/);
 
@@ -118,7 +118,7 @@ test('Step Forward and Count Steps build and auto-copy the newline-separated seq
         element('compare_target').value = '1,2';
         const cntSame = run('ordinal_compare_run()');
         assert.equal(cntSame.status, 'same');
-        assert.equal(copied[copied.length - 1], '= "(1,2)"');
+        assert.equal(copied[copied.length - 1], '="(1,2)"');
         assert.match(element('compare_result').innerHTML, /Copy array \(1\)/);
 
         // Count Steps: skipped target lands on effectiveTarget
@@ -128,7 +128,7 @@ test('Step Forward and Count Steps build and auto-copy the newline-separated seq
         assert.equal(cntSkipped.status, 'ok');
         assert.equal(cntSkipped.skippedTarget, true);
         assert.equal(cntSkipped.effectiveTarget, '1,2');
-        assert.equal(copied[copied.length - 1], '= "(1,1)"\n= "(1,1,1)"\n= "(1,2)"');
+        assert.equal(copied[copied.length - 1], '="(1,1)"\n="(1,1,1)"\n="(1,2)"');
 
         // Count Steps: start_greater does not copy
         const beforeGreater = copied.length;
@@ -148,7 +148,7 @@ test('Step Forward and Count Steps build and auto-copy the newline-separated seq
         assert.match(element('compare_result').innerHTML, /100,000 steps/);
         const cntArr100k = copied[copied.length - 1].split('\n');
         assert.equal(cntArr100k.length, 100001);
-        assert.equal(cntArr100k[cntArr100k.length - 1], '= "(1,2,4,7,8,10,12,8,5,3)"');
+        assert.equal(cntArr100k[cntArr100k.length - 1], '="(1,2,4,7,8,10,12,8,5,3)"');
 
         const beforeOverCnt = copied.length;
         element('compare_target').value = '1,2,4,7,8,10,12,8,5,4';
@@ -168,14 +168,14 @@ test('Step Forward and Count Steps build and auto-copy the newline-separated seq
         const resCntSum = run('ordinal_compare_run()');
         assert.equal(resCntSum.status, 'ok');
         assert.equal(resCntSum.steps, 4n);
-        assert.equal(copied[copied.length - 1], '= "(1,1)"\n= "(1,2)"\n= "(1,2,1)"\n= "(1,2,1,1)"\n= "(1,2,2)"');
+        assert.equal(copied[copied.length - 1], '="(1,1)"\n="(1,2)"\n="(1,2,1)"\n="(1,2,1,1)"\n="(1,2,2)"');
 
         run('ordinal_compare_set_mode("advance", false)');
         element('compare_steps').value = '4';
         const resAdvSum = run('ordinal_compare_run()');
         assert.equal(resAdvSum.status, 'ok');
         assert.equal(resAdvSum.result, '1,2,2');
-        assert.equal(copied[copied.length - 1], '= "(1,1)"\n= "(1,2)"\n= "(1,2,1)"\n= "(1,2,1,1)"\n= "(1,2,2)"');
+        assert.equal(copied[copied.length - 1], '="(1,1)"\n="(1,2)"\n="(1,2,1)"\n="(1,2,1,1)"\n="(1,2,2)"');
 
         // 4. execCommand fallback + manual Copy array button
         context.navigator = undefined;
@@ -191,10 +191,10 @@ test('Step Forward and Count Steps build and auto-copy the newline-separated seq
         };
         element('compare_steps').value = '2';
         run('ordinal_compare_run()');
-        assert.equal(execCopied, '= "(1,1)"\n= "(1,2)"\n= "(1,2,1)"');
+        assert.equal(execCopied, '="(1,1)"\n="(1,2)"\n="(1,2,1)"');
         execCopied = '';
         assert.equal(run('ordinal_compare_copy_last_array()'), true);
-        assert.equal(execCopied, '= "(1,1)"\n= "(1,2)"\n= "(1,2,1)"');
+        assert.equal(execCopied, '="(1,1)"\n="(1,2)"\n="(1,2,1)"');
     } finally {
         context.navigator = origNav;
         context.document.body = origBody;
