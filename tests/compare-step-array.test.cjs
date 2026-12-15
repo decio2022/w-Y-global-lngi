@@ -201,3 +201,9 @@ test('Step Forward and Count Steps build and auto-copy the newline-separated seq
         context.document.execCommand = origExec;
     }
 });
+
+test('array entry formulas have no whitespace between equals and opening quote', () => {
+    const formatted = run('ordinal_compare_format_step_array(["(1,2,4)", "(1,2,5)"])');
+    assert.equal(formatted, '="(1,2,4)"\n="(1,2,5)"');
+    assert.doesNotMatch(formatted, /=\s+"/);
+});
