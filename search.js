@@ -3770,21 +3770,28 @@ function ordinal_compare_render_validation_error(res) {
     return false
 }
 
-function ordinal_compare_render_result(res, fullWalkSteps = null) {
+function ordinal_compare_render_result(res, fullWalkSteps = null, stepArray = undefined, copiedArray = false) {
     const resultEl = document.getElementById("compare_result")
     if (!resultEl) return
     if (ordinal_compare_render_validation_error(res)) return
 
+    const resolvedArray = stepArray === undefined ? ordinal_compare_build_step_array(res) : stepArray
     const cap = res && res.maxSum != null ? [1, res.maxSum - 1] : ORDINAL_WALK_CAP
     const capStr = cap.join(",")
     const sumMeta = res && res.maxSum != null ? `, Max sum: ${res.maxSum} (limit ${capStr})` : ""
+    const copyArrayBtn = Array.isArray(resolvedArray) && resolvedArray.length > 0
+        ? `<button type="button" class="compare-helper-btn" onclick="ordinal_compare_copy_last_array()">Copy array (${resolvedArray.length})</button>`
+        : ""
+    const arrayHtml = ordinal_compare_advance_array_html(resolvedArray, copiedArray)
 
     if (res.status === "same") {
         const pct = ordinal_walk_lngi_percent(res.start, cap)
         resultEl.innerHTML =
             `<div class="compare-result-steps">0 steps</div>` +
             `<div class="compare-result-meta">Start and target are the same sequence (${ordinal_compare_escape(res.start)})${sumMeta}.</div>` +
-            `<div class="compare-result-grid">${ordinal_compare_seq_row_html("Sequence", res.start, pct, capStr)}</div>`
+            `<div class="compare-result-grid">${ordinal_compare_seq_row_html("Sequence", res.start, pct, capStr)}</div>` +
+            (copyArrayBtn ? `<div class="compare-result-actions">${copyArrayBtn}</div>` : "") +
+            arrayHtml
         return
     }
 
@@ -3820,33 +3827,162 @@ function ordinal_compare_render_result(res, fullWalkSteps = null) {
         html +=
             `<div class="compare-result-actions">` +
             `<button type="button" class="compare-helper-btn" onclick="ordinal_compare_open_in_analyzer('${res.effectiveTarget}')">Open ${ordinal_compare_escape(res.effectiveTarget)} in Analyzer</button>` +
-            `</div>`
+            copyArrayBtn +
+            `</div>` +
+            arrayHtml
         resultEl.innerHTML = html
     }
 }
 
-const ORDINAL_COMPARE_COPY_ARRAY_MAX_STEPS = 1000n
+const ORDINAL_COMPARE_COPY_ARRAY_MAX_STEPS = 100000n
 let ordinal_compare_last_step_array = null
 
-function ordinal_compare_build_advance_array(res) {
-    if (!res || (res.status !== "ok" && res.status !== "exceeds_cap")) return null
+function ordinal_compare_enumerate_walk(startArr, hiLimitArr, maxTerms, base, maxSum, maxPush) {
+    const effMax = Math.floor(Number(maxTerms))
+    const effBase = Math.floor(Number(base))
+    if (!Number.isFinite(effMax) || effMax < 2 || !Number.isFinite(effBase) || effBase < 2) return null
+    const effMaxSum = maxSum !== null && maxSum !== undefined ? BigInt(Math.floor(Number(maxSum))) : null
+    const out = [ordinal_format_copied_sequence(startArr.join(","), false)]
+    if (maxPush <= 1 || ordinal_walk_arr_cmp(startArr, hiLimitArr) >= 0) return out
+
+    const stack = [{ lo: startArr, hi: hiLimitArr, incl: true, rem: effMax, prefix: [], remSum: effMaxSum, phase: 0 }]
+    while (stack.length > 0 && out.length < maxPush) {
+        const f = stack.pop()
+        if (f.phase === 1) {
+            out.push(ordinal_format_copied_sequence(f.seq.join(","), false))
+            continue
+        }
+        let lo = f.lo, hi = f.hi, incl = f.incl, rem = f.rem, prefix = f.prefix, curRemSum = f.remSum
+        while (true) {
+            if (rem <= 0 || (curRemSum !== null && curRemSum <= 0n) || ordinal_walk_arr_cmp(lo, hi) >= 0) break
+            const lcp = ordinal_walk_lcp_len(lo, hi)
+            if (lcp >= rem) break
+            if (curRemSum !== null) {
+                const lcpSum = lcp > 0 ? ordinal_sequence_sum(hi.slice(0, lcp)) : 0n
+                if (lcpSum >= curRemSum) break
+                const maxTail = curRemSum - lcpSum
+                if (maxTail < BigInt(rem - lcp)) rem = lcp + Number(maxTail)
+                if (hi.length > lcp) {
+                    const hiAtLcp = BigInt(hi[lcp])
+                    if (hiAtLcp > maxTail) {
+                        hi = hi.slice(0, lcp).concat([Number(maxTail)])
+                        incl = true
+                        continue
+                    }
+                    if (hiAtLcp === maxTail && hi.length > lcp + 1) {
+                        hi = hi.slice(0, lcp + 1)
+                        incl = true
+                        continue
+                    }
+                }
+            }
+            if (lcp === rem - 1) {
+                const loVal = lo.length > lcp ? lo[lcp] : 0
+                let upper = (hi.length === rem && !incl) ? hi[lcp] - 1 : hi[lcp]
+                if (curRemSum !== null) {
+                    const preSum = ordinal_sequence_sum(hi.slice(0, lcp))
+                    const remForLast = curRemSum - preSum
+                    if (remForLast <= 0n) upper = 0
+                    else if (remForLast < BigInt(upper)) upper = Number(remForLast)
+                }
+                const preFull = prefix.concat(hi.slice(0, lcp))
+                for (let v = loVal + 1; v <= upper && out.length < maxPush; v++) {
+                    out.push(ordinal_format_copied_sequence(preFull.concat([v]).join(","), false))
+                }
+                break
+            }
+            let stripP = -1
+            for (let p = Math.min(lcp, hi.length - 1); p >= 1; p--) {
+                if (hi[p] === 1 && (lo.length === p || lo[p] === 1)) {
+                    stripP = p
+                    break
+                }
+            }
+            if (stripP !== -1) {
+                if (curRemSum !== null) {
+                    curRemSum -= ordinal_sequence_sum(hi.slice(0, stripP))
+                    if (curRemSum <= 0n) break
+                }
+                prefix = prefix.concat(hi.slice(0, stripP))
+                lo = lo.slice(stripP)
+                hi = hi.slice(stripP)
+                rem -= stripP
+                continue
+            }
+            const pre = hi.slice(0, -1)
+            if (pre.length > 0 && ordinal_walk_arr_cmp(lo, pre) < 0) {
+                stack.push({ lo: pre, hi, incl, rem, prefix, remSum: curRemSum, phase: 0 })
+                stack.push({ lo, hi: pre, incl: true, rem, prefix, remSum: curRemSum, phase: 0 })
+                break
+            }
+            const hiAllowed = incl && hi.length <= rem && (curRemSum === null || ordinal_sequence_sum(hi) <= curRemSum)
+            const vLast = hi[hi.length - 1]
+            if (vLast <= 1) {
+                if (hiAllowed && out.length < maxPush) out.push(ordinal_format_copied_sequence(prefix.concat(hi).join(","), false))
+                break
+            }
+            const stepDown = pre.concat([vLast - 1])
+            if (ordinal_walk_arr_cmp(lo, stepDown) < 0) {
+                stack.push({ lo: stepDown, hi, incl, rem, prefix, remSum: curRemSum, phase: 0 })
+                stack.push({ lo, hi: stepDown, incl: true, rem, prefix, remSum: curRemSum, phase: 0 })
+                break
+            }
+            let batch = curRemSum !== null && effBase > 2
+                ? ordinal_walk_get_fs_batch(hi, 2, rem)
+                : ordinal_walk_get_fs_batch(hi, effBase, rem)
+            function fsExceedsSum(childArr) {
+                return curRemSum !== null && childArr.length > hi.length && childArr[hi.length - 1] === vLast - 1 &&
+                    ordinal_sequence_sum(childArr.slice(0, hi.length + 1)) > curRemSum
+            }
+            if (curRemSum !== null && effBase > 2 && batch.length === 2 && !fsExceedsSum(batch[0]) && !fsExceedsSum(batch[1])) {
+                batch = ordinal_walk_get_fs_batch(hi, effBase, rem)
+            }
+            const children = []
+            let prevChild = pre
+            for (let i = 0; i < batch.length; i++) {
+                const childArr = batch[i], k = i + 1
+                if (ordinal_walk_arr_cmp(lo, childArr) < 0) {
+                    const subLo = ordinal_walk_arr_cmp(lo, prevChild) > 0 ? lo : prevChild
+                    children.push({ lo: subLo, hi: childArr, incl: k < effBase, rem, prefix, remSum: curRemSum, phase: 0 })
+                }
+                if (fsExceedsSum(childArr)) break
+                prevChild = childArr
+            }
+            if (hiAllowed) stack.push({ phase: 1, seq: prefix.concat(hi) })
+            for (let i = children.length - 1; i >= 0; i--) stack.push(children[i])
+            break
+        }
+    }
+    return out
+}
+
+function ordinal_compare_build_step_array(res) {
+    if (!res) return null
+    if (res.status === "same") {
+        const startText = String(res.start ?? "").trim()
+        return startText ? [ordinal_format_copied_sequence(startText, false)] : null
+    }
+    if (res.status !== "ok" && res.status !== "exceeds_cap") return null
     if (typeof res.steps !== "bigint" || res.steps < 0n || res.steps > ORDINAL_COMPARE_COPY_ARRAY_MAX_STEPS) return null
     const maxSum = res.maxSum ?? null
     const cap = maxSum !== null ? [1, maxSum - 1] : ORDINAL_WALK_CAP
-    const parsedStart = ordinal_walk_parse_sequence(res.start, res.base, maxSum !== null ? { cap, maxSum } : null)
-    if (!parsedStart.ok) return null
+    const startArr = String(res.start ?? "").split(",").map(Number)
+    if (startArr.length < 2 || !startArr.every(Number.isSafeInteger)) return null
 
     const stepLimit = res.status === "exceeds_cap"
         ? Number(res.stepsToCap ?? 0n)
         : Number(res.steps)
-    const seqs = [ordinal_format_copied_sequence(parsedStart.seq, false)]
-    let cur = parsedStart.arr.slice()
-    for (let i = 0; i < stepLimit; i++) {
-        if (Y_Sequence.cmp(cur, cap) >= 0) break
-        cur = ordinal_walk_next(cur, res.maxTerms, res.base, cap, maxSum)
-        seqs.push(ordinal_format_copied_sequence(cur.join(","), false))
-    }
-    return seqs
+    const hiStr = res.status === "exceeds_cap"
+        ? cap.join(",")
+        : (res.effectiveTarget ?? res.result)
+    const hiArr = String(hiStr ?? "").split(",").map(Number)
+    if (hiArr.length < 2 || !hiArr.every(Number.isSafeInteger)) return null
+
+    return ordinal_compare_enumerate_walk(startArr, hiArr, res.maxTerms, res.base, maxSum, 1 + stepLimit)
+}
+
+function ordinal_compare_build_advance_array(res) {
+    return ordinal_compare_build_step_array(res)
 }
 
 function ordinal_compare_format_step_array(stepArray) {
@@ -3869,13 +4005,19 @@ function ordinal_compare_copy_last_array() {
 
 function ordinal_compare_advance_array_html(stepArray, copiedArray) {
     if (!Array.isArray(stepArray) || stepArray.length === 0) return ""
-    const formattedText = ordinal_compare_format_step_array(stepArray)
+    const PREVIEW_HEAD = 500
+    const PREVIEW_TAIL = 100
+    const previewText = stepArray.length > PREVIEW_HEAD + PREVIEW_TAIL
+        ? stepArray.slice(0, PREVIEW_HEAD).join("\n") +
+          `\n... (${(stepArray.length - PREVIEW_HEAD - PREVIEW_TAIL).toLocaleString("en-US")} more sequences; full ${stepArray.length.toLocaleString("en-US")} in clipboard) ...\n` +
+          stepArray.slice(-PREVIEW_TAIL).join("\n")
+        : ordinal_compare_format_step_array(stepArray)
     const statusMsg = copiedArray
         ? `Copied ${stepArray.length} ${stepArray.length === 1 ? "sequence" : "sequences"} to clipboard.`
         : `Generated ${stepArray.length} ${stepArray.length === 1 ? "sequence" : "sequences"}; copy from below or click Copy array.`
     return `<div class="compare-array-box">` +
         `<div class="compare-help" id="compare_array_copy_status">${ordinal_compare_escape(statusMsg)}</div>` +
-        `<pre class="compare-array-preview">${ordinal_compare_escape(formattedText)}</pre>` +
+        `<pre class="compare-array-preview">${ordinal_compare_escape(previewText)}</pre>` +
         `</div>`
 }
 
@@ -4092,13 +4234,13 @@ function ordinal_compare_run() {
 
     function finish(res) {
         const fullSteps = cache ? cache.fullWalkSteps : null
+        const stepArray = (mode === "advance" || mode === "count") ? ordinal_compare_build_step_array(res) : null
+        ordinal_compare_last_step_array = stepArray
+        const copiedArray = stepArray ? ordinal_copy_to_clipboard(ordinal_compare_format_step_array(stepArray)) : false
         if (mode === "advance") {
-            const stepArray = ordinal_compare_build_advance_array(res)
-            ordinal_compare_last_step_array = stepArray
-            const copiedArray = stepArray ? ordinal_copy_to_clipboard(ordinal_compare_format_step_array(stepArray)) : false
             ordinal_compare_render_advance_result(res, fullSteps, stepArray, copiedArray)
         } else {
-            ordinal_compare_render_result(res, fullSteps)
+            ordinal_compare_render_result(res, fullSteps, stepArray, copiedArray)
         }
         // Measure completed work including worker construction and rendering;
         // cached/proven bulk skips count as steps, not individual CPU actions.

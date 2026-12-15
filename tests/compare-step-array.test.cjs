@@ -3,19 +3,29 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { run, context, element } = require('./helpers/compare-app.cjs');
 
-function resetStepForwardDefaults() {
+function resetCompareDefaults() {
     element('compare_limit_mode').value = 'normal';
     element('compare_max_sum').value = '3';
     run('ordinal_compare_limit_mode_update_ui()');
     element('compare_max_terms').value = '10';
     element('compare_base').value = '3';
     element('compare_start').value = '1,1';
+    element('compare_target').value = '1,2';
     element('compare_steps').value = '3';
     run('ordinal_compare_set_mode("advance", false)');
 }
 
-test('Step Forward builds and auto-copies the sequence array when Steps <= 1000, and skips above 1000', () => {
-    resetStepForwardDefaults();
+async function runCompareAsync() {
+    const syncRes = run('ordinal_compare_run()');
+    if (syncRes !== null) return syncRes;
+    while (!element('compare_cancel').hidden) {
+        await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    return null;
+}
+
+test('Step Forward and Count Steps build and auto-copy the newline-separated sequence array up to 100,000 steps', async () => {
+    resetCompareDefaults();
     const copied = [];
     const origNav = context.navigator;
     const origBody = context.document.body;
@@ -30,7 +40,7 @@ test('Step Forward builds and auto-copies the sequence array when Steps <= 1000,
     };
 
     try {
-        // Basic Normal-mode walk (Steps = 3 -> 4 elements including Start, separated by single newlines)
+        // 1. Step Forward Normal-mode walk (Steps = 3 -> 4 elements including Start)
         element('compare_max_terms').value = '3';
         element('compare_base').value = '3';
         element('compare_start').value = '1,1';
@@ -50,7 +60,7 @@ test('Step Forward builds and auto-copies the sequence array when Steps <= 1000,
         assert.equal(res0.status, 'ok');
         assert.equal(copied[copied.length - 1], '(1,1)');
 
-        // Boundary Steps = 1000 -> 1001-element array built and copied
+        // Steps = 1000 still works
         element('compare_max_terms').value = '10';
         element('compare_base').value = '3';
         element('compare_start').value = '1,1';
@@ -60,19 +70,27 @@ test('Step Forward builds and auto-copies the sequence array when Steps <= 1000,
         assert.equal(res1000.result, '1,2,3,4,4,2,3,2,1,2');
         const arr1000 = copied[copied.length - 1].split('\n');
         assert.equal(arr1000.length, 1001);
-        assert.equal(arr1000[0], '(1,1)');
-        assert.equal(arr1000[arr1000.length - 1], '(1,2,3,4,4,2,3,2,1,2)');
 
-        // Steps = 1001 -> does NOT build array or touch clipboard
+        // Boundary Steps = 100,000 -> 100,001-element array built and copied
+        element('compare_steps').value = '100000';
+        await runCompareAsync();
+        assert.match(element('compare_result').innerHTML, /1,2,4,7,8,10,12,8,5,3/);
+        const arr100k = copied[copied.length - 1].split('\n');
+        assert.equal(arr100k.length, 100001);
+        assert.equal(arr100k[0], '(1,1)');
+        assert.equal(arr100k[arr100k.length - 1], '(1,2,4,7,8,10,12,8,5,3)');
+        assert.match(element('compare_result').innerHTML, /Copy array \(100001\)/);
+        assert.match(element('compare_result').innerHTML, /more sequences; full 100,001 in clipboard/);
+
+        // Steps = 100,001 -> does NOT build array or touch clipboard
         const countBefore = copied.length;
-        element('compare_steps').value = '1001';
-        const res1001 = run('ordinal_compare_run()');
-        assert.equal(res1001.status, 'ok');
+        element('compare_steps').value = '100001';
+        await runCompareAsync();
         assert.equal(copied.length, countBefore);
         assert.equal(run('ordinal_compare_last_step_array'), null);
         assert.doesNotMatch(element('compare_result').innerHTML, /Copy array/);
 
-        // Exceeds cap within Steps <= 1000 -> array stops at cap
+        // Exceeds cap within Steps <= 100,000 -> array stops at cap
         element('compare_max_terms').value = '2';
         element('compare_base').value = '2';
         element('compare_start').value = '1,8';
@@ -81,20 +99,84 @@ test('Step Forward builds and auto-copies the sequence array when Steps <= 1000,
         assert.equal(resCap.status, 'exceeds_cap');
         assert.equal(copied[copied.length - 1], '(1,8)\n(1,9)\n(1,10)');
 
-        // Sum mode within Steps <= 1000
+        // 2. Count Steps in Normal mode
+        run('ordinal_compare_set_mode("count", false)');
+        element('compare_max_terms').value = '3';
+        element('compare_base').value = '3';
+        element('compare_start').value = '1,1';
+        element('compare_target').value = '1,2,1';
+        const cnt3 = run('ordinal_compare_run()');
+        assert.equal(cnt3.status, 'ok');
+        assert.equal(cnt3.steps, 3n);
+        assert.equal(copied[copied.length - 1], '(1,1)\n(1,1,1)\n(1,2)\n(1,2,1)');
+        assert.match(element('compare_result').innerHTML, /Copied 4 sequences to clipboard/);
+        assert.match(element('compare_result').innerHTML, /Copy array \(4\)/);
+
+        // Count Steps: same sequence (0 steps)
+        element('compare_start').value = '1,2';
+        element('compare_target').value = '1,2';
+        const cntSame = run('ordinal_compare_run()');
+        assert.equal(cntSame.status, 'same');
+        assert.equal(copied[copied.length - 1], '(1,2)');
+        assert.match(element('compare_result').innerHTML, /Copy array \(1\)/);
+
+        // Count Steps: skipped target lands on effectiveTarget
+        element('compare_start').value = '1,1';
+        element('compare_target').value = '1,1,1,1';
+        const cntSkipped = run('ordinal_compare_run()');
+        assert.equal(cntSkipped.status, 'ok');
+        assert.equal(cntSkipped.skippedTarget, true);
+        assert.equal(cntSkipped.effectiveTarget, '1,2');
+        assert.equal(copied[copied.length - 1], '(1,1)\n(1,1,1)\n(1,2)');
+
+        // Count Steps: start_greater does not copy
+        const beforeGreater = copied.length;
+        element('compare_start').value = '1,2,1';
+        element('compare_target').value = '1,2';
+        const cntGreater = run('ordinal_compare_run()');
+        assert.equal(cntGreater.status, 'start_greater');
+        assert.equal(copied.length, beforeGreater);
+        assert.equal(run('ordinal_compare_last_step_array'), null);
+
+        // Count Steps at exact 100,000 boundary and 100,001 boundary
+        element('compare_max_terms').value = '10';
+        element('compare_base').value = '3';
+        element('compare_start').value = '1,1';
+        element('compare_target').value = '1,2,4,7,8,10,12,8,5,3';
+        await runCompareAsync();
+        assert.match(element('compare_result').innerHTML, /100,000 steps/);
+        const cntArr100k = copied[copied.length - 1].split('\n');
+        assert.equal(cntArr100k.length, 100001);
+        assert.equal(cntArr100k[cntArr100k.length - 1], '(1,2,4,7,8,10,12,8,5,3)');
+
+        const beforeOverCnt = copied.length;
+        element('compare_target').value = '1,2,4,7,8,10,12,8,5,4';
+        await runCompareAsync();
+        assert.match(element('compare_result').innerHTML, /100,001 steps/);
+        assert.equal(copied.length, beforeOverCnt);
+        assert.equal(run('ordinal_compare_last_step_array'), null);
+
+        // 3. Sum mode in both Step Forward and Count Steps
         element('compare_limit_mode').value = 'sum';
         element('compare_max_sum').value = '5';
         element('compare_max_terms').value = '4';
         element('compare_base').value = '2';
         run('ordinal_compare_limit_mode_changed()');
         element('compare_start').value = '1,1';
-        element('compare_steps').value = '4';
-        const resSum = run('ordinal_compare_run()');
-        assert.equal(resSum.status, 'ok');
-        assert.equal(resSum.result, '1,2,2');
+        element('compare_target').value = '1,2,2';
+        const resCntSum = run('ordinal_compare_run()');
+        assert.equal(resCntSum.status, 'ok');
+        assert.equal(resCntSum.steps, 4n);
         assert.equal(copied[copied.length - 1], '(1,1)\n(1,2)\n(1,2,1)\n(1,2,1,1)\n(1,2,2)');
 
-        // execCommand fallback + manual Copy array button
+        run('ordinal_compare_set_mode("advance", false)');
+        element('compare_steps').value = '4';
+        const resAdvSum = run('ordinal_compare_run()');
+        assert.equal(resAdvSum.status, 'ok');
+        assert.equal(resAdvSum.result, '1,2,2');
+        assert.equal(copied[copied.length - 1], '(1,1)\n(1,2)\n(1,2,1)\n(1,2,1,1)\n(1,2,2)');
+
+        // 4. execCommand fallback + manual Copy array button
         context.navigator = undefined;
         let execCopied = '';
         context.document.body = {
