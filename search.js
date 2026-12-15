@@ -3825,16 +3825,70 @@ function ordinal_compare_render_result(res, fullWalkSteps = null) {
     }
 }
 
-function ordinal_compare_render_advance_result(res, fullWalkSteps = null) {
+const ORDINAL_COMPARE_COPY_ARRAY_MAX_STEPS = 1000n
+let ordinal_compare_last_step_array = null
+
+function ordinal_compare_build_advance_array(res) {
+    if (!res || (res.status !== "ok" && res.status !== "exceeds_cap")) return null
+    if (typeof res.steps !== "bigint" || res.steps < 0n || res.steps > ORDINAL_COMPARE_COPY_ARRAY_MAX_STEPS) return null
+    const maxSum = res.maxSum ?? null
+    const cap = maxSum !== null ? [1, maxSum - 1] : ORDINAL_WALK_CAP
+    const parsedStart = ordinal_walk_parse_sequence(res.start, res.base, maxSum !== null ? { cap, maxSum } : null)
+    if (!parsedStart.ok) return null
+
+    const stepLimit = res.status === "exceeds_cap"
+        ? Number(res.stepsToCap ?? 0n)
+        : Number(res.steps)
+    const seqs = [ordinal_format_copied_sequence(parsedStart.seq, false)]
+    let cur = parsedStart.arr.slice()
+    for (let i = 0; i < stepLimit; i++) {
+        if (Y_Sequence.cmp(cur, cap) >= 0) break
+        cur = ordinal_walk_next(cur, res.maxTerms, res.base, cap, maxSum)
+        seqs.push(ordinal_format_copied_sequence(cur.join(","), false))
+    }
+    return seqs
+}
+
+function ordinal_compare_copy_last_array() {
+    if (!Array.isArray(ordinal_compare_last_step_array) || ordinal_compare_last_step_array.length === 0) return false
+    const text = JSON.stringify(ordinal_compare_last_step_array)
+    const ok = ordinal_copy_to_clipboard(text)
+    const statusEl = document.getElementById("compare_array_copy_status")
+    if (statusEl) {
+        statusEl.textContent = ok
+            ? `Copied array (${ordinal_compare_last_step_array.length} sequences) to clipboard.`
+            : `Generated array (${ordinal_compare_last_step_array.length} sequences); click Copy array or copy from below.`
+    }
+    return ok
+}
+
+function ordinal_compare_advance_array_html(stepArray, copiedArray) {
+    if (!Array.isArray(stepArray) || stepArray.length === 0) return ""
+    const jsonText = JSON.stringify(stepArray)
+    const statusMsg = copiedArray
+        ? `Copied array (${stepArray.length} ${stepArray.length === 1 ? "sequence" : "sequences"}) to clipboard.`
+        : `Generated array (${stepArray.length} ${stepArray.length === 1 ? "sequence" : "sequences"}); copy from below or click Copy array.`
+    return `<div class="compare-array-box">` +
+        `<div class="compare-help" id="compare_array_copy_status">${ordinal_compare_escape(statusMsg)}</div>` +
+        `<pre class="compare-array-preview">${ordinal_compare_escape(jsonText)}</pre>` +
+        `</div>`
+}
+
+function ordinal_compare_render_advance_result(res, fullWalkSteps = null, stepArray = undefined, copiedArray = false) {
     const resultEl = document.getElementById("compare_result")
     if (!resultEl) return
     if (ordinal_compare_render_validation_error(res)) return
 
+    const resolvedArray = stepArray === undefined ? ordinal_compare_build_advance_array(res) : stepArray
     const cap = res && res.maxSum != null ? [1, res.maxSum - 1] : ORDINAL_WALK_CAP
     const capStr = cap.join(",")
     const sumMeta = res && res.maxSum != null ? `, Max sum: ${res.maxSum} (limit ${capStr})` : ""
     const startPct = ordinal_walk_lngi_percent(res.start, cap)
     const endPct = ordinal_walk_lngi_percent(res.result, cap)
+    const copyArrayBtn = Array.isArray(resolvedArray) && resolvedArray.length > 0
+        ? `<button type="button" class="compare-helper-btn" onclick="ordinal_compare_copy_last_array()">Copy array (${resolvedArray.length})</button>`
+        : ""
+    const arrayHtml = ordinal_compare_advance_array_html(resolvedArray, copiedArray)
 
     if (res.status === "ok") {
         const stepsFmt = ordinal_compare_format_bigint(res.steps)
@@ -3853,7 +3907,9 @@ function ordinal_compare_render_advance_result(res, fullWalkSteps = null) {
             ordinal_compare_progress_bar_html(startPct, endPct, shareText, capStr) +
             `<div class="compare-result-actions">` +
             `<button type="button" class="compare-helper-btn" onclick="ordinal_compare_open_in_analyzer('${res.result}')">Open ${ordinal_compare_escape(res.result)} in Analyzer</button>` +
-            `</div>`
+            copyArrayBtn +
+            `</div>` +
+            arrayHtml
         resultEl.innerHTML = html
         return
     }
@@ -3877,7 +3933,9 @@ function ordinal_compare_render_advance_result(res, fullWalkSteps = null) {
             `<div class="compare-result-note">Walk reaches the limit ${capStr} after ${capFmt} ${unit} (+${reqFmt} requested exceeds ${capStr} by ${overFmt} ${res.steps - res.stepsToCap === 1n ? "step" : "steps"}).</div>` +
             `<div class="compare-result-actions">` +
             `<button type="button" class="compare-helper-btn" onclick="ordinal_compare_open_in_analyzer('${capStr}')">Open ${capStr} in Analyzer</button>` +
-            `</div>`
+            copyArrayBtn +
+            `</div>` +
+            arrayHtml
         resultEl.innerHTML = html
     }
 }
@@ -4022,6 +4080,7 @@ function ordinal_compare_run() {
     const sharedMemo = cache ? cache.memo : null
 
     const startedAt = ordinal_walk_now()
+    ordinal_compare_last_step_array = null
     const worker = mode === "advance"
         ? ordinal_walk_create_advancer(startVal, stepsVal, maxVal, baseVal, sharedMemo, null, maxSum)
         : ordinal_walk_create_counter(startVal, targetVal, maxVal, baseVal, sharedMemo, maxSum)
@@ -4029,7 +4088,10 @@ function ordinal_compare_run() {
     function finish(res) {
         const fullSteps = cache ? cache.fullWalkSteps : null
         if (mode === "advance") {
-            ordinal_compare_render_advance_result(res, fullSteps)
+            const stepArray = ordinal_compare_build_advance_array(res)
+            ordinal_compare_last_step_array = stepArray
+            const copiedArray = stepArray ? ordinal_copy_to_clipboard(JSON.stringify(stepArray)) : false
+            ordinal_compare_render_advance_result(res, fullSteps, stepArray, copiedArray)
         } else {
             ordinal_compare_render_result(res, fullSteps)
         }
