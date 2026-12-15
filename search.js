@@ -3849,28 +3849,33 @@ function ordinal_compare_build_advance_array(res) {
     return seqs
 }
 
+function ordinal_compare_format_step_array(stepArray) {
+    if (!Array.isArray(stepArray) || stepArray.length === 0) return ""
+    return stepArray.join("\n\n")
+}
+
 function ordinal_compare_copy_last_array() {
     if (!Array.isArray(ordinal_compare_last_step_array) || ordinal_compare_last_step_array.length === 0) return false
-    const text = JSON.stringify(ordinal_compare_last_step_array)
+    const text = ordinal_compare_format_step_array(ordinal_compare_last_step_array)
     const ok = ordinal_copy_to_clipboard(text)
     const statusEl = document.getElementById("compare_array_copy_status")
     if (statusEl) {
         statusEl.textContent = ok
-            ? `Copied array (${ordinal_compare_last_step_array.length} sequences) to clipboard.`
-            : `Generated array (${ordinal_compare_last_step_array.length} sequences); click Copy array or copy from below.`
+            ? `Copied ${ordinal_compare_last_step_array.length} ${ordinal_compare_last_step_array.length === 1 ? "sequence" : "sequences"} to clipboard.`
+            : `Generated ${ordinal_compare_last_step_array.length} ${ordinal_compare_last_step_array.length === 1 ? "sequence" : "sequences"}; click Copy array or copy from below.`
     }
     return ok
 }
 
 function ordinal_compare_advance_array_html(stepArray, copiedArray) {
     if (!Array.isArray(stepArray) || stepArray.length === 0) return ""
-    const jsonText = JSON.stringify(stepArray)
+    const formattedText = ordinal_compare_format_step_array(stepArray)
     const statusMsg = copiedArray
-        ? `Copied array (${stepArray.length} ${stepArray.length === 1 ? "sequence" : "sequences"}) to clipboard.`
-        : `Generated array (${stepArray.length} ${stepArray.length === 1 ? "sequence" : "sequences"}); copy from below or click Copy array.`
+        ? `Copied ${stepArray.length} ${stepArray.length === 1 ? "sequence" : "sequences"} to clipboard.`
+        : `Generated ${stepArray.length} ${stepArray.length === 1 ? "sequence" : "sequences"}; copy from below or click Copy array.`
     return `<div class="compare-array-box">` +
         `<div class="compare-help" id="compare_array_copy_status">${ordinal_compare_escape(statusMsg)}</div>` +
-        `<pre class="compare-array-preview">${ordinal_compare_escape(jsonText)}</pre>` +
+        `<pre class="compare-array-preview">${ordinal_compare_escape(formattedText)}</pre>` +
         `</div>`
 }
 
@@ -4090,7 +4095,7 @@ function ordinal_compare_run() {
         if (mode === "advance") {
             const stepArray = ordinal_compare_build_advance_array(res)
             ordinal_compare_last_step_array = stepArray
-            const copiedArray = stepArray ? ordinal_copy_to_clipboard(JSON.stringify(stepArray)) : false
+            const copiedArray = stepArray ? ordinal_copy_to_clipboard(ordinal_compare_format_step_array(stepArray)) : false
             ordinal_compare_render_advance_result(res, fullSteps, stepArray, copiedArray)
         } else {
             ordinal_compare_render_result(res, fullSteps)
