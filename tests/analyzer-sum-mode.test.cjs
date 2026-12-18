@@ -603,5 +603,57 @@ test('Step Forward Open in Analyzer always updates Analyzer clicks and Sum leade
     );
 });
 
+test('page load and refresh default to the visible Analyzer tab', () => {
+    const html = fs.readFileSync(path.join(__dirname, '..', 'main.html'), 'utf8');
+    const css = fs.readFileSync(path.join(__dirname, '..', 'style.css'), 'utf8');
+    assert.match(html, /<div id="future-milestone">/);
+    assert.match(css, /#future-milestone\[hidden\]\s*\{\s*display:\s*none;/);
+
+    const uiEls = new Map();
+    const docListeners = new Map();
+    function uiEl(id) {
+        if (!uiEls.has(id)) {
+            uiEls.set(id, {
+                id, value: '', style: {}, hidden: id === 'future-milestone', checked: false,
+                setAttribute(k, v) { this[k] = v; },
+                classList: { toggle() {} },
+                addEventListener() {},
+            });
+        }
+        return uiEls.get(id);
+    }
+    const uiCtx = vm.createContext({
+        console: { log() {}, warn() {}, error() {} },
+        Date, Math, Number, String, JSON, Object, Array,
+        document: {
+            getElementById: uiEl,
+            querySelector: () => ({ style: {} }),
+            querySelectorAll: () => [],
+            addEventListener(type, fn) {
+                if (!docListeners.has(type)) docListeners.set(type, []);
+                docListeners.get(type).push(fn);
+            },
+            body: { style: {} },
+        },
+        window: { addEventListener() {} },
+        localStorage: { getItem: () => null, setItem() {} },
+        ordinal_limit_mode: () => 'normal',
+        ordinal_render_leaderboard() {},
+        setInterval() {},
+    });
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'ui.js'), 'utf8'), uiCtx);
+    assert.equal(vm.runInContext('page', uiCtx), 2);
+    assert.equal(uiEl('future-milestone').hidden, false);
+    assert.equal(uiEl('future-milestone').style.display, 'flex');
+
+    // Simulate DOMContentLoaded even if page was changed beforehand
+    vm.runInContext('page = 1;', uiCtx);
+    for (const fn of docListeners.get('DOMContentLoaded') || []) fn();
+    assert.equal(vm.runInContext('page', uiCtx), 2);
+    assert.equal(uiEl('future-milestone').hidden, false);
+    assert.equal(uiEl('future-milestone').style.display, 'flex');
+});
+
+
 
 

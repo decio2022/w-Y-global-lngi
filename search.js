@@ -900,6 +900,7 @@ window.addEventListener("DOMContentLoaded", () => {
     const savedMaxSum = localStorage.getItem("lngi_ordinal_max_sum")
     if (maxSumEl && savedMaxSum !== null && savedMaxSum !== "") maxSumEl.value = savedMaxSum
     ordinal_limit_mode_update_ui()
+    if (typeof update_page === "function") update_page()
     const input = document.getElementById("search_input")
     const saved = localStorage.getItem("lngi_searched_input")
     if (input && saved) input.value = saved

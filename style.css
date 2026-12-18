@@ -293,11 +293,15 @@ h2 {
     background: #ffffff;
 }
 
+#future-milestone[hidden] {
+    display: none;
+}
+
 #future-milestone {
     background-color: rgba(0, 0, 0, 0);
     text-align: center;
     border-radius: 10px;
-    display: none;
+    display: flex;
     flex-direction: column;
     gap: 10px;
     width: 100%;

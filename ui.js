@@ -167,6 +167,8 @@ function update_page() {
     if (page == 11 && typeof changelog_render === "function") changelog_render()
 }
 
+update_page()
+
 let analysisPanels = [
     { id: "panel_" + Math.random().toString(36).substr(2, 9), notation: "DBMS", width: 100, hue: 120, height: "150px" },
 ];
@@ -463,8 +465,10 @@ btnLoad.onclick = () => {
 
 // Initialize on page setup
 document.addEventListener("DOMContentLoaded", () => {
+    page = 2;
     loadAllSettings();
     loadMisc();
     attachAutoSaveListeners();
+    update_page();
 });
 
