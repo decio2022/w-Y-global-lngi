@@ -328,7 +328,7 @@ function ordinal_render_leaderboard() {
     }
     if (!listEl) return
     if (entries.length === 0) {
-        listEl.innerHTML = `<div class="leaderboard-empty">No sums counted yet in this run. Click +1 in Analyzer (or open a Step Forward result) to count sums.</div>`
+        listEl.innerHTML = `<div class="leaderboard-empty">No sums counted yet in this run. Click +1 in Analyzer (or open a Compare result) to count sums.</div>`
         return
     }
     const topCount = entries[0].count
@@ -3866,16 +3866,19 @@ function ordinal_compare_sync_analyzer() {
     if (typeof saveAllSettings === "function") saveAllSettings()
 }
 
-let ordinal_compare_last_advance_meta = null
+let ordinal_compare_last_open_meta = null
 
 function ordinal_compare_open_in_analyzer(seq, openMeta = undefined) {
     const meta = openMeta !== undefined
         ? openMeta
-        : (ordinal_compare_mode === "advance" && ordinal_compare_last_advance_meta && ordinal_compare_last_advance_meta.landed === String(seq ?? "").trim()
-            ? ordinal_compare_last_advance_meta
+        : ((ordinal_compare_mode === "advance" || ordinal_compare_mode === "count") &&
+           ordinal_compare_last_open_meta &&
+           ordinal_compare_last_open_meta.mode === ordinal_compare_mode &&
+           ordinal_compare_last_open_meta.landed === String(seq ?? "").trim()
+            ? ordinal_compare_last_open_meta
             : null)
-    const isAdvance = !!(meta && meta.mode === "advance")
-    const parseOpts = isAdvance && meta.maxSum != null
+    const hasStepMeta = !!(meta && (meta.mode === "advance" || meta.mode === "count"))
+    const parseOpts = hasStepMeta && meta.maxSum != null
         ? { maxSum: Number(meta.maxSum), cap: [1, Number(meta.maxSum) - 1] }
         : ordinal_compare_parse_opts()
     let parsed = ordinal_walk_parse_sequence(seq, null, parseOpts)
@@ -3896,7 +3899,7 @@ function ordinal_compare_open_in_analyzer(seq, openMeta = undefined) {
     search_input_mode_update_ui()
     try { localStorage.setItem("lngi_search_input_mode", "wY") } catch (e) {}
 
-    if (isAdvance) {
+    if (hasStepMeta) {
         const maxTermsEl = document.getElementById("ordinal_walk_max_terms")
         if (maxTermsEl && Number.isSafeInteger(Number(meta.maxTerms)) && Number(meta.maxTerms) >= 2) {
             maxTermsEl.value = String(meta.maxTerms)
@@ -3933,7 +3936,7 @@ function ordinal_compare_open_in_analyzer(seq, openMeta = undefined) {
     ordinal_walk_base = ordinal_walk_base_limit()
     ordinal_walk_restart = false
 
-    if (isAdvance) {
+    if (hasStepMeta) {
         let deltaBig = 0n
         try { deltaBig = BigInt(meta.steps ?? 0) } catch (e) { deltaBig = 0n }
         if (deltaBig < 0n) deltaBig = 0n
@@ -4109,9 +4112,12 @@ function ordinal_compare_render_result(res, fullWalkSteps = null, stepArray = un
         if (res.skippedTarget) {
             html += `<div class="compare-result-note">Note: ${ordinal_compare_escape(res.target)} is skipped under Maximum terms ${res.maxTerms}, Base ${res.base}${sumMeta} (auto-maximizes to ${ordinal_compare_escape(res.effectiveTarget)}). This is the number of steps to reach &ge; ${ordinal_compare_escape(res.target)} (landing on ${ordinal_compare_escape(res.effectiveTarget)}).</div>`
         }
+        const countMeta = { mode: "count", landed: res.effectiveTarget, start: res.start, steps: String(res.steps), maxTerms: res.maxTerms, base: res.base, maxSum: res.maxSum ?? null }
+        ordinal_compare_last_open_meta = countMeta
+        const countArgsAttr = JSON.stringify(countMeta).replace(/"/g, "&quot;")
         html +=
             `<div class="compare-result-actions">` +
-            `<button type="button" class="compare-helper-btn" onclick="ordinal_compare_open_in_analyzer('${res.effectiveTarget}')">Open ${ordinal_compare_escape(res.effectiveTarget)} in Analyzer</button>` +
+            `<button type="button" class="compare-helper-btn" onclick="ordinal_compare_open_in_analyzer('${res.effectiveTarget}', ${countArgsAttr})">Open ${ordinal_compare_escape(res.effectiveTarget)} in Analyzer</button>` +
             copyArrayBtn +
             `</div>` +
             arrayHtml
@@ -4328,7 +4334,7 @@ function ordinal_compare_render_advance_result(res, fullWalkSteps = null, stepAr
         const sharePrefix = res.start === "1,1" ? `Position on 1,1 → ${capStr}` : "Step span"
         const shareText = res.steps > 0n ? ordinal_compare_share_text(res.steps, fullWalkSteps, sharePrefix, capStr) : ""
         const advMeta = { mode: "advance", landed: res.result, start: res.start, steps: String(res.steps), maxTerms: res.maxTerms, base: res.base, maxSum: res.maxSum ?? null }
-        ordinal_compare_last_advance_meta = advMeta
+        ordinal_compare_last_open_meta = advMeta
         const advArgsAttr = JSON.stringify(advMeta).replace(/"/g, "&quot;")
         const html =
             `<div class="compare-result-header">` +
@@ -4356,7 +4362,7 @@ function ordinal_compare_render_advance_result(res, fullWalkSteps = null, stepAr
         const unit = res.stepsToCap === 1n ? "step" : "steps"
         const shareText = res.stepsToCap > 0n ? ordinal_compare_share_text(res.stepsToCap, fullWalkSteps, "Walk share", capStr) : ""
         const advMeta = { mode: "advance", landed: capStr, start: res.start, steps: String(res.stepsToCap), maxTerms: res.maxTerms, base: res.base, maxSum: res.maxSum ?? null }
-        ordinal_compare_last_advance_meta = advMeta
+        ordinal_compare_last_open_meta = advMeta
         const advArgsAttr = JSON.stringify(advMeta).replace(/"/g, "&quot;")
         const html =
             `<div class="compare-result-header">` +
@@ -4519,7 +4525,7 @@ function ordinal_compare_run() {
 
     const startedAt = ordinal_walk_now()
     ordinal_compare_last_step_array = null
-    ordinal_compare_last_advance_meta = null
+    ordinal_compare_last_open_meta = null
     const worker = mode === "advance"
         ? ordinal_walk_create_advancer(startVal, stepsVal, maxVal, baseVal, sharedMemo, null, maxSum)
         : ordinal_walk_create_counter(startVal, targetVal, maxVal, baseVal, sharedMemo, maxSum)

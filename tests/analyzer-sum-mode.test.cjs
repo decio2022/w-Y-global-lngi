@@ -654,6 +654,69 @@ test('page load and refresh default to the visible Analyzer tab', () => {
     assert.equal(uiEl('future-milestone').style.display, 'flex');
 });
 
+test('Count Steps Open in Analyzer also updates Analyzer clicks and Sum leaderboard', () => {
+    resetAnalyzerDefaults();
+
+    // 1) Normal mode Count Steps: 1,1 -> 1,2,2 (14 steps) sets clicks = 14
+    element('ordinal_limit_mode').value = 'normal';
+    run('ordinal_limit_mode_changed()');
+    element('compare_limit_mode').value = 'normal';
+    run('ordinal_compare_limit_mode_changed()');
+    run(`ordinal_compare_set_mode('count')`);
+    element('compare_start').value = '1,1';
+    element('compare_target').value = '1,2,2';
+    element('compare_max_terms').value = '10';
+    element('compare_base').value = '3';
+    run('ordinal_compare_run()');
+    const onclickMatch = element('compare_result').innerHTML.match(/onclick="(ordinal_compare_open_in_analyzer\([^"]+\))"/);
+    assert.ok(onclickMatch, 'Count Steps renders Open in Analyzer onclick');
+    run(onclickMatch[1].replace(/&quot;/g, '"'));
+    assert.equal(element('search_input').value, '1,2,2');
+    assert.equal(run('clicks'), 14);
+    assert.equal(element('ordinal_walk_clicks').textContent, 'clicks: 14');
+
+    // 2) Continuing from Analyzer's current sequence (1,2,2 at clicks=14) -> 1,2,3 (47 steps) -> clicks = 61
+    run(`ordinal_compare_use_analyzer('start')`);
+    run(`ordinal_compare_sync_analyzer()`);
+    element('compare_target').value = '1,2,3';
+    run('ordinal_compare_run()');
+    const nextMatch = element('compare_result').innerHTML.match(/onclick="(ordinal_compare_open_in_analyzer\([^"]+\))"/);
+    assert.ok(nextMatch);
+    run(nextMatch[1].replace(/&quot;/g, '"'));
+    assert.equal(element('search_input').value, '1,2,3');
+    assert.equal(run('clicks'), 61);
+    assert.equal(element('ordinal_walk_clicks').textContent, 'clicks: 61');
+
+    // 3) Sum mode Count Steps updates clicks and records newly shown sum in Leaderboard
+    element('ordinal_limit_mode').value = 'sum';
+    element('ordinal_max_sum').value = '5';
+    element('ordinal_walk_max_terms').value = '4';
+    element('ordinal_walk_base').value = '2';
+    run('ordinal_limit_mode_changed()');
+    element('search_input').value = '1,1';
+    run('ordinal_walk_restart = false; clicks = 0; search_time()');
+
+    element('compare_limit_mode').value = 'sum';
+    element('compare_max_sum').value = '5';
+    run('ordinal_compare_limit_mode_changed()');
+    element('compare_start').value = '1,1';
+    element('compare_target').value = '1,2,1,1';
+    element('compare_max_terms').value = '4';
+    element('compare_base').value = '2';
+    run('ordinal_compare_run()');
+    const sumCountMatch = element('compare_result').innerHTML.match(/onclick="(ordinal_compare_open_in_analyzer\([^"]+\))"/);
+    assert.ok(sumCountMatch);
+    run(sumCountMatch[1].replace(/&quot;/g, '"'));
+    assert.equal(element('search_input').value, '1,2,1,1');
+    assert.equal(run('clicks'), 3);
+    assert.equal(element('ordinal_walk_clicks').textContent, 'clicks: 3');
+    assert.deepEqual(
+        JSON.parse(run('JSON.stringify(ordinal_get_sorted_leaderboard().map(e => ({ sum: Number(e.sum), count: e.count })))')),
+        [{ sum: 5, count: 1 }]
+    );
+});
+
+
 
 
 
