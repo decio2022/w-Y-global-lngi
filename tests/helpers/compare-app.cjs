@@ -43,7 +43,7 @@ const context = vm.createContext({
         getItem(k) { return storage.has(k) ? storage.get(k) : null; },
         setItem(k, v) { storage.set(k, String(v)); },
     },
-    analysisPanels: [], page: 1, scratch_bar_display: 'wY', player_time: 0,
+    analysisPanels: [], page: 2, player_time: 0,
 });
 for (const file of ['vendor/break_eternity.min.js', 'conv.js', 'compare-kernel.js', 'compare-higher.js', 'search.js', 'lngi.js']) {
     vm.runInContext(fs.readFileSync(path.join(root, file), 'utf8'), context);
@@ -51,7 +51,7 @@ for (const file of ['vendor/break_eternity.min.js', 'conv.js', 'compare-kernel.j
 function run(code) { return vm.runInContext(code, context); }
 function search(sequence) {
     element('search_input').value = sequence;
-    run('search_time(); update_search_progress()');
+    run('search_time(); update_main_lngi_bar()');
 }
 
 

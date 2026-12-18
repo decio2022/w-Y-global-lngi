@@ -101,7 +101,7 @@ test('higher-region intervals and selections agree with raw-FS successors', () =
 test('progress and exact walk-share denominators target the new cap', () => {
     assert.ok(run(`ordinal_walk_lngi_percent('1,4')`)<100);
     assert.equal(run(`ordinal_walk_lngi_percent('1,10')`),100);
-    element('search_input').value='1,10';run('search_time();update_search_progress()');
+    element('search_input').value='1,10';run('search_time();update_main_lngi_bar()');
     assert.match(element('main_lngi_bar').textContent,/100\.000% to 1,10/);
     assert.match(run('document.title'),/→ 1,10/);
     context.oldMilestoneResult=run(`ordinal_walk_count_steps('1,1','1,4',2,2)`);

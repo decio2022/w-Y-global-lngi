@@ -22,9 +22,8 @@
         </div>
         <div class="status-row">
             <div class="status-buttons">
-                <button id="btn_progress">Progress</button>
-                <button id="btn_search_progress">Search Progress</button>
                 <button id="btn_search">Analyzer</button>
+                <button id="btn_leaderboard" type="button" hidden aria-controls="leaderboard-mode" aria-pressed="false">Leaderboard</button>
                 <button id="btn_compare">Compare</button>
                 <button id="btn_y_compare">Y Compare</button>
                 <button id="btn_y_analyzer">Y Analyzer</button>
@@ -52,60 +51,19 @@
         <div class="resize-handle"></div>
     </div>
 
-    
-
-    
-    <div class="card milestone-header" id="milestone_header">
-
-        <div class="header-row" id="search_progress_source_row" hidden>
-            <span>
-                Progress of the ordinal searched in the Analyzer tab:
-                <span id="search_progress_source"></span><br>
-                <small><i>The top bar always targets 1,10. Below it, the original LNGI milestone bars
-                    follow this searched sequence, including +1 changes. Max ω-Y Terms in
-                    Settings limits their depth (0 means unlimited); it does not change the input.</i></small>
-            </span>
-        </div>
-
-        <div class="header-row">
-            <label for="Scratch_bar_height">
-                Milestone bar height :
-            </label>
-
-            <input type="number" id="Scratch_bar_height" value="24" min="1" max="100">
-
-            <span>px</span>
-
-
-        </div>
-
-        <div class="header-row">
-            <label for="scratch_bar_display_mode">
-                Notation on milestone bar :
-            </label>
-
-            <select id="scratch_bar_display_mode">
-                <option value="wY">&omega;-Y sequence</option>
-                <option value="DBMS">DBMS</option>
-                <div class="SHO">
-                    <option value="BMS">BMS</option>
-                    <option value="2-shifted OCF">2-shifted OCF</option>
-                    <option value="cOCF">cOCF (MAY BE LAGGY)</option>
-                    <option value="EcOCF">Extended cOCF (MAY BE LAGGY)</option>
-                    <option value="BcOCF">Buffed cOCF (MAY BE LAGGY)</option>
-                    <option value="PMS">PMS</option>
-                    <option value="AMS">AMS</option>
-                    <option value="0Y">0-Y</option>
-                    <option value="Vulcaniz">Vulcaniz</option>
+    <section id="leaderboard-mode" hidden aria-labelledby="leaderboard-heading">
+        <div class="fmilestone-box2 compare-box">
+            <div class="leaderboard-header-row">
+                <div>
+                    <h2 id="leaderboard-heading">Sum Leaderboard</h2>
+                    <p class="compare-help">Counts how many times each term sum has been shown during the current Analyzer Sum mode run (updates only when +1 clicks increase, not when editing the sequence input).</p>
                 </div>
-            </select>
+                <button type="button" id="leaderboard_reset" class="compare-helper-btn" onclick="ordinal_reset_sum_leaderboard(true)">Reset leaderboard</button>
+            </div>
+            <div id="leaderboard_summary" class="compare-help" role="status" aria-live="polite"></div>
+            <div id="leaderboard_list" class="leaderboard-list"></div>
         </div>
-
-    </div>
-    <div class="card resizable" id="scratch_bars" hidden>
-        <div id="scratch_content"></div>
-        <div class="resize-handle"></div>
-    </div>
+    </section>
 
     <div id="future-milestone" hidden>
         <div class="fmilestone-box2">

@@ -124,41 +124,6 @@ h2 {
     font-size: calc(var(--font-size) * 1.6);
 }
 
-/* Scratch area */
-#scratch_bars {
-    background: #dcdcdc;
-
-    position: relative;
-    height: 255px;
-    min-height: 155px;
-
-    overflow-y: hidden;
-    overflow-x: hidden;
-
-    padding: 5px;
-}
-
-#scratch_content {
-    overflow-y: auto;
-    overflow-x: hidden;
-
-    height: 100%;
-}
-
-#scratch_content>div:not(.resize-handle) {
-    position: relative !important;
-    top: auto !important;
-
-    width: 100%;
-    min-height: var(--scratch-bar-height, 24px);
-
-    margin-bottom: 4px;
-    padding: 2px 6px;
-
-    border-radius: 3px;
-    white-space: nowrap;
-}
-
 /* Modal */
 .modal {
     display: none;
@@ -292,8 +257,12 @@ h2 {
     background: #ffaaaa;
 }
 
-#btn_progress {
+#btn_leaderboard {
     background: #ffeeaa;
+}
+
+#btn_leaderboard[hidden] {
+    display: none;
 }
 
 #btn_search {
@@ -362,15 +331,6 @@ h2 {
     white-space: nowrap;
 }
 
-#milestone_header {
-    display: none;
-    flex-direction: column;
-    gap: 10px;
-
-    background: #dcdcdc;
-    padding: 10px;
-}
-
 .header-row {
     display: flex;
     align-items: center;
@@ -381,8 +341,76 @@ h2 {
     white-space: nowrap;
 }
 
-#Scratch_bar_height {
-    width: 70px;
+#leaderboard-mode {
+    flex-direction: column;
+    gap: 10px;
+    width: 100%;
+}
+
+.leaderboard-header-row {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 10px;
+}
+
+.leaderboard-header-row h2 {
+    margin: 0 0 4px 0;
+}
+
+.leaderboard-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.leaderboard-table {
+    width: 100%;
+    border-collapse: collapse;
+    background: rgba(255, 255, 255, 0.72);
+    border-radius: 6px;
+    overflow: hidden;
+    font-variant-numeric: tabular-nums;
+}
+
+.leaderboard-table th,
+.leaderboard-table td {
+    padding: 8px 10px;
+    border-bottom: 1px solid #d5eaf5;
+    text-align: left;
+}
+
+.leaderboard-table th {
+    background: rgba(216, 243, 255, 0.85);
+    color: #0b4a6f;
+    font-weight: bold;
+}
+
+.leaderboard-table tr:last-child td {
+    border-bottom: none;
+}
+
+.leaderboard-bar-track {
+    width: 100%;
+    min-width: 90px;
+    height: 10px;
+    background: #e1eef5;
+    border-radius: 999px;
+    overflow: hidden;
+}
+
+.leaderboard-bar-fill {
+    height: 100%;
+    background: #4aa3d0;
+    border-radius: 999px;
+}
+
+.leaderboard-empty {
+    padding: 12px;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.65);
+    color: #345;
 }
 
 #time_mode {

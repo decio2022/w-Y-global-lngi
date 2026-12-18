@@ -94,76 +94,28 @@ function formatSeconds(totalSeconds) {
 
     return parts.filter(Boolean).join(' ');
 }
-function scratch_bar_init() {
-    for (var i = 0; i < 53; i++) {
-        const p = document.createElement("div")
-        p.style.height = "6.25%";
-        p.style.position = "absolute";
-        p.style.top = `${i * 6.25}%`
-        p.id = `bar_${i}`
-        p.style.textWrap = `nowrap`
-        document.getElementById("scratch_content").appendChild(p)
-    }
-}
 
-// Both progress views share the searched sequence, never the running clock.
-// MaxTerms controls milestone depth; zero retains the original unlimited depth.
-function progress_term_limit() {
-    const n = Number(document.getElementById("MaxTerms").value)
-    return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0
-}
-
-function progress_model(value, maxTerms) {
-    const clamped = Math.max(2, Math.min(ORDINAL_WALK_LNGI_CEILING, value))
-    if (clamped === ORDINAL_WALK_LNGI_CEILING) return { percent: 100, bars: [] }
-
-    // Use the original LNGI decomposition and its local milestone percentages.
-    const decomposition = num_to_lngi(clamped, maxTerms)
-    const bars = super_list.map(([ordinal, depth, remaining], index) => ({
-        ordinal: ordinal + (index === super_list.length - 1 && !decomposition[3] ? ",1" : ""),
-        depth,
-        percent: Math.max(0, Math.min(100, (1 - remaining) * 100))
-    })).filter(bar => bar.ordinal !== ORDINAL_WALK_CAP_STR &&
-        (!maxTerms || bar.ordinal.split(",").length <= maxTerms))
-    return { percent: (clamped - 2) / (ORDINAL_WALK_LNGI_CEILING - 2) * 100, bars }
-}
-
-let progress_render_key = null
-function update_search_progress() {
+let main_lngi_render_key = null
+function update_main_lngi_bar() {
     const sequence = analysis_sequence()
     const value = analysis_value()
-    const maxTerms = progress_term_limit()
-    const notationSettings = ["Y_Terms", "BMS_Terms", "compress_bms", "format_cOCF", "ordinal_limit_mode"].map(id => {
-        const el = document.getElementById(id)
-        return el ? [el.value, el.checked] : null
-    })
-    const key = JSON.stringify([sequence, value, maxTerms, scratch_bar_display, page, notationSettings])
-    if (key === progress_render_key) return
-    progress_render_key = key
+    const key = JSON.stringify([sequence, value])
+    if (key === main_lngi_render_key) return
+    main_lngi_render_key = key
 
-    const model = progress_model(value, maxTerms)
+    const clamped = Math.max(2, Math.min(ORDINAL_WALK_LNGI_CEILING, value))
+    const percent = (clamped - 2) / (ORDINAL_WALK_LNGI_CEILING - 2) * 100
     const mainBar = document.getElementById("main_lngi_bar")
-    mainBar.style.width = `${model.percent}%`
-    mainBar.style.backgroundColor = `hsl(${model.percent},90%,70%)`
-    mainBar.textContent = `${model.percent.toFixed(3)}% to ${ORDINAL_WALK_CAP_STR} (final milestone)`
-    mainBar.parentElement.setAttribute("aria-label", mainBar.textContent)
-    document.getElementById("main_lngi_Content").textContent = sequence
-    document.getElementById("search_progress_source").textContent =
-        `${sequence}${searched_ordinal ? "" : " (default: no valid search)"}; Max ω-Y Terms: ${maxTerms || "unlimited"}`
-
-    for (let i = 0; i < 53; i++) {
-        const el = document.getElementById(`bar_${i}`)
-        const bar = model.bars[i]
-        el.hidden = !bar
-        if (!bar) continue
-        el.innerHTML = `${safe_convert(bar.ordinal, scratch_bar_display)} <small>(${bar.percent.toFixed(2)}%)</small>`
-        el.style.backgroundColor = `hsl(${bar.depth * 10},100%,90%)`
-        el.style.width = `${bar.percent}%`
+    if (mainBar) {
+        mainBar.style.width = `${percent}%`
+        mainBar.style.backgroundColor = `hsl(${percent},90%,70%)`
+        mainBar.textContent = `${percent.toFixed(3)}% to ${ORDINAL_WALK_CAP_STR} (final milestone)`
+        if (mainBar.parentElement) mainBar.parentElement.setAttribute("aria-label", mainBar.textContent)
     }
+    const contentEl = document.getElementById("main_lngi_Content")
+    if (contentEl) contentEl.textContent = sequence
     document.title = `ω-Y LNGI: ${sequence} → ${ORDINAL_WALK_CAP_STR}`
 }
-
-scratch_bar_init()
 
 var super_list = []
 
@@ -414,7 +366,7 @@ function update() {
     if (search_input_el && typeof search_time == "function" && search_input_el.value != last_search_input) {
         search_time()
     }
-    update_search_progress()
+    update_main_lngi_bar()
     if (page == 3) sync_visualizer_with_analyzer()
     if (page == 2) {
         //the analysis part shows the sequence searched in the Search tab (1,1 if there's none)

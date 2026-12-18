@@ -273,11 +273,84 @@ function ordinal_sequence_sum(arr) {
 let ordinal_sum_highest = null
 let ordinal_sum_highest_seq = ""
 let ordinal_plus_one_updating = false
+let ordinal_sum_leaderboard = new Map()
 
 function ordinal_reset_highest_sum() {
     ordinal_sum_highest = null
     ordinal_sum_highest_seq = ""
     ordinal_render_highest_sum()
+}
+
+function ordinal_reset_sum_leaderboard(saveAfter = false) {
+    ordinal_sum_leaderboard = new Map()
+    ordinal_render_leaderboard()
+    if (saveAfter) ordinal_walk_save()
+}
+
+function ordinal_record_leaderboard_sum(seqSum) {
+    if (ordinal_limit_mode() !== "sum" || seqSum === null || seqSum === undefined) return
+    const sumBig = typeof seqSum === "bigint" ? seqSum : BigInt(seqSum)
+    if (sumBig > BigInt(ordinal_walk_max_sum())) return
+    const key = sumBig.toString()
+    ordinal_sum_leaderboard.set(key, (ordinal_sum_leaderboard.get(key) || 0) + 1)
+    ordinal_render_leaderboard()
+}
+
+function ordinal_get_sorted_leaderboard() {
+    const entries = []
+    for (const [sumStr, count] of ordinal_sum_leaderboard.entries()) {
+        if (!/^\d+$/.test(sumStr) || typeof count !== "number" || !isFinite(count) || count <= 0) continue
+        entries.push({ sum: BigInt(sumStr), count })
+    }
+    entries.sort((a, b) => {
+        if (b.count !== a.count) return b.count - a.count
+        return b.sum > a.sum ? 1 : (b.sum < a.sum ? -1 : 0)
+    })
+    return entries
+}
+
+function ordinal_render_leaderboard() {
+    const summaryEl = document.getElementById("leaderboard_summary")
+    const listEl = document.getElementById("leaderboard_list")
+    if (!summaryEl && !listEl) return
+    const isSum = ordinal_limit_mode() === "sum"
+    if (!isSum) {
+        if (summaryEl) summaryEl.textContent = ""
+        if (listEl) listEl.innerHTML = ""
+        return
+    }
+    const maxSum = ordinal_walk_max_sum()
+    const entries = ordinal_get_sorted_leaderboard()
+    let totalShown = 0
+    for (const item of entries) totalShown += item.count
+    if (summaryEl) {
+        summaryEl.textContent = `Max sum: ${maxSum} · +1 clicks: ${ordinal_compare_format_bigint(clicks)} · Total counted sums: ${ordinal_compare_format_bigint(totalShown)}`
+    }
+    if (!listEl) return
+    if (entries.length === 0) {
+        listEl.innerHTML = `<div class="leaderboard-empty">No sums counted yet in this run. Click +1 in Analyzer (or open a Step Forward result) to count sums.</div>`
+        return
+    }
+    const topCount = entries[0].count
+    let rowsHtml = ""
+    for (let i = 0; i < entries.length; i++) {
+        const entry = entries[i]
+        const sharePct = totalShown > 0 ? ((entry.count / totalShown) * 100).toFixed(1) : "0.0"
+        const barPct = topCount > 0 ? ((entry.count / topCount) * 100).toFixed(2) : "0"
+        rowsHtml +=
+            `<tr class="leaderboard-row">` +
+            `<td>#${i + 1}</td>` +
+            `<td><strong>${ordinal_compare_format_bigint(entry.sum)}</strong></td>` +
+            `<td>${ordinal_compare_format_bigint(entry.count)}</td>` +
+            `<td>${sharePct}%</td>` +
+            `<td><div class="leaderboard-bar-track"><div class="leaderboard-bar-fill" style="width: ${barPct}%;"></div></div></td>` +
+            `</tr>`
+    }
+    listEl.innerHTML =
+        `<table class="leaderboard-table">` +
+        `<thead><tr><th>Rank</th><th>Sum</th><th>Times shown</th><th>Share</th><th>Distribution</th></tr></thead>` +
+        `<tbody>${rowsHtml}</tbody>` +
+        `</table>`
 }
 
 function ordinal_render_highest_sum() {
@@ -340,11 +413,22 @@ function ordinal_limit_mode_update_ui() {
         const capStr = isSum ? `1,${maxSum - 1}` : "1,10"
         plusBtn.title = `Add +1 (successor) to the ω-Y sequence and automatically maximize when the base limit${isSum ? ", max sum," : ""} or maximum terms limit is reached. After ${capStr}, start again at 1,1.`
     }
+    const leaderboardBtn = document.getElementById("btn_leaderboard")
+    if (leaderboardBtn) {
+        leaderboardBtn.hidden = !isSum
+        leaderboardBtn.style.display = isSum ? "" : "none"
+    }
+    if (!isSum && typeof page !== "undefined" && page === 12 && typeof update_page === "function") {
+        page = 2
+        update_page()
+    }
     ordinal_render_highest_sum()
+    ordinal_render_leaderboard()
 }
 
 function ordinal_limit_mode_changed() {
     ordinal_reset_highest_sum()
+    ordinal_reset_sum_leaderboard()
     ordinal_limit_mode_update_ui()
     clicks = 0
     ordinal_walk_restart = true
@@ -602,6 +686,7 @@ function search_input_mode_changed() {
     search_input_mode_update_ui()
     clicks = 0
     ordinal_walk_restart = false
+    ordinal_reset_sum_leaderboard()
     ordinal_walk_show_clicks()
     try { localStorage.setItem("lngi_search_input_mode", search_input_mode()) } catch (e) {}
     ordinal_walk_save()
@@ -620,6 +705,8 @@ function search_time(x = document.getElementById("search_input").value) {
         if (!ordinal_plus_one_updating) {
             ordinal_sum_highest = null
             ordinal_sum_highest_seq = ""
+            ordinal_sum_leaderboard = new Map()
+            ordinal_render_leaderboard()
         }
     }
 
@@ -887,23 +974,28 @@ function ordinal_walk_base_limit() {
 //show the counter next to the walk settings (it is only a readout of `clicks`)
 function ordinal_walk_show_clicks() {
     const el = document.getElementById("ordinal_walk_clicks")
-    if (el) el.textContent = `clicks: ${clicks}`
+    if (el) el.textContent = `clicks: ${ordinal_compare_format_bigint(clicks)}`
 }
 
 //keep `clicks` together with the sequence it counts to, so the pair survives a
 //reload (the sequence itself is already saved as lngi_searched_input)
 function ordinal_walk_save() {
     const input = document.getElementById("search_input")
+    const leaderboardObj = {}
+    for (const [sumKey, countVal] of ordinal_sum_leaderboard.entries()) {
+        leaderboardObj[String(sumKey)] = countVal
+    }
     try {
         localStorage.setItem(ORDINAL_WALK_SAVE_KEY, JSON.stringify({
             input: String(input ? input.value : "").trim(),
-            clicks: clicks,
+            clicks: typeof clicks === "bigint" ? clicks.toString() : clicks,
             max: ordinal_walk_limit(),
             base: ordinal_walk_base_limit(),
             limitMode: ordinal_limit_mode(),
             maxSum: ordinal_walk_max_sum(),
             highestSum: ordinal_sum_highest !== null ? ordinal_sum_highest.toString() : null,
-            highestSumSeq: ordinal_sum_highest_seq || ""
+            highestSumSeq: ordinal_sum_highest_seq || "",
+            sumLeaderboard: leaderboardObj
         }))
     } catch (e) {
         console.log("could not save the +1 walk state", e)
@@ -912,7 +1004,10 @@ function ordinal_walk_save() {
 
 //count `n` more clicks, show it and save it
 function ordinal_walk_add_click(n = 1) {
-    clicks += n
+    const nBig = typeof n === "bigint" ? n : BigInt(Math.floor(n))
+    const curBig = typeof clicks === "bigint" ? clicks : BigInt(Math.floor(clicks || 0))
+    const nextBig = curBig + nBig
+    clicks = nextBig <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(nextBig) : nextBig
     ordinal_walk_show_clicks()
     ordinal_walk_save()
 }
@@ -1362,6 +1457,7 @@ function ordinal_plus_one() {
     if (startingFresh) {
         ordinal_sum_highest = null
         ordinal_sum_highest_seq = ""
+        ordinal_sum_leaderboard = new Map()
     }
     const bmsMode = search_input_mode() === "BMS"
     const next = bmsMode
@@ -1386,7 +1482,11 @@ function ordinal_plus_one() {
     } finally {
         ordinal_plus_one_updating = false
     }
+    if (isSum && searched_ordinal !== null) {
+        ordinal_record_leaderboard_sum(ordinal_sequence_sum(searched_ordinal.split(",").map(Number)))
+    }
     ordinal_walk_add_click(1)
+    if (isSum) ordinal_render_leaderboard()
 }
 
 //brought back after a reload: the saved sequence is continued instead of being
@@ -1412,14 +1512,31 @@ function ordinal_walk_restore() {
     const limitMatches = savedLimitMode === limitMode && (limitMode !== "sum" || saved.maxSum === maxSum)
 
     //the count only belongs to this sequence seen under this term limit, base, and limit mode
-    if (saved && typeof saved.clicks == "number" && isFinite(saved.clicks) && saved.clicks >= 0 &&
-        String(saved.input ?? "").trim() === saved_input && saved.max === max && saved.base === base && limitMatches) {
-        clicks = Math.floor(saved.clicks)
+    const hasSavedClicks = saved && (
+        (typeof saved.clicks === "number" && isFinite(saved.clicks) && saved.clicks >= 0) ||
+        (typeof saved.clicks === "string" && /^\d+$/.test(saved.clicks))
+    )
+    if (hasSavedClicks && String(saved.input ?? "").trim() === saved_input && saved.max === max && saved.base === base && limitMatches) {
+        if (typeof saved.clicks === "string") {
+            const cBig = BigInt(saved.clicks)
+            clicks = cBig <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(cBig) : cBig
+        } else {
+            clicks = Math.floor(saved.clicks)
+        }
         if (limitMode === "sum" && typeof saved.highestSum === "string" && /^\d+$/.test(saved.highestSum) && saved.highestSumSeq) {
             const restoredPeak = BigInt(saved.highestSum)
             if (restoredPeak <= BigInt(maxSum) && (ordinal_sum_highest === null || restoredPeak >= ordinal_sum_highest)) {
                 ordinal_sum_highest = restoredPeak
                 ordinal_sum_highest_seq = String(saved.highestSumSeq)
+            }
+        }
+        if (limitMode === "sum" && saved.sumLeaderboard && typeof saved.sumLeaderboard === "object") {
+            ordinal_sum_leaderboard = new Map()
+            for (const [sumKey, countVal] of Object.entries(saved.sumLeaderboard)) {
+                if (/^\d+$/.test(sumKey) && BigInt(sumKey) <= BigInt(maxSum) &&
+                    typeof countVal === "number" && Number.isSafeInteger(countVal) && countVal > 0) {
+                    ordinal_sum_leaderboard.set(sumKey, countVal)
+                }
             }
         }
     }
@@ -1432,6 +1549,7 @@ function ordinal_walk_restore() {
 
     ordinal_walk_show_clicks()
     ordinal_render_highest_sum()
+    ordinal_render_leaderboard()
 }
 
 //typing a sequence by hand drops the walk's progress: no click got there. The
@@ -1442,6 +1560,7 @@ if (searchInputEl) searchInputEl.addEventListener("input", () => {
     ordinal_walk_max = ordinal_walk_limit()
     ordinal_walk_base = ordinal_walk_base_limit()
     ordinal_walk_restart = false
+    ordinal_reset_sum_leaderboard()
     const copyStatusEl = document.getElementById("ordinal_copy_status")
     if (copyStatusEl) copyStatusEl.textContent = ""
     ordinal_walk_show_clicks()
@@ -1457,6 +1576,7 @@ if (ordinalWalkLimitEl) ordinalWalkLimitEl.addEventListener("input", () => {
     ordinal_walk_restart = true
     clicks = 0
     ordinal_walk_max = max
+    ordinal_reset_sum_leaderboard()
     ordinal_walk_show_clicks()
     ordinal_walk_save()
 })
@@ -1469,6 +1589,7 @@ if (ordinalWalkBaseEl) ordinalWalkBaseEl.addEventListener("input", () => {
     ordinal_walk_restart = true
     clicks = 0
     ordinal_walk_base = base
+    ordinal_reset_sum_leaderboard()
     ordinal_walk_show_clicks()
     ordinal_walk_save()
 })
@@ -1477,6 +1598,7 @@ if (ordinalWalkBaseEl) ordinalWalkBaseEl.addEventListener("input", () => {
 const ordinalMaxSumEl = document.getElementById("ordinal_max_sum")
 if (ordinalMaxSumEl) ordinalMaxSumEl.addEventListener("input", () => {
     ordinal_reset_highest_sum()
+    ordinal_reset_sum_leaderboard()
     ordinal_limit_mode_update_ui()
     ordinal_walk_restart = true
     clicks = 0
@@ -3743,27 +3865,113 @@ function ordinal_compare_sync_analyzer() {
     if (typeof saveAllSettings === "function") saveAllSettings()
 }
 
-function ordinal_compare_open_in_analyzer(seq) {
-    let parsed = ordinal_walk_parse_sequence(seq, null, ordinal_compare_parse_opts())
-    if (!parsed.ok && ordinal_compare_parse_opts()) parsed = ordinal_walk_parse_sequence(seq)
+let ordinal_compare_last_advance_meta = null
+
+function ordinal_compare_open_in_analyzer(seq, openMeta = undefined) {
+    const meta = openMeta !== undefined
+        ? openMeta
+        : (ordinal_compare_mode === "advance" && ordinal_compare_last_advance_meta && ordinal_compare_last_advance_meta.landed === String(seq ?? "").trim()
+            ? ordinal_compare_last_advance_meta
+            : null)
+    const isAdvance = !!(meta && meta.mode === "advance")
+    const parseOpts = isAdvance && meta.maxSum != null
+        ? { maxSum: Number(meta.maxSum), cap: [1, Number(meta.maxSum) - 1] }
+        : ordinal_compare_parse_opts()
+    let parsed = ordinal_walk_parse_sequence(seq, null, parseOpts)
+    if (!parsed.ok && parseOpts) parsed = ordinal_walk_parse_sequence(seq)
     if (!parsed.ok) return
+
+    const prevAnalyzerWy = (typeof searched_ordinal === "string" && searched_ordinal)
+        ? searched_ordinal
+        : ordinal_analyzer_wy_input().trim()
+    const prevMaxTerms = ordinal_walk_limit()
+    const prevBase = ordinal_walk_base_limit()
+    const prevLimitMode = ordinal_limit_mode()
+    const prevMaxSum = prevLimitMode === "sum" ? ordinal_walk_max_sum() : null
+    const prevClicksBig = typeof clicks === "bigint" ? clicks : BigInt(Math.max(0, Math.floor(clicks || 0)))
+
     const modeEl = document.getElementById("search_input_mode")
     if (modeEl) modeEl.value = "wY"
     search_input_mode_update_ui()
     try { localStorage.setItem("lngi_search_input_mode", "wY") } catch (e) {}
-    if (ordinal_limit_mode() === "sum" && ordinal_sequence_sum(parsed.arr) > BigInt(ordinal_walk_max_sum())) {
+
+    if (isAdvance) {
+        const maxTermsEl = document.getElementById("ordinal_walk_max_terms")
+        if (maxTermsEl && Number.isSafeInteger(Number(meta.maxTerms)) && Number(meta.maxTerms) >= 2) {
+            maxTermsEl.value = String(meta.maxTerms)
+        }
+        const baseEl = document.getElementById("ordinal_walk_base")
+        if (baseEl && Number.isSafeInteger(Number(meta.base)) && Number(meta.base) >= 2) {
+            baseEl.value = String(meta.base)
+        }
+        if (meta.maxSum != null) {
+            const limitModeEl = document.getElementById("ordinal_limit_mode")
+            if (limitModeEl) limitModeEl.value = "sum"
+            const maxSumEl = document.getElementById("ordinal_max_sum")
+            if (maxSumEl) maxSumEl.value = String(meta.maxSum)
+            try {
+                localStorage.setItem("lngi_ordinal_limit_mode", "sum")
+                localStorage.setItem("lngi_ordinal_max_sum", String(meta.maxSum))
+            } catch (e) {}
+        } else if (ordinal_limit_mode() === "sum" && ordinal_sequence_sum(parsed.arr) > BigInt(ordinal_walk_max_sum())) {
+            const limitModeEl = document.getElementById("ordinal_limit_mode")
+            if (limitModeEl) limitModeEl.value = "normal"
+            try { localStorage.setItem("lngi_ordinal_limit_mode", "normal") } catch (e) {}
+        }
+        ordinal_limit_mode_update_ui()
+    } else if (ordinal_limit_mode() === "sum" && ordinal_sequence_sum(parsed.arr) > BigInt(ordinal_walk_max_sum())) {
         const limitModeEl = document.getElementById("ordinal_limit_mode")
         if (limitModeEl) limitModeEl.value = "normal"
         ordinal_limit_mode_update_ui()
         try { localStorage.setItem("lngi_ordinal_limit_mode", "normal") } catch (e) {}
     }
+
     const input = document.getElementById("search_input")
     if (input) input.value = parsed.seq
+    ordinal_walk_max = ordinal_walk_limit()
+    ordinal_walk_base = ordinal_walk_base_limit()
     ordinal_walk_restart = false
-    clicks = 0
-    ordinal_walk_show_clicks()
-    ordinal_walk_save()
-    if (typeof search_time === "function") search_time()
+
+    if (isAdvance) {
+        let deltaBig = 0n
+        try { deltaBig = BigInt(meta.steps ?? 0) } catch (e) { deltaBig = 0n }
+        if (deltaBig < 0n) deltaBig = 0n
+        const effMaxTerms = Number(meta.maxTerms)
+        const effBase = Number(meta.base)
+        const effLimitMode = meta.maxSum != null ? "sum" : prevLimitMode
+        const effMaxSum = meta.maxSum != null ? Number(meta.maxSum) : prevMaxSum
+        const sameRun = prevAnalyzerWy === String(meta.start ?? "").trim() &&
+            prevMaxTerms === effMaxTerms &&
+            prevBase === effBase &&
+            prevLimitMode === effLimitMode &&
+            (effLimitMode !== "sum" || prevMaxSum === effMaxSum)
+        const nextClicksBig = sameRun ? prevClicksBig + deltaBig : deltaBig
+        clicks = nextClicksBig <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(nextClicksBig) : nextClicksBig
+        if (!sameRun) {
+            ordinal_sum_highest = null
+            ordinal_sum_highest_seq = ""
+            ordinal_sum_leaderboard = new Map()
+        }
+        ordinal_plus_one_updating = sameRun
+        try {
+            if (typeof search_time === "function") search_time()
+        } finally {
+            ordinal_plus_one_updating = false
+        }
+        if (ordinal_limit_mode() === "sum" && deltaBig > 0n && searched_ordinal !== null) {
+            ordinal_record_leaderboard_sum(ordinal_sequence_sum(parsed.arr))
+        }
+        ordinal_walk_show_clicks()
+        ordinal_render_leaderboard()
+        ordinal_walk_save()
+    } else {
+        clicks = 0
+        ordinal_reset_sum_leaderboard()
+        ordinal_walk_show_clicks()
+        ordinal_walk_save()
+        if (typeof search_time === "function") search_time()
+    }
+
     if (typeof saveAllSettings === "function") saveAllSettings()
     if (typeof update_page === "function") {
         page = 2
@@ -4118,6 +4326,9 @@ function ordinal_compare_render_advance_result(res, fullWalkSteps = null, stepAr
         const unit = res.steps === 1n ? "step" : "steps"
         const sharePrefix = res.start === "1,1" ? `Position on 1,1 → ${capStr}` : "Step span"
         const shareText = res.steps > 0n ? ordinal_compare_share_text(res.steps, fullWalkSteps, sharePrefix, capStr) : ""
+        const advMeta = { mode: "advance", landed: res.result, start: res.start, steps: String(res.steps), maxTerms: res.maxTerms, base: res.base, maxSum: res.maxSum ?? null }
+        ordinal_compare_last_advance_meta = advMeta
+        const advArgsAttr = JSON.stringify(advMeta).replace(/"/g, "&quot;")
         const html =
             `<div class="compare-result-header">` +
             `<div class="compare-result-steps">${ordinal_compare_escape(res.result)}</div>` +
@@ -4129,7 +4340,7 @@ function ordinal_compare_render_advance_result(res, fullWalkSteps = null, stepAr
             `</div>` +
             ordinal_compare_progress_bar_html(startPct, endPct, shareText, capStr) +
             `<div class="compare-result-actions">` +
-            `<button type="button" class="compare-helper-btn" onclick="ordinal_compare_open_in_analyzer('${res.result}')">Open ${ordinal_compare_escape(res.result)} in Analyzer</button>` +
+            `<button type="button" class="compare-helper-btn" onclick="ordinal_compare_open_in_analyzer('${res.result}', ${advArgsAttr})">Open ${ordinal_compare_escape(res.result)} in Analyzer</button>` +
             copyArrayBtn +
             `</div>` +
             arrayHtml
@@ -4143,6 +4354,9 @@ function ordinal_compare_render_advance_result(res, fullWalkSteps = null, stepAr
         const overFmt = ordinal_compare_format_bigint(res.steps - res.stepsToCap)
         const unit = res.stepsToCap === 1n ? "step" : "steps"
         const shareText = res.stepsToCap > 0n ? ordinal_compare_share_text(res.stepsToCap, fullWalkSteps, "Walk share", capStr) : ""
+        const advMeta = { mode: "advance", landed: capStr, start: res.start, steps: String(res.stepsToCap), maxTerms: res.maxTerms, base: res.base, maxSum: res.maxSum ?? null }
+        ordinal_compare_last_advance_meta = advMeta
+        const advArgsAttr = JSON.stringify(advMeta).replace(/"/g, "&quot;")
         const html =
             `<div class="compare-result-header">` +
             `<div class="compare-result-steps">${capStr} (walk limit reached)</div>` +
@@ -4155,7 +4369,7 @@ function ordinal_compare_render_advance_result(res, fullWalkSteps = null, stepAr
             ordinal_compare_progress_bar_html(startPct, 100, shareText, capStr) +
             `<div class="compare-result-note">Walk reaches the limit ${capStr} after ${capFmt} ${unit} (+${reqFmt} requested exceeds ${capStr} by ${overFmt} ${res.steps - res.stepsToCap === 1n ? "step" : "steps"}).</div>` +
             `<div class="compare-result-actions">` +
-            `<button type="button" class="compare-helper-btn" onclick="ordinal_compare_open_in_analyzer('${capStr}')">Open ${capStr} in Analyzer</button>` +
+            `<button type="button" class="compare-helper-btn" onclick="ordinal_compare_open_in_analyzer('${capStr}', ${advArgsAttr})">Open ${capStr} in Analyzer</button>` +
             copyArrayBtn +
             `</div>` +
             arrayHtml
@@ -4304,6 +4518,7 @@ function ordinal_compare_run() {
 
     const startedAt = ordinal_walk_now()
     ordinal_compare_last_step_array = null
+    ordinal_compare_last_advance_meta = null
     const worker = mode === "advance"
         ? ordinal_walk_create_advancer(startVal, stepsVal, maxVal, baseVal, sharedMemo, null, maxSum)
         : ordinal_walk_create_counter(startVal, targetVal, maxVal, baseVal, sharedMemo, maxSum)

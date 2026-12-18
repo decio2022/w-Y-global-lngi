@@ -412,4 +412,196 @@ test('Sum mode tracks highest sum reached and its sequence on the right side of 
     assert.equal(element('ordinal_highest_sum_result').textContent, '');
 });
 
+test('Leaderboard tab shows only in Sum mode and counts sums only when clicks increase', () => {
+    resetAnalyzerDefaults();
+    const html = fs.readFileSync(path.join(__dirname, '..', 'main.html'), 'utf8');
+    assert.match(html, /id="btn_leaderboard"[^>]*hidden/);
+    assert.match(html, /id="leaderboard-mode"/);
+    assert.match(html, /id="leaderboard_list"/);
+
+    // Normal mode hides Leaderboard button
+    assert.equal(element('btn_leaderboard').hidden, true);
+
+    // Switching to Sum mode reveals Leaderboard button and starts empty
+    element('ordinal_limit_mode').value = 'sum';
+    element('ordinal_max_sum').value = '5';
+    element('ordinal_walk_max_terms').value = '4';
+    element('ordinal_walk_base').value = '2';
+    run('ordinal_limit_mode_changed()');
+    assert.equal(element('btn_leaderboard').hidden, false);
+
+    // Changing input manually resets clicks to 0 and must NOT count into leaderboard
+    element('search_input').value = '1,1';
+    run('ordinal_walk_restart = false; search_time()');
+    assert.equal(run('ordinal_get_sorted_leaderboard().length'), 0);
+    assert.match(element('leaderboard_list').innerHTML, /No sums counted yet/);
+
+    element('search_input').value = '1,2';
+    run('search_time()');
+    assert.equal(run('ordinal_get_sorted_leaderboard().length'), 0);
+
+    // Walk full cycle from 1,1 with +1 (each press increases clicks):
+    // 1,1 -> 1,2 (3) -> 1,2,1 (4) -> 1,2,1,1 (5) -> 1,2,2 (5) -> 1,3 (4) -> 1,3,1 (5) -> 1,4 (5) -> wraps 1,1 (2)
+    element('search_input').value = '1,1';
+    run('ordinal_walk_restart = false; clicks = 0; search_time()');
+    const seenSums = [];
+    for (let i = 0; i < 8; i++) {
+        run('ordinal_plus_one()');
+        seenSums.push(Number(run('ordinal_sequence_sum(searched_ordinal.split(",").map(Number))')));
+    }
+    assert.deepEqual(seenSums, [3, 4, 5, 5, 4, 5, 5, 2]);
+    assert.equal(run('clicks'), 8);
+
+    const sorted = JSON.parse(run('JSON.stringify(ordinal_get_sorted_leaderboard().map(e => ({ sum: Number(e.sum), count: e.count })))'));
+    assert.deepEqual(sorted, [
+        { sum: 5, count: 4 },
+        { sum: 4, count: 2 },
+        { sum: 3, count: 1 },
+        { sum: 2, count: 1 },
+    ]);
+    assert.match(element('leaderboard_summary').textContent, /\+1 clicks: 8 .* Total counted sums: 8/);
+    assert.match(element('leaderboard_list').innerHTML, /#1.*5.*4/);
+
+    // Persist and restore leaderboard via localStorage
+    run('ordinal_walk_save()');
+    run('ordinal_reset_sum_leaderboard()');
+    assert.equal(run('ordinal_get_sorted_leaderboard().length'), 0);
+    run('ordinal_walk_restore()');
+    assert.equal(run('ordinal_get_sorted_leaderboard().length'), 4);
+    assert.equal(run('ordinal_get_sorted_leaderboard()[0].count'), 4);
+
+    // Manual edit of input clears/does not count into leaderboard
+    element('search_input').value = '1,3';
+    run('search_time()');
+    assert.equal(run('ordinal_get_sorted_leaderboard().length'), 0);
+
+    // ui.js shows Leaderboard only in Sum mode and bounces page=12 back to page=2 in Normal mode
+    const uiEls = new Map();
+    const uiListeners = new Map();
+    function uiEl(id) {
+        if (!uiEls.has(id)) {
+            uiEls.set(id, {
+                id, value: '', style: {}, hidden: false, checked: false,
+                setAttribute(k, v) { this[k] = v; },
+                classList: { toggle() {} },
+                addEventListener(type, fn) { uiListeners.set(`${id}:${type}`, fn); },
+            });
+        }
+        return uiEls.get(id);
+    }
+    let currentLimitMode = 'normal';
+    const uiCtx = vm.createContext({
+        console: { log() {}, warn() {}, error() {} },
+        Date, Math, Number, String, JSON, Object, Array,
+        document: {
+            getElementById: uiEl,
+            querySelector: () => ({ style: {} }),
+            querySelectorAll: () => [],
+            addEventListener() {},
+            body: { style: {} },
+        },
+        window: { addEventListener() {} },
+        localStorage: { getItem: () => null, setItem() {} },
+        ordinal_limit_mode: () => currentLimitMode,
+        ordinal_render_leaderboard() {},
+        update_milestone_display() {},
+        update_milestone_countdown() {},
+        setInterval() {},
+    });
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'ui.js'), 'utf8'), uiCtx);
+    vm.runInContext('update_page()', uiCtx);
+    assert.equal(uiEl('btn_leaderboard').hidden, true);
+    uiListeners.get('btn_leaderboard:click')();
+    assert.equal(vm.runInContext('page', uiCtx), 2, 'cannot open Leaderboard in Normal mode');
+
+    currentLimitMode = 'sum';
+    vm.runInContext('update_page()', uiCtx);
+    assert.equal(uiEl('btn_leaderboard').hidden, false);
+    uiListeners.get('btn_leaderboard:click')();
+    assert.equal(vm.runInContext('page', uiCtx), 12);
+    assert.equal(uiEl('leaderboard-mode').hidden, false);
+
+    currentLimitMode = 'normal';
+    vm.runInContext('update_page()', uiCtx);
+    assert.equal(vm.runInContext('page', uiCtx), 2);
+    assert.equal(uiEl('leaderboard-mode').hidden, true);
+    assert.equal(uiEl('btn_leaderboard').hidden, true);
+});
+
+test('Step Forward Open in Analyzer always updates Analyzer clicks and Sum leaderboard', () => {
+    resetAnalyzerDefaults();
+
+    // 1) Normal mode: Start 1,1 + 14 steps -> Open 1,2,2 in Analyzer sets clicks = 14
+    element('ordinal_limit_mode').value = 'normal';
+    run('ordinal_limit_mode_changed()');
+    element('compare_limit_mode').value = 'normal';
+    run('ordinal_compare_limit_mode_changed()');
+    run(`ordinal_compare_set_mode('advance')`);
+    element('compare_start').value = '1,1';
+    element('compare_steps').value = '14';
+    element('compare_max_terms').value = '10';
+    element('compare_base').value = '3';
+    run('ordinal_compare_run()');
+    const onclickMatch = element('compare_result').innerHTML.match(/onclick="(ordinal_compare_open_in_analyzer\([^"]+\))"/);
+    assert.ok(onclickMatch, 'Step Forward renders Open in Analyzer onclick');
+    run(onclickMatch[1].replace(/&quot;/g, '"'));
+    assert.equal(element('search_input').value, '1,2,2');
+    assert.equal(run('clicks'), 14);
+    assert.equal(element('ordinal_walk_clicks').textContent, 'clicks: 14');
+
+    // 2) Continuing from Analyzer's current sequence (1,2,2 at clicks=14) with +5 steps -> clicks = 19
+    run(`ordinal_compare_use_analyzer('start')`);
+    run(`ordinal_compare_sync_analyzer()`);
+    element('compare_steps').value = '5';
+    run('ordinal_compare_run()');
+    const landedNext = element('compare_result').innerHTML.match(/After \+5 steps/) &&
+        element('compare_result').innerHTML.match(/onclick="(ordinal_compare_open_in_analyzer\([^"]+\))"/);
+    assert.ok(landedNext);
+    run(landedNext[1].replace(/&quot;/g, '"'));
+    assert.equal(run('clicks'), 19);
+    assert.equal(element('ordinal_walk_clicks').textContent, 'clicks: 19');
+
+    // 3) Exceeds-cap Step Forward updates clicks to stepsToCap
+    element('compare_start').value = '1,1';
+    element('compare_steps').value = '100';
+    element('compare_max_terms').value = '2';
+    element('compare_base').value = '2';
+    run('ordinal_compare_run()');
+    const capMatch = element('compare_result').innerHTML.match(/onclick="(ordinal_compare_open_in_analyzer\([^"]+\))"/);
+    assert.ok(capMatch);
+    run(capMatch[1].replace(/&quot;/g, '"'));
+    assert.equal(element('search_input').value, '1,10');
+    assert.equal(run('clicks'), 9);
+    assert.equal(element('ordinal_walk_clicks').textContent, 'clicks: 9');
+
+    // 4) Sum mode Step Forward updates clicks AND records the newly shown sum in Leaderboard
+    element('ordinal_limit_mode').value = 'sum';
+    element('ordinal_max_sum').value = '5';
+    element('ordinal_walk_max_terms').value = '4';
+    element('ordinal_walk_base').value = '2';
+    run('ordinal_limit_mode_changed()');
+    element('search_input').value = '1,1';
+    run('ordinal_walk_restart = false; clicks = 0; search_time()');
+
+    element('compare_limit_mode').value = 'sum';
+    element('compare_max_sum').value = '5';
+    run('ordinal_compare_limit_mode_changed()');
+    element('compare_start').value = '1,1';
+    element('compare_steps').value = '3';
+    element('compare_max_terms').value = '4';
+    element('compare_base').value = '2';
+    run('ordinal_compare_run()');
+    const sumOpenMatch = element('compare_result').innerHTML.match(/onclick="(ordinal_compare_open_in_analyzer\([^"]+\))"/);
+    assert.ok(sumOpenMatch);
+    run(sumOpenMatch[1].replace(/&quot;/g, '"'));
+    assert.equal(element('search_input').value, '1,2,1,1');
+    assert.equal(run('clicks'), 3);
+    assert.equal(element('ordinal_walk_clicks').textContent, 'clicks: 3');
+    assert.deepEqual(
+        JSON.parse(run('JSON.stringify(ordinal_get_sorted_leaderboard().map(e => ({ sum: Number(e.sum), count: e.count })))')),
+        [{ sum: 5, count: 1 }]
+    );
+});
+
+
 

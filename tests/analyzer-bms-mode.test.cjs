@@ -16,7 +16,7 @@ function setMode(mode) {
 function searchInMode(mode, input) {
     element('search_input_mode').value = mode;
     element('search_input').value = input;
-    run('search_time(); update_search_progress()');
+    run('search_time(); update_main_lngi_bar()');
 }
 
 test('Analyzer tab ships input mode selector between w-Y sequence and BMS with parentheses', () => {

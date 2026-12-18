@@ -22,14 +22,6 @@ document.addEventListener("keydown", (e) => {
     }
 });
 
-let scratch_bar_display = 'wY'
-const scratch_bar_display_div = document.getElementById("scratch_bar_display_mode");
-
-if (scratch_bar_display_div) scratch_bar_display_div.addEventListener("change", () => {
-    scratch_bar_display = scratch_bar_display_div.value
-});
-
-
 let compress_BMS = document.getElementById("compress_bms")
 let format_cOCF = document.getElementById("format_cOCF")
 
@@ -71,39 +63,7 @@ function makeResizable(panelElement, panelState) {
 
 document.querySelectorAll(".resizable").forEach(makeResizable);
 
-const Scratch_bar_height = document.getElementById("Scratch_bar_height");
-
-if (Scratch_bar_height) Scratch_bar_height.addEventListener("input", function () {
-    document.documentElement.style.setProperty(
-        "--scratch-bar-height",
-        Scratch_bar_height.valueAsNumber + "px"
-    );
-});
-
-let page = 2; // 1: progress, 2: Analyzer, 3: visualizer, 7: Search Progress, 8: Compare, 9: Y Compare, 10: Y Analyzer, 11: Changelog
-//did u even do that
-//just compress it into a SINGLE FUNCTION thats so good :3
-
-
-
-
-
-const btn_progress = document.getElementById("btn_progress");
-if (btn_progress) {
-    btn_progress.addEventListener("click", () => {
-        page = 1;
-        update_page()
-    });
-}
-
-
-const btn_search_progress = document.getElementById("btn_search_progress");
-if (btn_search_progress) {
-    btn_search_progress.addEventListener("click", () => {
-        page = 7;
-        update_page()
-    });
-}
+let page = 2; // 2: Analyzer, 3: visualizer, 8: Compare, 9: Y Compare, 10: Y Analyzer, 11: Changelog, 12: Leaderboard
 
 const btn_search = document.getElementById("btn_search");
 
@@ -111,6 +71,16 @@ btn_search.addEventListener("click", () => {
     page = 2;
     update_page()
 });
+
+const btn_leaderboard = document.getElementById("btn_leaderboard");
+if (btn_leaderboard) {
+    btn_leaderboard.addEventListener("click", () => {
+        if (typeof ordinal_limit_mode === "function" && ordinal_limit_mode() !== "sum") return;
+        page = 12;
+        update_page();
+        if (typeof ordinal_render_leaderboard === "function") ordinal_render_leaderboard();
+    });
+}
 
 const btn_compare = document.getElementById("btn_compare");
 if (btn_compare) {
@@ -162,9 +132,18 @@ btn_mountain.addEventListener("click", () => {
 
 
 function update_page() {
-    if (document.getElementById("milestone_header")) document.getElementById("milestone_header").style.display = (page == 1 || page == 7) ? "flex" : "none"
-    if (document.getElementById("scratch_bars")) document.getElementById("scratch_bars").hidden = (page != 1 && page != 7)
-    if (document.getElementById("search_progress_source_row")) document.getElementById("search_progress_source_row").hidden = (page != 1 && page != 7)
+    const isSumMode = typeof ordinal_limit_mode === "function" ? ordinal_limit_mode() === "sum" : false
+    if (page == 12 && !isSumMode) page = 2
+    const leaderboard = document.getElementById("leaderboard-mode")
+    if (leaderboard) {
+        leaderboard.hidden = (page != 12)
+        leaderboard.style.display = page == 12 ? "flex" : "none"
+    }
+    if (btn_leaderboard) {
+        btn_leaderboard.hidden = !isSumMode
+        btn_leaderboard.style.display = isSumMode ? "" : "none"
+        if (typeof btn_leaderboard.setAttribute === "function") btn_leaderboard.setAttribute("aria-pressed", String(page == 12))
+    }
     if (document.getElementById("future-milestone")) {
         document.getElementById("future-milestone").hidden = (page != 2)
         document.getElementById("future-milestone").style.display = page == 2 ? "flex" : "none"
@@ -283,9 +262,6 @@ function saveAllSettings() {
         compare_base: document.getElementById("compare_base") && Number(document.getElementById("compare_base").value) >= 2
             ? Math.floor(Number(document.getElementById("compare_base").value)) : 3,
 
-        // Milestone Settings
-        Scratch_bar_height: (document.getElementById("Scratch_bar_height") ? Number(document.getElementById("Scratch_bar_height").value) : 24),
-
         // Visualizer (Mountain) Settings - Sizing
         ROWHEIGHT: Number(document.getElementById("ROWHEIGHT").value),
         COLUMNWIDTH: Number(document.getElementById("COLUMNWIDTH").value),
@@ -395,7 +371,6 @@ function loadAllSettings() {
         if (typeof ordinal_compare_update_previews === "function") {
             ordinal_compare_update_previews();
         }
-        setVal("Scratch_bar_height", settings.Scratch_bar_height);
         setVal("ROWHEIGHT", settings.ROWHEIGHT);
         setVal("COLUMNWIDTH", settings.COLUMNWIDTH);
         setVal("LINETHICKNESS", settings.LINETHICKNESS);
@@ -411,9 +386,6 @@ function loadAllSettings() {
         // Trigger existing CSS rule updates
         if (typeof updatefontfamily === "function") updatefontfamily();
         if (typeof updatefontsize === "function") updatefontsize();
-        if (document.getElementById("Scratch_bar_height")) {
-            document.documentElement.style.setProperty("--scratch-bar-height", settings.Scratch_bar_height + "px");
-        }
     } catch (e) {
         console.error("Failed to parse settings from localStorage:", e);
     }
@@ -427,7 +399,6 @@ function attachAutoSaveListeners() {
         "compare_start", "compare_target", "compare_steps", "compare_term", "compare_tracker_after", "compare_tracker_increasing", "compare_limit_mode", "compare_max_sum", "compare_max_terms", "compare_base", "compare_speed",
         "y_compare_start", "y_compare_target", "y_compare_steps", "y_compare_max_terms", "y_compare_base", "y_compare_speed",
         "y_analyzer_input", "y_analyzer_max_terms", "y_analyzer_base", "y_analyzer_notation",
-        "Scratch_bar_height",
         "ROWHEIGHT", "COLUMNWIDTH", "LINETHICKNESS", "NUMBERSIZE", "NUMBERTHICKNESS",
         "MAXDIMENSIONS", "MaxTerms", "STACKMODE", "HIGHLIGHT", "EXTRADIVIDER", "_UPDATEMODE"
     ];

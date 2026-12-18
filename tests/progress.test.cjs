@@ -44,7 +44,7 @@ const context = vm.createContext({
         getItem(k) { return storage.has(k) ? storage.get(k) : null; },
         setItem(k, v) { storage.set(k, String(v)); },
     },
-    analysisPanels: [], page: 1, scratch_bar_display: 'wY', player_time: 0,
+    analysisPanels: [], page: 2, player_time: 0,
 });
 for (const file of ['vendor/break_eternity.min.js', 'conv.js', 'search.js', 'lngi.js']) {
     vm.runInContext(fs.readFileSync(path.join(root, file), 'utf8'), context);
@@ -52,7 +52,7 @@ for (const file of ['vendor/break_eternity.min.js', 'conv.js', 'search.js', 'lng
 function run(code) { return vm.runInContext(code, context); }
 function search(sequence) {
     element('search_input').value = sequence;
-    run('search_time(); update_search_progress()');
+    run('search_time(); update_main_lngi_bar()');
 }
 
 test('top milestone is fixed at 1,10 and follows search, not time', () => {
@@ -62,41 +62,24 @@ test('top milestone is fixed at 1,10 and follows search, not time', () => {
         assert.match(element('main_lngi_bar').textContent, /1,10 \(final milestone\)/);
         assert.equal(element('main_lngi_Content').textContent, sequence);
     }
-    run('virtualElapsed += 1e12; timeOffset += 1e12; update_search_progress()');
+    run('virtualElapsed += 1e12; timeOffset += 1e12; update_main_lngi_bar()');
     assert.equal(element('main_lngi_bar').style.width, '100%');
 });
 
-test('lower bars retain original local milestone percentages and obey MaxTerms', () => {
-    const original = run(`num_to_lngi(3.125); JSON.stringify(super_list)`);
-    const expected = JSON.parse(original).map(([ord, depth, remaining], i, all) => ({
-        ordinal: ord + (i === all.length - 1 ? ',1' : ''),
-        depth, percent: (1 - remaining) * 100,
-    })).filter(bar => bar.ordinal !== '1,10');
-    assert.deepEqual(JSON.parse(run('JSON.stringify(progress_model(3.125, 0).bars)')), expected);
-    for (const limit of [1, 2, 3, 4, 5, 10]) {
-        const bars = JSON.parse(run(`JSON.stringify(progress_model(3.125, ${limit}).bars)`));
-        assert.ok(bars.every(bar => bar.ordinal.split(',').length <= limit));
-        assert.ok(bars.every(bar => bar.percent >= 0 && bar.percent <= 100));
+test('progress and search progress tabs are removed from HTML, UI, CSS, and lngi.js', () => {
+    const html = fs.readFileSync(path.join(root, 'main.html'), 'utf8');
+    const uiJs = fs.readFileSync(path.join(root, 'ui.js'), 'utf8');
+    const css = fs.readFileSync(path.join(root, 'style.css'), 'utf8');
+    const lngiJs = fs.readFileSync(path.join(root, 'lngi.js'), 'utf8');
+    for (const removedId of ['btn_progress', 'btn_search_progress', 'milestone_header', 'scratch_bars', 'scratch_content', 'search_progress_source']) {
+        assert.ok(!html.includes(removedId), `HTML should not contain ${removedId}`);
+        assert.ok(!uiJs.includes(removedId), `ui.js should not contain ${removedId}`);
+        assert.ok(!css.includes(removedId), `style.css should not contain ${removedId}`);
+        assert.ok(!lngiJs.includes(removedId), `lngi.js should not contain ${removedId}`);
     }
-    assert.equal(run('progress_model(11, 0).bars.length'), 0);
-});
-
-test('+1 refreshes the same searched progress on both progress pages', () => {
-    element('ordinal_walk_max_terms').value = '5';
-    element('ordinal_walk_base').value = '10';
-    search('1,1');
-    run('ordinal_plus_one(); update_search_progress()');
-    assert.equal(element('main_lngi_Content').textContent, '1,1,1');
-    assert.ok(Math.abs(parseFloat(element('main_lngi_bar').style.width)-100/18)<1e-10);
-    run('ordinal_plus_one(); ordinal_plus_one(); page = 7; update_search_progress()');
-    assert.equal(element('main_lngi_Content').textContent, '1,1,1,1,1');
-    assert.ok(Math.abs(parseFloat(element('main_lngi_bar').style.width)-87.5/9)<1e-10);
-    element('MaxTerms').value = '2';
-    run('update_search_progress()');
-    assert.match(element('search_progress_source').textContent, /Max ω-Y Terms: 2/);
-    for (let i = 0; i < 53; i++) {
-        if (!element(`bar_${i}`).hidden) assert.ok(!element(`bar_${i}`).innerHTML.includes('1,1,1'));
-    }
+    assert.equal(typeof context.progress_model, 'undefined');
+    assert.equal(typeof context.scratch_bar_init, 'undefined');
+    assert.equal(typeof context.update_search_progress, 'undefined');
 });
 
 test('+1 takes successor and auto-maximizes on base limit or terms limit', () => {
@@ -262,13 +245,12 @@ test('maximizeordinal handles direct calls, base changes reset clicks, and UI ha
     assert.ok(uiJs.includes('ordinal_walk_base'));
 });
 
-test('invalid input falls back safely and later milestones cannot overfill the cap', () => {
+test('invalid input falls back safely and top milestone clamps at 100%', () => {
     search('invalid');
     assert.equal(element('main_lngi_bar').style.width, '0%');
     assert.equal(element('main_lngi_Content').textContent, '1,1');
     search('1,11');
     assert.equal(element('main_lngi_bar').style.width, '100%');
-    assert.ok(Array.from({ length: 53 }, (_, i) => element(`bar_${i}`).hidden).every(Boolean));
 });
 
 test('comparison mode computes exact +1 step counts, skipped targets, and edge cases', () => {
