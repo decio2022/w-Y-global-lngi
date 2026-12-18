@@ -137,6 +137,53 @@ function y_compare_saturated_run(arr, maxTerms, base, cap = Y_COMPARE_CAP) {
     return null // Resource guard declines to the original exact step engine.
 }
 
+function y_compare_resolve_selection(sel, effBase) {
+    if (sel.sequence) return sel.sequence
+    const lcp = ordinal_walk_lcp_len(sel.lo, sel.hi)
+    if (lcp === sel.rem - 1) {
+        let loVal = sel.lo.length > lcp ? sel.lo[lcp] : 0
+        if (lcp > 0 && sel.hi[lcp - 1] > loVal) loVal = sel.hi[lcp - 1]
+        return sel.prefix.concat(sel.hi.slice(0, lcp), [loVal + Number(sel.remaining)])
+    }
+    if (sel.hi.length === sel.rem - 1 && lcp === sel.rem - 2) {
+        let low = sel.lo.length > lcp ? sel.lo[lcp] : 0
+        if (lcp > 0 && sel.hi[lcp - 1] > low) low = sel.hi[lcp - 1]
+        const high = sel.hi[lcp]
+        let rem = sel.remaining
+        const cand = sel.hi.slice()
+        for (let value = low + 1; value <= high; value++) {
+            let upper = 0
+            if (value > 1) {
+                cand[lcp] = value
+                upper = ordinal_walk_tail_upper(cand, effBase)
+            }
+            let subtract = value === low + 1 && sel.lo.length >= sel.rem ? sel.lo[sel.rem - 1] : 0
+            if (value - 1 > subtract) subtract = value - 1
+            const tailCount = BigInt(Math.max(0, upper - subtract))
+            if (rem <= tailCount) {
+                cand[lcp] = value - 1
+                return sel.prefix.concat(cand, [subtract + Number(rem)])
+            }
+            rem -= tailCount
+            if (value < high || sel.incl) {
+                if (rem === 1n) {
+                    cand[lcp] = value
+                    return sel.prefix.concat(cand)
+                }
+                rem--
+            }
+        }
+    }
+    return sel.prefix.concat(sel.hi)
+}
+
+function y_compare_ceiling_sync(input, maxTerms, base, cap = Y_COMPARE_CAP) {
+    const generator = y_compare_ceiling(input, maxTerms, base, cap)
+    let tick
+    do { tick = generator.next() } while (!tick.done)
+    return tick.value
+}
+
 // Incremental Y enumeration with exact saturated-column skips. It remains
 // separate from omega-Y DP totals, which include non-increasing words.
 function y_compare_create_worker(mode, start, targetOrSteps, maxTerms, base, cap = Y_COMPARE_CAP) {
@@ -149,7 +196,8 @@ function y_compare_create_worker(mode, start, targetOrSteps, maxTerms, base, cap
     if (!Number.isSafeInteger(effBase) || effBase < 2) error ||= "Base must be an integer of at least 2."
     if (!error && mode !== "advance" && ordinal_walk_arr_cmp(parsed.arr, target.arr) > 0)
         error = "Target must not be below Start."
-    let current = parsed.arr, steps = 0n, work = 0, pending = null, result = null, checkedCache = false
+    let current = parsed.arr, steps = 0n, baseSteps = 0n, work = 0, pending = null, intervalCounter = null, result = null, checkedCache = false, countTargetArr = null
+    const useIntervalCounter = !error && (mode !== "advance" || target.steps > 256n)
     const memo = error ? null : y_compare_get_cache(max, effBase, cap)
     const finish = (status, message) => {
         result = { status, message, start: parsed.seq, target: mode === "advance" ? null : target.seq,
@@ -172,6 +220,9 @@ function y_compare_create_worker(mode, start, targetOrSteps, maxTerms, base, cap
                             finish("ok"); break
                         }
                         if (ordinal_walk_arr_cmp(current, cap) >= 0) { finish("cap"); break }
+                        if (mode === "count" && !countTargetArr) {
+                            countTargetArr = y_compare_ceiling_sync(target.arr, max, effBase, cap)
+                        }
                         if (!checkedCache) {
                             checkedCache = true
                             let known = null
@@ -183,18 +234,19 @@ function y_compare_create_worker(mode, start, targetOrSteps, maxTerms, base, cap
                                     if (!known || entry.steps > known.steps) known = entry
                                 }
                             } else {
-                                const exact = y_compare_reuse_forward(memo, parsed.seq, target.arr, max, effBase)
-                                if (exact !== null) known = { end: target.arr, steps: exact }
-                                else known = ordinal_walk_completed_prefix(memo, parsed.seq, target.arr, max, effBase)
+                                const exact = y_compare_reuse_forward(memo, parsed.seq, countTargetArr, max, effBase)
+                                if (exact !== null) known = { end: countTargetArr, steps: exact }
+                                else known = ordinal_walk_completed_prefix(memo, parsed.seq, countTargetArr, max, effBase)
                             }
                             if (known && known.steps > 0n) {
                                 current = known.end.slice()
                                 steps = known.steps
+                                baseSteps = known.steps
                                 used++; work++
                                 continue
                             }
                         }
-                        if (!pending) {
+                        if (!pending && !intervalCounter) {
                             // At a two-term limit, each retained successor is
                             // [1,k+1]. Batch the whole proven integer interval.
                             if (max === 2 && current.length === 2) {
@@ -205,6 +257,7 @@ function y_compare_create_worker(mode, start, targetOrSteps, maxTerms, base, cap
                                 if (jump > 0n) {
                                     current = [1, current[1] + Number(jump)]
                                     steps += jump
+                                    baseSteps += jump
                                     used++; work++
                                     continue
                                 }
@@ -221,10 +274,40 @@ function y_compare_create_worker(mode, start, targetOrSteps, maxTerms, base, cap
                                     current = current.slice()
                                     current[last] += Number(jump)
                                     steps += jump
+                                    baseSteps += jump
                                     used++; work++
                                     continue
                                 }
                             }
+                        }
+                        if (useIntervalCounter) {
+                            if (!intervalCounter) {
+                                intervalCounter = mode === "advance"
+                                    ? ordinal_walk_make_interval_counter(current, cap, true, max, effBase, memo, null, target.steps - baseSteps, null, true)
+                                    : ordinal_walk_make_interval_counter(current, countTargetArr, true, max, effBase, memo, null, null, null, true)
+                            }
+                            const tick = intervalCounter.step(Math.max(1, budget - used), deadline)
+                            const tickWork = tick.used > 0 ? tick.used : 1
+                            used += tickWork
+                            work += tickWork
+                            steps = baseSteps + tick.countedSteps
+                            if (!tick.done) break
+                            if (mode === "advance") {
+                                if (tick.selection) {
+                                    current = y_compare_resolve_selection(tick.selection, effBase)
+                                    steps = target.steps
+                                    finish("ok")
+                                } else {
+                                    current = cap.slice()
+                                    finish("cap")
+                                }
+                            } else {
+                                current = countTargetArr.slice()
+                                finish("ok")
+                            }
+                            break
+                        }
+                        if (!pending) {
                             pending = y_compare_next_generator(current, max, effBase, cap)
                         }
                         const tick = pending.next()

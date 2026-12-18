@@ -58,8 +58,11 @@ test('saturated Y ranges obey ancestor base-th cutoffs, not just local tail boun
         assert.equal(actual.result.result,reference.result.result);
     }
     const code=`y_compare_create_worker('count','1,3','1,4',5,3).step(Infinity)`;
-    const before=literal(code),after=run(code);
-    assert.equal(after.result.steps,1636n);assert.ok(after.work*4<before.work);
+    const after=run(code);
+    assert.equal(after.result.steps,1636n);assert.ok(after.work*4<Number(after.result.steps));
+    const satCode=`y_compare_create_worker('advance','1,3,4,7,8',3n,5,3).step(Infinity)`;
+    const beforeSat=literal(satCode),afterSat=run(satCode);
+    assert.equal(afterSat.result.result,'1,3,4,7,11');assert.ok(afterSat.work*4<beforeSat.work);
 });
 
 test('arbitrary saturated starts, partial runs and carry boundaries match literal Y steps',()=>{

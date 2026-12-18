@@ -167,7 +167,7 @@ let { batch: ordinal_walk_higher_fs_batch, tailUpper: ordinal_walk_higher_tail_u
                     node.parent = pc < 0 ? { row: [1], cloumn: -1 } : m[pc][pr]
                     // A failed prior request may have left links incomplete.
                     if ((node.row.length > 1 || node.value > 1) && !("ref" in node)) reusableRefs = 0
-                    if ("offset" in node) delete node.offset
+                    node.offset = null
                     if (++cells > 100000) throw new Error("Mountain resource limit")
                 }
             } else {
@@ -307,7 +307,7 @@ let { batch: ordinal_walk_higher_fs_batch, tailUpper: ordinal_walk_higher_tail_u
             var c = it.ref.cloumn + (t.cloumn - b.cloumn) * (i + 1)
             var r = m[c][0]
             while ("foot" in r && r.foot.id <= it.ref.id) r = r.foot
-            if ("offset" in it) max_row = rowAddition(r.row, it.offset[i])
+            if (it.offset) max_row = rowAddition(r.row, it.offset[i])
             else max_row = rowAddition(r.row, rowDifference(it.row, it.ref.row))
         }
         if (
@@ -359,14 +359,15 @@ let { batch: ordinal_walk_higher_fs_batch, tailUpper: ordinal_walk_higher_tail_u
             it = it.head
         }
     }
-    function expandDimensionSequnece(m, b, t, n, d) {
+    function expandDimensionSequnece(m, b, t, n, d, singleCol = false) {
         if (compareDimension(b.row, t.row) >= 0) return
         var dd = [0, 1]
         if (d.length > 2 && d[0] == 0 && d[1] == 0) dd = d.slice(2)
         if (d.length == 3 && d[0] == 1 && d[1] == 0 && d[2] == 1) dd = d
         var s = getMds(m),
             c = getBootIndex(s, dd)[0]
-        for (var i = b.cloumn + 1; i <= t.cloumn; i++) {
+        var maxCol = singleCol ? Math.min(t.cloumn, b.cloumn + 1) : t.cloumn
+        for (var i = b.cloumn + 1; i <= maxCol; i++) {
             for (var j = 0; j < m[i].length; j++) {
                 if (i == t.cloumn && j == m[t.cloumn].length - 1) return
                 var it = m[i][j],
@@ -435,7 +436,7 @@ let { batch: ordinal_walk_higher_fs_batch, tailUpper: ordinal_walk_higher_tail_u
         // dimension-only query path needs fresh links after drawing here.
         if (!idx[2]) setElementRefrence(m)
         setElementNo(m, b)
-        expandDimensionSequnece(m, b, t, n, d)
+        expandDimensionSequnece(m, b, t, n, d, capture && raw && maxLen <= m.length + 1)
         if (t.value - b.value > 1 && proc(d).length == 1) {
             var o = getOds(m)
             ex = expand(

@@ -161,6 +161,7 @@ function update_page() {
         document.getElementById("y-analyzer-mode").style.display = page == 10 ? "flex" : "none"
     }
     if (document.getElementById("mountain")) document.getElementById("mountain").hidden = (page != 3)
+    if (page == 3 && typeof renderer !== "undefined" && renderer && typeof renderer.requestDraw === "function") renderer.requestDraw(true)
     const changelog = document.getElementById("changelog-mode")
     if (changelog) changelog.hidden = page != 11
     if (btn_changelog && typeof btn_changelog.setAttribute === "function") btn_changelog.setAttribute("aria-pressed", String(page == 11))

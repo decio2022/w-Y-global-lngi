@@ -28,34 +28,33 @@ function ordinal_term_next_bound(prefix) {
 // share their parent's expansion; reconstructing it from the root for each
 // child would repeat the same raw fundamental-sequence probes.
 function ordinal_term_child_state(parent, value) {
-    let seq, check, safe
+    let arr, check, safe
     if (parent.prefix.length === 1) {
-        seq = `1,${value + 1}`
+        arr = [1, value + 1]
         check = 2
         safe = 1
     } else {
         const state = parent.state
         if (value === state.bound) {
-            seq = state.seq
+            arr = state.arr || (state.arr = state.seq.split(",").map(Number))
             check = state.check
             safe = state.safe + 1
         } else {
-            const expanded = state.expanded.slice()
-            expanded[state.check + state.safe - 1] = value + 1
-            if (!Number.isSafeInteger(expanded[state.check + state.safe - 1]))
+            arr = state.expanded.slice(0, state.check + state.safe)
+            arr[state.check + state.safe - 1] = value + 1
+            if (!Number.isSafeInteger(arr[state.check + state.safe - 1]))
                 throw new Error("The standardness bound exceeds safe integer precision.")
-            seq = expanded.join(",")
             check = state.check + state.safe
             safe = 1
         }
     }
-    const expanded = ordinal_walk_raw_fs_prefix(seq, safe + 1, check + safe)
+    const expanded = ordinal_walk_raw_fs_prefix_arr(arr, safe + 1, check + safe)
     if (expanded.length < check + safe || !expanded.every(Number.isSafeInteger))
         throw new Error("The standardness bound exceeds safe integer precision.")
     const bound = expanded[check + safe - 1]
     if (!Number.isSafeInteger(bound) || bound < 1)
         throw new Error("The standardness bound exceeds safe integer precision.")
-    return { seq, check, safe, expanded, bound }
+    return { arr, check, safe, expanded, bound }
 }
 
 // Array form of the same bounded maximization used by Compare. The tracker
@@ -123,7 +122,8 @@ let ordinal_term_prefix_cache_bytes = 0
 
 function ordinal_term_cache_state(key, state) {
     // Include string and numeric-array storage, and an allowance for objects.
-    const bytes = 256 + 2 * (key.length + state.seq.length) + 8 * state.expanded.length
+    const seqLen = state.seq ? state.seq.length : (state.arr ? state.arr.length * 3 : 0)
+    const bytes = 256 + 2 * (key.length + seqLen) + 8 * state.expanded.length
     if (bytes > ORDINAL_TERM_PREFIX_CACHE_BYTES) return
     while (ordinal_term_prefix_states.size >= ORDINAL_TERM_PREFIX_CACHE_LIMIT ||
            ordinal_term_prefix_cache_bytes + bytes > ORDINAL_TERM_PREFIX_CACHE_BYTES) {
@@ -131,6 +131,7 @@ function ordinal_term_cache_state(key, state) {
         ordinal_term_prefix_cache_bytes -= ordinal_term_prefix_states.get(first).bytes
         ordinal_term_prefix_states.delete(first)
     }
+    if (!state.seq && state.arr) state.seq = state.arr.join(",")
     ordinal_term_prefix_states.set(key, { state, bytes })
     ordinal_term_prefix_cache_bytes += bytes
 }
@@ -188,11 +189,18 @@ function ordinal_term_tracker_create_worker(rawTerm, rawMax, rawBase, rawAfter =
     // order. Preorder is exactly the lexicographic order of sequences.
     const rootNext = Math.max(increasingOnly ? 2 : 1, lower ? lower[1] : 1)
     const rootCanSkip = max === 2 && term !== 1
-    const rootSumSkip = effMaxSum !== null && term !== 1 && 1n + BigInt(term) >= BigInt(effMaxSum)
+    const rootSumSkip = effMaxSum !== null && term !== 1 && 1 + term >= effMaxSum
     const rootSkip = rootCanSkip || rootSumSkip
-    const stack = result ? [] : [{ prefix: [1],
+    const rootMaxBeforeTerm = effMaxSum !== null && term !== 1 ? effMaxSum - 1 - term : Infinity
+    let rootUpper = rootSkip ? Math.min(cap[1], term) : cap[1]
+    if (effMaxSum !== null && term !== 1) {
+        const rootLim = term <= cap[1] && 1 + term <= effMaxSum ? Math.max(rootMaxBeforeTerm, term) : rootMaxBeforeTerm
+        if (rootLim < rootUpper) rootUpper = rootLim
+    }
+    const stack = result ? [] : [{ prefix: [1], sum: 1, hasTerm: term === 1,
         next: rootSkip && rootNext <= term ? term : rootNext,
-        upper: rootSkip ? Math.min(cap[1], term) : cap[1] }]
+        upper: rootUpper,
+        maxBeforeTerm: rootMaxBeforeTerm }]
     return {
         engine: "ordered prefix search",
         step(budget = 256, deadline = Infinity) {
@@ -206,27 +214,38 @@ function ordinal_term_tracker_create_worker(rawTerm, rawMax, rawBase, rawAfter =
                     }
                     if (frame.next > frame.upper) { stack.pop(); used++; work++; continue }
                     const value = frame.next++
+                    if (effMaxSum !== null && !frame.hasTerm && value > frame.maxBeforeTerm && value !== term) {
+                        if (value < term && frame.upper >= term) frame.next = term
+                        continue
+                    }
                     const prefix = frame.prefix.concat(value)
                     current = prefix
                     used++; work++; candidates++
-                    const prefixSum = effMaxSum !== null ? ordinal_sequence_sum(prefix) : 0n
-                    if (effMaxSum !== null && prefixSum > BigInt(effMaxSum)) continue
+                    const prefixSum = effMaxSum !== null ? frame.sum + value : 0
+                    if (effMaxSum !== null && prefixSum > effMaxSum) continue
                     const relation = lower ? ordinal_walk_arr_cmp(prefix, lower) : 1
                     const containsLower = lower && prefix.length <= lower.length &&
-                        prefix.every((value, i) => value === lower[i])
+                        prefix.every((v, i) => v === lower[i])
                     // Entire lexicographic prefix subtrees before the lower
                     // bound can be skipped; descendants of the bound remain.
                     if (relation < 0 && !containsLower) continue
-                    const hasTerm = prefix.includes(term)
+                    const hasTerm = frame.hasTerm || value === term
                     const matches = hasTerm && relation > 0
                     // No strictly increasing descendant can introduce a term
                     // below its last value if it is not already in the prefix.
                     if (increasingOnly && !hasTerm && value > term) continue
-                    // With a base at least as large as the term budget, defer
-                    // reachability checks for non-matches. This may visit extra
-                    // standard prefixes but never skips a possible match. A
-                    // matching prefix is still checked with exact maximization.
-                    if (matches || base < max || effMaxSum !== null) {
+                    const belowCap = cap.length === 2 && prefix.length >= 2
+                        ? (prefix.length === 2 ? value < cap[1] : prefix[1] < cap[1])
+                        : ordinal_walk_arr_cmp(prefix, cap) < 0
+                    const canDescend = prefix.length < max &&
+                        (effMaxSum === null || (prefixSum < effMaxSum && (hasTerm || prefixSum + term <= effMaxSum))) &&
+                        belowCap
+                    if (!matches && !canDescend) continue
+                    // Defer reachability maximization on non-matching prefixes:
+                    // preorder visits prefixes in exact lexicographic order,
+                    // and every matching candidate is still checked with exact
+                    // maximization before it can be accepted.
+                    if (matches || (effMaxSum === null && base < max)) {
                         const rounded = ordinal_term_maximize(prefix, base, max, cachedFs, cap, effMaxSum) ??
                             maximizeordinal(prefix, base, max, cap, ordinal_walk_fs, effMaxSum).split(",").map(Number)
                         if (!rounded.every(Number.isSafeInteger) || ordinal_walk_arr_cmp(rounded, prefix) < 0)
@@ -238,25 +257,31 @@ function ordinal_term_tracker_create_worker(rawTerm, rawMax, rawBase, rawAfter =
                         }
                         // Only prune when maximization passes the whole subtree.
                         const inside = rounded.length > prefix.length &&
-                            prefix.every((value, i) => rounded[i] === value)
+                            prefix.every((v, i) => rounded[i] === v)
                         if (!fixed && !inside) continue
                     }
-                    if (prefix.length >= max || (effMaxSum !== null && prefixSum >= BigInt(effMaxSum)) || ordinal_walk_arr_cmp(prefix, cap) >= 0) continue
-                    if (effMaxSum !== null && !hasTerm && prefixSum + BigInt(term) > BigInt(effMaxSum)) continue
+                    if (!canDescend) continue
                     // No safe strictly larger child can follow MAX_SAFE_INTEGER.
                     if (increasingOnly && value === Number.MAX_SAFE_INTEGER) continue
-                    const key = prefix.join(',')
-                    const cached = ordinal_term_prefix_states.get(key)
+                    const canCachePrefix = ordinal_term_prefix_states.size < ORDINAL_TERM_PREFIX_CACHE_LIMIT || prefix.length <= 4
+                    const key = canCachePrefix ? prefix.join(',') : null
+                    const cached = key !== null ? ordinal_term_prefix_states.get(key) : undefined
                     const state = cached ? cached.state : ordinal_term_child_state(frame, value)
-                    if (!cached) ordinal_term_cache_state(key, state)
+                    if (key !== null && !cached) ordinal_term_cache_state(key, state)
                     // A non-increasing prefix cannot have an increasing
                     // descendant, so never enumerate that entire subtree.
                     let next = Math.max(increasingOnly ? value + 1 : 1,
                         containsLower && prefix.length < lower.length ? lower[prefix.length] : 1)
                     let upper = state.bound
+                    let maxBeforeTerm = Infinity
                     if (effMaxSum !== null) {
-                        const remSum = BigInt(effMaxSum) - prefixSum
-                        if (remSum < BigInt(upper)) upper = Number(remSum)
+                        const remSum = effMaxSum - prefixSum
+                        if (remSum < upper) upper = remSum
+                        if (!hasTerm) {
+                            maxBeforeTerm = remSum - term
+                            const childLim = term <= upper && term <= remSum ? Math.max(maxBeforeTerm, term) : maxBeforeTerm
+                            if (childLim < upper) upper = childLim
+                        }
                     }
                     // At the length limit, a prefix without the wanted term
                     // can match only when its final child equals that term.
@@ -265,11 +290,11 @@ function ordinal_term_tracker_create_worker(rawTerm, rawMax, rawBase, rawAfter =
                         if (next <= term) next = term
                         upper = Math.min(upper, term)
                     }
-                    if (effMaxSum !== null && !hasTerm && prefixSum + BigInt(term) === BigInt(effMaxSum)) {
+                    if (effMaxSum !== null && !hasTerm && prefixSum + term === effMaxSum) {
                         if (next <= term) next = term
                         upper = Math.min(upper, term)
                     }
-                    stack.push({ prefix, next, upper, state })
+                    stack.push({ prefix, sum: prefixSum, hasTerm, next, upper, maxBeforeTerm, state })
                 }
             } catch (e) { result = { status: "error", message: e.message } }
             return { done: !!result, result, work, candidates, current: current.join(',') }

@@ -15,29 +15,46 @@ const renderer = (() => {
 
     window.addEventListener("load", function () {
         canvas = document.getElementById("output");
-        ctx = canvas.getContext("2d");
+        ctx = canvas ? canvas.getContext("2d") : null;
         outimg = document.getElementById("outimg");
         load();
+        for (var i = 0; i < options.length; i++) {
+            var optEl = document.getElementById(options[i]);
+            if (!optEl) continue;
+            optEl.addEventListener("input", () => requestDraw(true));
+            optEl.addEventListener("change", () => requestDraw(true));
+        }
+        var seqEl = document.getElementById("input");
+        if (seqEl) {
+            seqEl.addEventListener("keyup", () => requestDraw(false));
+            seqEl.addEventListener("mouseup", () => requestDraw(false));
+            seqEl.addEventListener("focus", () => { inputFocused = true; requestDraw(false); });
+            seqEl.addEventListener("blur", () => { inputFocused = false; requestDraw(false); });
+        }
+        window.addEventListener("resize", () => requestDraw(false));
         requestDraw(true);
-        drawIntervalLoopFunc();
-
-        setInterval(() => {
-            if (hasRequestedDraw) processDrawRequest();
-        }, 16); // not 0
     });
 
-    function drawIntervalLoopFunc() {
-        requestDraw(true);
-        setTimeout(drawIntervalLoopFunc, 0);
-    }
     var hasRequestedDraw = false;
     var hasRequestedRecalculation = false;
+    var drawScheduled = false;
+    function scheduleDraw() {
+        if (drawScheduled) return;
+        drawScheduled = true;
+        var run = () => {
+            drawScheduled = false;
+            if (hasRequestedDraw) processDrawRequest();
+        };
+        if (typeof requestAnimationFrame === "function") requestAnimationFrame(run);
+        else setTimeout(run, 16);
+    }
     function requestDraw(recalculate) {
         hasRequestedRecalculation = hasRequestedRecalculation || recalculate;
         hasRequestedDraw = true;
+        if (typeof page === "undefined" || page == 3) scheduleDraw();
     }
     function processDrawRequest() {
-        if (page != 3) return;
+        if (page != 3 || !ctx) return;
         try {
             draw(hasRequestedRecalculation);
         } catch (e) {

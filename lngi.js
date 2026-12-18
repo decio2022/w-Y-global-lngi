@@ -229,7 +229,16 @@ function analysis_value() {
     return (typeof searched_value == "number" && isFinite(searched_value)) ? searched_value : 2
 }
 
+let shoRevealed = false
+let lastMiscSaveTime = 0
+let lastRenderedTimeHtml = ""
+let lastRenderedTpsText = ""
+const panelRenderCache = new Map()
+const tpsElCache = document.getElementById("tps")
+const timeElCache = document.getElementById("time")
+
 function renderAnalysisPanels() {
+    panelRenderCache.clear();
     analysisContainer.innerHTML = "";
 
     analysisPanels.forEach((panel) => {
@@ -342,9 +351,25 @@ function sync_visualizer_with_analyzer() {
     setStatus("Synced with Analyzer.")
 }
 
+function getAnalysisRenderKey(panel, analysisSeq) {
+    const compressBms = typeof compress_BMS !== "undefined" && compress_BMS ? !!compress_BMS.checked : false
+    const formatCocf = typeof format_cOCF !== "undefined" && format_cOCF ? !!format_cOCF.checked : false
+    const yTerms = typeof Y_Terms !== "undefined" && Y_Terms ? Y_Terms.valueAsNumber : ""
+    const bmsTerms = typeof BMS_Terms !== "undefined" && BMS_Terms ? BMS_Terms.valueAsNumber : ""
+    const limitMode = typeof ordinal_limit_mode === "function" ? ordinal_limit_mode() : "normal"
+    const maxSum = limitMode === "sum" && typeof ordinal_walk_max_sum === "function" ? ordinal_walk_max_sum() : ""
+    return `${analysisSeq}|${panel.notation}|${compressBms ? 1 : 0}|${formatCocf ? 1 : 0}|${yTerms}|${bmsTerms}|${limitMode}|${maxSum}`
+}
+
+if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+    window.addEventListener("pagehide", () => {
+        if (typeof saveMisc === "function") saveMisc()
+    })
+}
+
 function update() {
     var now = Date.now();
-    tps = 1000 / (now - last_tick);
+    tps = 1000 / Math.max(1, now - last_tick);
     last_tick = now;
     var deltaRealTime = now - lastRealTime;
     lastRealTime = now;
@@ -353,14 +378,19 @@ function update() {
     simulatedTime = elapsed.add(st);
     const currentValue = get_time_decimal(Decimal.max(0, elapsed))
 
-    if (currentValue.gt(4)) {
+    if (!shoRevealed && currentValue.gt(4)) {
         const q = document.getElementsByClassName("SHO")
-        for (var i in q) {
+        for (let i = 0; i < q.length; i++) {
             q[i].hidden = false
         }
+        shoRevealed = true
     }
 
-    document.getElementById("tps").innerHTML = `${tps.toFixed(1)} tps`
+    const tpsText = `${tps.toFixed(1)} tps`
+    if (tpsElCache && tpsText !== lastRenderedTpsText) {
+        tpsElCache.textContent = tpsText
+        lastRenderedTpsText = tpsText
+    }
     //if the browser restored a typed search after the page loaded, catch up with it
     const search_input_el = document.getElementById("search_input")
     if (search_input_el && typeof search_time == "function" && search_input_el.value != last_search_input) {
@@ -372,6 +402,9 @@ function update() {
         //the analysis part shows the sequence searched in the Search tab (1,1 if there's none)
         const analysis_seq = analysis_sequence();
         analysisPanels.forEach(panel => {
+            if (!panel.element) return
+            const renderKey = getAnalysisRenderKey(panel, analysis_seq)
+            if (panelRenderCache.get(panel.id) === renderKey) return
             let txt = "";
             switch (panel.notation) {
                 case "wY":
@@ -383,6 +416,7 @@ function update() {
                     break;
             }
             panel.element.innerHTML = txt;
+            panelRenderCache.set(panel.id, renderKey)
         })
     };
 
@@ -400,21 +434,28 @@ function update() {
             timeStatusText = ` <b style="color: blue;">(backwarded ${formatSeconds(diff.abs())})</b>`;
         }
     }
-    document.getElementById("time").innerHTML =
+    const timeHtml =
         `Time elapsed: ${formatSeconds(modifiedElapsedSeconds)}${timeStatusText}
         <br><small>You spent ${formatSeconds(player_time)} on this tab (${(player_time / (trueElapsedSeconds) * 100).toFixed(5)}% of the actual runtime)</small>`;
+    if (timeElCache && timeHtml !== lastRenderedTimeHtml) {
+        timeElCache.innerHTML = timeHtml;
+        lastRenderedTimeHtml = timeHtml;
+    }
 
 
 
     // update_milestones(mpage) removed
 
     if (tps>1) player_time += 1 / tps
-    if (player_time == NaN) {
+    if (!Number.isFinite(player_time)) {
         player_time = 0
     }
 
     
 
-    saveMisc()
+    if (now - lastMiscSaveTime >= 1000) {
+        saveMisc()
+        lastMiscSaveTime = now
+    }
     requestAnimationFrame(update);
 }

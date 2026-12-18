@@ -287,13 +287,13 @@ function ordinal_reset_sum_leaderboard(saveAfter = false) {
     if (saveAfter) ordinal_walk_save()
 }
 
-function ordinal_record_leaderboard_sum(seqSum) {
+function ordinal_record_leaderboard_sum(seqSum, render = true) {
     if (ordinal_limit_mode() !== "sum" || seqSum === null || seqSum === undefined) return
     const sumBig = typeof seqSum === "bigint" ? seqSum : BigInt(seqSum)
     if (sumBig > BigInt(ordinal_walk_max_sum())) return
     const key = sumBig.toString()
     ordinal_sum_leaderboard.set(key, (ordinal_sum_leaderboard.get(key) || 0) + 1)
-    ordinal_render_leaderboard()
+    if (render) ordinal_render_leaderboard()
 }
 
 function ordinal_get_sorted_leaderboard() {
@@ -832,22 +832,27 @@ function search_time(x = document.getElementById("search_input").value) {
         return [r, 1]
     }
 
-    console.log(x)
     var check = 2
     var safe = 1
     while (i > 1e-14) {
         //step one: expand
         var aseq = seq
-        seq = Y_Sequence.fs(seq, safe+1).split(",") //the result is a string, need to convert into list for .at
-        //step two: cut the term to match last term
-        //like when insert 1,3,3; should check 1,4 first and expand into 1,3,10
-        //1,3,10 is the same length as the 3rd term, just compare it
-        //if not, then we don't
-        seq = seq.slice(0, check + safe)
+        var expanded
+        try {
+            expanded = ordinal_walk_raw_fs_prefix(seq, safe + 1, check + safe)
+        } catch (e) {
+            document.getElementById("search_result").innerHTML = `Not standard.`
+            clearSum()
+            return [0, 0]
+        }
+        if (expanded.length < check + safe) {
+            document.getElementById("search_result").innerHTML = `Not standard.`
+            clearSum()
+            return [0, 0]
+        }
         //now we do the thing
-        var d = Number(seq.at(-1)) - Number(l[check + safe - 1])
-        console.log(aseq, seq, d, safe)
-        if (d < 0) {
+        var d = expanded[check + safe - 1] - l[check + safe - 1]
+        if (!isFinite(d) || d < 0) {
             //invalid (non standard) sequence: the analysis part falls back to 1,1
             document.getElementById("search_result").innerHTML = `Not standard.`
             clearSum()
@@ -857,8 +862,8 @@ function search_time(x = document.getElementById("search_input").value) {
 
         //ready for next iteration
         if (d != 0) {
-            seq[check + safe - 1] = Number(l[check + safe - 1]) + 1
-            seq = seq.join(",")
+            expanded[check + safe - 1] = l[check + safe - 1] + 1
+            seq = expanded.join(",")
             check += safe
             safe = 1
         } else {
@@ -1021,17 +1026,26 @@ function ordinal_walk_le(a, b) {
 // Raw FS prefixes are enough for validation/progress. Stop expanding once
 // that prefix is known; later copies only append columns. Fall back outside
 // the supported one-dimensional domain.
-function ordinal_walk_raw_fs_prefix(seq, n, length) {
-    const arr = seq.split(",").map(Number)
-    if (n >= 1 && ordinal_walk_arr_cmp(arr, ORDINAL_WALK_1D_CAP) <= 0) {
-        const batch = ordinal_walk_fs_batch_arr(arr, n, length, true)
-        if (batch) return batch[batch.length - 1].slice(0, length)
+function ordinal_walk_raw_fs_prefix_arr(arr, n, length, seqStr = null) {
+    if (n >= 1) {
+        const unit = ordinal_walk_unit_fs_batch(arr, n, length, true)
+        if (unit) return unit[unit.length - 1].slice(0, length)
+        if (ordinal_walk_arr_cmp(arr, ORDINAL_WALK_1D_CAP) <= 0) {
+            const batch = ordinal_walk_fs_batch_arr(arr, n, length, true)
+            if (batch) return batch[batch.length - 1].slice(0, length)
+        }
     }
     if (typeof ordinal_walk_higher_fs_batch === "function") {
         const general = ordinal_walk_higher_fs_batch(arr, n, length, true)
         if (general) return general[general.length - 1]
     }
+    const seq = seqStr !== null ? seqStr : arr.join(",")
     return String(Y_Sequence.fs(seq, n)).split(",").slice(0, length).map(Number)
+}
+
+function ordinal_walk_raw_fs_prefix(seq, n, length) {
+    const arr = seq.split(",").map(Number)
+    return ordinal_walk_raw_fs_prefix_arr(arr, n, length, seq)
 }
 
 //Standardness of a ω-Y sequence, mirroring the check inside search_time() but
@@ -1484,7 +1498,7 @@ function ordinal_plus_one() {
         ordinal_plus_one_updating = false
     }
     if (isSum && searched_ordinal !== null) {
-        ordinal_record_leaderboard_sum(ordinal_sequence_sum(searched_ordinal.split(",").map(Number)))
+        ordinal_record_leaderboard_sum(ordinal_sequence_sum(searched_ordinal.split(",").map(Number)), false)
     }
     ordinal_walk_add_click(1)
     if (isSum) ordinal_render_leaderboard()
@@ -2414,17 +2428,46 @@ let ordinal_walk_now = function() {
     return typeof performance !== "undefined" ? performance.now() : Date.now()
 }
 
+function ordinal_walk_sum_prefix(arr, len = arr.length) {
+    let sum = 0
+    for (let i = 0; i < len; i++) {
+        sum += arr[i]
+        if (sum > 9007199254740991) {
+            let big = BigInt(sum - arr[i])
+            for (let j = i; j < len; j++) big += BigInt(arr[j])
+            return big
+        }
+    }
+    return BigInt(sum)
+}
+
+function ordinal_walk_is_strictly_increasing(arr, len = arr.length) {
+    if (len === 0) return false
+    if (arr[0] !== 1) return false
+    for (let i = 1; i < len; i++) {
+        if (arr[i] <= arr[i - 1]) return false
+    }
+    return true
+}
+
 //Internal chunkable FS-tree interval counter shared by both step counting and
 //reverse "+N steps" descent. When `stopAt` (BigInt) is provided, aborts early
 //as soon as the lower bound `runningMin >= stopAt` without corrupting `memo`.
-let ordinal_walk_make_interval_counter = function(loArr, hiArr, inclHi, remMax, effBase, memo, stopAt = null, selectAt = null, remSum = null) {
+let ordinal_walk_make_interval_counter = function(loArr, hiArr, inclHi, remMax, effBase, memo, stopAt = null, selectAt = null, remSum = null, strictIncreasing = false) {
     let remaining = selectAt
     let selection = null
     const initRemSum = remSum === null ? null : (typeof remSum === "bigint" ? remSum : BigInt(remSum))
+    const EPSILON_ARR = [1, 2, 4]
     function memoSet(k, v) {
         if (k === null) return
         if (memo.size >= ORDINAL_WALK_MAX_MEMO) return
         memo.set(k, v)
+    }
+    function cachedTailUpper(candArr) {
+        return ordinal_walk_tail_upper(candArr, effBase)
+    }
+    function cachedFsBatch(arr, maxLen) {
+        return ordinal_walk_get_fs_batch(arr, effBase, maxLen)
     }
 
     function prepare(lo, hi, incl, rem, prefix = [], curRemSum = initRemSum) {
@@ -2441,12 +2484,38 @@ let ordinal_walk_make_interval_counter = function(loArr, hiArr, inclHi, remMax, 
             if (curRemSum !== null && curRemSum < BigInt(rem)) {
                 rem = Number(curRemSum)
             }
+            if (strictIncreasing) {
+                // Clamp hi down at its first non-increasing term: no strictly
+                // increasing sequence <= hi can extend past that violation.
+                let hiBad = -1
+                if (hi.length > 0 && hi[0] !== 1) return 0n
+                for (let i = 1; i < hi.length; i++) {
+                    if (hi[i] <= hi[i - 1]) { hiBad = i; break }
+                }
+                if (hiBad !== -1) {
+                    hi = hi.slice(0, hiBad)
+                    incl = true
+                    continue
+                }
+                // Clamp lo up at its first non-increasing term: strictly
+                // increasing sequences > lo must exceed [lo[0..k-1], lo[k-1]].
+                let loBad = -1
+                for (let i = 1; i < lo.length; i++) {
+                    if (lo[i] <= lo[i - 1]) { loBad = i; break }
+                }
+                if (loBad !== -1 && (lo.length > loBad + 1 || lo[loBad] < lo[loBad - 1])) {
+                    lo = lo.slice(0, loBad).concat([lo[loBad - 1]])
+                }
+            }
             if (ordinal_walk_arr_cmp(lo, hi) >= 0) return 0n
 
             const lcp = ordinal_walk_lcp_len(lo, hi)
             if (lcp >= rem) return 0n
+            if (strictIncreasing && lcp >= 1 && hi.length > lcp && hi[lcp] <= hi[lcp - 1]) {
+                return 0n
+            }
             if (curRemSum !== null) {
-                const lcpSum = lcp > 0 ? ordinal_sequence_sum(hi.slice(0, lcp)) : 0n
+                const lcpSum = lcp > 0 ? ordinal_walk_sum_prefix(hi, lcp) : 0n
                 if (lcpSum >= curRemSum) return 0n
                 const maxTail = curRemSum - lcpSum
                 if (maxTail < BigInt(rem - lcp)) rem = lcp + Number(maxTail)
@@ -2463,16 +2532,28 @@ let ordinal_walk_make_interval_counter = function(loArr, hiArr, inclHi, remMax, 
                         continue
                     }
                 }
+                // Below ε₀ (1,2,4), every depth word has arr[i] <= i + 1, so any
+                // sequence of length <= rem has sum <= rem*(rem+1)/2.
+                if (!strictIncreasing && rem <= 4096) {
+                    const cmpEps = ordinal_walk_arr_cmp(hi, EPSILON_ARR)
+                    if (cmpEps < 0 || (cmpEps === 0 && curRemSum >= 7n)) {
+                        const maxPossibleCnfSum = BigInt((rem * (rem + 1)) >> 1)
+                        if (maxPossibleCnfSum <= curRemSum) {
+                            curRemSum = null
+                        }
+                    }
+                }
             }
 
             //O(1) leaf count when lo and hi agree on the first rem - 1 terms:
             //every standard [prefix, k] < hi is fixed under effBase >= 2.
             if (lcp === rem - 1) {
-                const loVal = lo.length > lcp ? lo[lcp] : 0
+                let loVal = lo.length > lcp ? lo[lcp] : 0
+                if (strictIncreasing && lcp > 0 && hi[lcp - 1] > loVal) loVal = hi[lcp - 1]
                 const hiVal = hi[lcp]
                 let upper = (hi.length === rem && !incl) ? hiVal - 1 : hiVal
                 if (curRemSum !== null) {
-                    const preSum = ordinal_sequence_sum(hi.slice(0, lcp))
+                    const preSum = ordinal_walk_sum_prefix(hi, lcp)
                     const remForLast = curRemSum - preSum
                     if (remForLast <= 0n) return 0n
                     if (remForLast < BigInt(upper)) upper = Number(remForLast)
@@ -2482,30 +2563,33 @@ let ordinal_walk_make_interval_counter = function(loArr, hiArr, inclHi, remMax, 
 
             //Additive prefix invariance: entries starting at 1 have no parent
             //in the prefix, so the prefix only reduces the remaining term budget.
-            let stripP = -1
-            for (let p = Math.min(lcp, hi.length - 1); p >= 1; p--) {
-                if (hi[p] === 1 && (lo.length === p || lo[p] === 1)) {
-                    stripP = p
-                    break
+            if (!strictIncreasing) {
+                let stripP = -1
+                for (let p = Math.min(lcp, hi.length - 1); p >= 1; p--) {
+                    if (hi[p] === 1 && (lo.length === p || lo[p] === 1)) {
+                        stripP = p
+                        break
+                    }
                 }
-            }
-            if (stripP !== -1) {
-                if (curRemSum !== null) {
-                    curRemSum -= ordinal_sequence_sum(hi.slice(0, stripP))
-                    if (curRemSum <= 0n) return 0n
+                if (stripP !== -1) {
+                    if (curRemSum !== null) {
+                        curRemSum -= ordinal_walk_sum_prefix(hi, stripP)
+                        if (curRemSum <= 0n) return 0n
+                    }
+                    if (selectAt !== null) prefix = prefix.concat(hi.slice(0, stripP))
+                    lo = lo.slice(stripP)
+                    hi = hi.slice(stripP)
+                    rem -= stripP
+                    continue
                 }
-                if (selectAt !== null) prefix = prefix.concat(hi.slice(0, stripP))
-                lo = lo.slice(stripP)
-                hi = hi.slice(stripP)
-                rem -= stripP
-                continue
             }
 
             // Batch nearby penultimate-column buckets without building a
             // stack frame and FS tree for each predecessor. The bounded run
             // keeps a single prepare() call short enough for UI time slicing.
             if (hi.length === rem - 1 && lcp === rem - 2) {
-                const low = lo.length > lcp ? lo[lcp] : 0
+                let low = lo.length > lcp ? lo[lcp] : 0
+                if (strictIncreasing && lcp > 0 && hi[lcp - 1] > low) low = hi[lcp - 1]
                 const high = hi[lcp]
                 if (high - low > 32) {
                     // Partition large terminal ranges into bounded sum blocks
@@ -2520,22 +2604,22 @@ let ordinal_walk_make_interval_counter = function(loArr, hiArr, inclHi, remMax, 
                 }
                 if (high - low > 1 && high - low <= 32) {
                     const candidate = hi.slice()
-                    const basePreSum = curRemSum !== null ? ordinal_sequence_sum(hi.slice(0, lcp)) : 0n
+                    const basePreSum = curRemSum !== null ? ordinal_walk_sum_prefix(hi, lcp) : 0n
                     let total = 0n, supported = true
                     for (let value = low + 1; value <= high; value++) {
-                        if (curRemSum !== null && basePreSum + BigInt(value - 1) > curRemSum) break
+                        if (curRemSum !== null && basePreSum + BigInt(value - 1) >= curRemSum) break
                         let upper = 0
                         if (value > 1) {
                             candidate[lcp] = value
-                            upper = ordinal_walk_tail_upper(candidate, effBase)
+                            upper = cachedTailUpper(candidate)
                             if (upper === null) { supported = false; break }
                         }
                         if (curRemSum !== null) {
                             const remForTail = curRemSum - basePreSum - BigInt(value - 1)
-                            if (remForTail <= 0n) upper = 0
-                            else if (remForTail < BigInt(upper)) upper = Number(remForTail)
+                            if (remForTail < BigInt(upper)) upper = Number(remForTail)
                         }
-                        const subtract = value === low + 1 && lo.length >= rem ? lo[rem - 1] : 0
+                        let subtract = value === low + 1 && lo.length >= rem ? lo[rem - 1] : 0
+                        if (strictIncreasing && value - 1 > subtract) subtract = value - 1
                         const countSelf = (value < high || incl) && (curRemSum === null || basePreSum + BigInt(value) <= curRemSum)
                         total += BigInt(Math.max(0, upper - subtract)) + (countSelf ? 1n : 0n)
                     }
@@ -2548,13 +2632,14 @@ let ordinal_walk_make_interval_counter = function(loArr, hiArr, inclHi, remMax, 
                 const v = hi[rem - 2]
                 const loTail = lo.length >= rem - 1 ? lo[rem - 2] : 0
                 if (loTail === v - 1) {
-                    const upper = ordinal_walk_tail_upper(hi, effBase)
+                    const upper = cachedTailUpper(hi)
                     if (upper !== null) {
-                        const loVal = lo.length >= rem ? lo[rem - 1] : 0
+                        let loVal = lo.length >= rem ? lo[rem - 1] : 0
+                        if (strictIncreasing && v - 1 > loVal) loVal = v - 1
                         let effUpper = upper
                         let hiOk = incl
                         if (curRemSum !== null) {
-                            const preSum = ordinal_sequence_sum(hi.slice(0, rem - 2))
+                            const preSum = ordinal_walk_sum_prefix(hi, rem - 2)
                             const remForLast = curRemSum - preSum - BigInt(v - 1)
                             if (remForLast <= 0n) effUpper = 0
                             else if (remForLast < BigInt(effUpper)) effUpper = Number(remForLast)
@@ -2566,14 +2651,14 @@ let ordinal_walk_make_interval_counter = function(loArr, hiArr, inclHi, remMax, 
                 }
             }
 
-            if (curRemSum === null && rem - lcp >= 5) {
+            if (!strictIncreasing && curRemSum === null && rem - lcp >= 5) {
                 const bulk = ordinal_walk_cnf_interval(lo, hi, incl, rem, effBase, memo)
                 if (bulk !== null) return bulk
             }
 
-            const canMemo = hi.length < rem - 1
+            const canMemo = hi.length < rem - 1 && (curRemSum === null || hi.length <= 5)
             const key = canMemo
-                ? (lo.join(",") + "|" + hi.join(",") + "|" + (incl ? "1" : "0") + "|" + rem + (curRemSum !== null ? "|" + curRemSum : ""))
+                ? (lo.join(",") + "|" + hi.join(",") + "|" + (incl ? "1" : "0") + "|" + rem + (curRemSum !== null ? "|" + curRemSum : "") + (strictIncreasing ? "|S" : ""))
                 : null
             if (key !== null) {
                 const cached = memo.get(key)
@@ -2593,7 +2678,9 @@ let ordinal_walk_make_interval_counter = function(loArr, hiArr, inclHi, remMax, 
                 }
             }
 
-            const hiAllowed = incl && hi.length <= rem && (curRemSum === null || ordinal_sequence_sum(hi) <= curRemSum)
+            const hiAllowed = incl && hi.length <= rem &&
+                (curRemSum === null || ordinal_walk_sum_prefix(hi, hi.length) <= curRemSum) &&
+                (!strictIncreasing || ordinal_walk_is_strictly_increasing(hi, hi.length))
             const vLast = hi[hi.length - 1]
             if (vLast <= 1) {
                 const val = hiAllowed ? 1n : 0n
@@ -2612,17 +2699,38 @@ let ordinal_walk_make_interval_counter = function(loArr, hiArr, inclHi, remMax, 
                 }
             }
 
-            let batch = curRemSum !== null && effBase > 2
-                ? ordinal_walk_get_fs_batch(hi, 2, rem)
-                : ordinal_walk_get_fs_batch(hi, effBase, rem)
+            let fsMaxLen = rem
+            if (curRemSum !== null) {
+                const stepDownSum = ordinal_walk_sum_prefix(pre, pre.length) + BigInt(vLast - 1)
+                const remAfterStepDown = curRemSum - stepDownSum
+                if (remAfterStepDown <= 0n) {
+                    const val = hiAllowed ? 1n : 0n
+                    memoSet(key, val)
+                    return val
+                }
+                if (BigInt(hi.length) + remAfterStepDown < BigInt(fsMaxLen)) {
+                    fsMaxLen = hi.length + Number(remAfterStepDown)
+                }
+            }
+
+            let batch = curRemSum !== null && effBase > 1
+                ? ordinal_walk_get_fs_batch(hi, 1, fsMaxLen)
+                : cachedFsBatch(hi, fsMaxLen)
             function fsExceedsSum(childArr) {
                 return curRemSum !== null &&
                     childArr.length > hi.length &&
                     childArr[hi.length - 1] === vLast - 1 &&
-                    ordinal_sequence_sum(childArr.slice(0, hi.length + 1)) > curRemSum
+                    ordinal_walk_sum_prefix(childArr, hi.length + 1) > curRemSum
             }
-            if (curRemSum !== null && effBase > 2 && batch.length === 2 && !fsExceedsSum(batch[0]) && !fsExceedsSum(batch[1])) {
-                batch = ordinal_walk_get_fs_batch(hi, effBase, rem)
+            if (curRemSum !== null && effBase > 1 && batch.length === 1 && !fsExceedsSum(batch[0])) {
+                if (effBase > 2) {
+                    batch = ordinal_walk_get_fs_batch(hi, 2, fsMaxLen)
+                    if (batch.length === 2 && !fsExceedsSum(batch[1])) {
+                        batch = cachedFsBatch(hi, fsMaxLen)
+                    }
+                } else {
+                    batch = cachedFsBatch(hi, fsMaxLen)
+                }
             }
             const children = []
             let prevChild = pre
