@@ -527,6 +527,26 @@ h2 {
     margin-bottom: 10px;
 }
 
+.ordinal-sum-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 6px 16px;
+    width: 100%;
+    margin-top: 4px;
+}
+
+.ordinal-highest-sum[hidden] {
+    display: none;
+}
+
+.ordinal-highest-sum {
+    margin-left: auto;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
 #ordinal_walk_max_terms,
 #ordinal_walk_base,
 #ordinal_max_sum {

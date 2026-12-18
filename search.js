@@ -270,6 +270,48 @@ function ordinal_sequence_sum(arr) {
     return sum
 }
 
+let ordinal_sum_highest = null
+let ordinal_sum_highest_seq = ""
+let ordinal_plus_one_updating = false
+
+function ordinal_reset_highest_sum() {
+    ordinal_sum_highest = null
+    ordinal_sum_highest_seq = ""
+    ordinal_render_highest_sum()
+}
+
+function ordinal_render_highest_sum() {
+    const el = document.getElementById("ordinal_highest_sum_result")
+    if (!el) return
+    const isSum = ordinal_limit_mode() === "sum"
+    el.hidden = !isSum
+    if (!isSum) {
+        el.textContent = ""
+        return
+    }
+    el.textContent = ordinal_sum_highest === null
+        ? "Highest sum: —"
+        : `Highest sum: ${ordinal_compare_format_bigint(ordinal_sum_highest)} (sequence: ${ordinal_sum_highest_seq})`
+}
+
+function ordinal_record_sum_peak(arr, seqSum, bmsMatched = false) {
+    if (ordinal_limit_mode() !== "sum" || !Array.isArray(arr) || arr.length < 2) {
+        ordinal_render_highest_sum()
+        return
+    }
+    const maxSum = ordinal_walk_max_sum()
+    if (seqSum > BigInt(maxSum)) {
+        ordinal_render_highest_sum()
+        return
+    }
+    if (ordinal_sum_highest === null || seqSum > ordinal_sum_highest) {
+        ordinal_sum_highest = seqSum
+        const wyStr = arr.join(",")
+        ordinal_sum_highest_seq = bmsMatched ? `${wy_to_bms_string(wyStr)} (${wyStr})` : wyStr
+    }
+    ordinal_render_highest_sum()
+}
+
 function ordinal_format_sum(arr, maxSum = null, exceeded = false) {
     const total = ordinal_sequence_sum(arr)
     const totalStr = ordinal_compare_format_bigint(total)
@@ -298,9 +340,11 @@ function ordinal_limit_mode_update_ui() {
         const capStr = isSum ? `1,${maxSum - 1}` : "1,10"
         plusBtn.title = `Add +1 (successor) to the ω-Y sequence and automatically maximize when the base limit${isSum ? ", max sum," : ""} or maximum terms limit is reached. After ${capStr}, start again at 1,1.`
     }
+    ordinal_render_highest_sum()
 }
 
 function ordinal_limit_mode_changed() {
+    ordinal_reset_highest_sum()
     ordinal_limit_mode_update_ui()
     clicks = 0
     ordinal_walk_restart = true
@@ -573,6 +617,10 @@ function search_time(x = document.getElementById("search_input").value) {
     if (fromSearchTab) {
         searched_ordinal = null
         searched_value = null
+        if (!ordinal_plus_one_updating) {
+            ordinal_sum_highest = null
+            ordinal_sum_highest_seq = ""
+        }
     }
 
     var t = String(x ?? "").trim()
@@ -580,6 +628,7 @@ function search_time(x = document.getElementById("search_input").value) {
     const sumEl = document.getElementById("ordinal_sum_result")
     const clearSum = () => {
         if (sumEl) sumEl.textContent = ""
+        if (fromSearchTab) ordinal_render_highest_sum()
     }
 
     if (fromSearchTab) {
@@ -657,6 +706,7 @@ function search_time(x = document.getElementById("search_input").value) {
             document.getElementById("search_result").textContent =
                 `Sum ${ordinal_compare_format_bigint(seqSum)} exceeds max sum ${maxSum} (limit 1,${maxSum - 1}).`
             if (sumEl) sumEl.textContent = ordinal_format_sum(l, maxSum, true)
+            ordinal_render_highest_sum()
             return false
         }
         return true
@@ -671,6 +721,7 @@ function search_time(x = document.getElementById("search_input").value) {
         if (fromSearchTab) {
             searched_ordinal = "1,1"
             searched_value = 2
+            ordinal_render_highest_sum()
         }
         return [0, 0]
     }
@@ -688,6 +739,8 @@ function search_time(x = document.getElementById("search_input").value) {
         if (fromSearchTab) {
             searched_ordinal = l.join(",")
             searched_value = r
+            if (isSumMode) ordinal_record_sum_peak(l, seqSum, bmsMatched)
+            else ordinal_render_highest_sum()
         }
         return [r, 1]
     }
@@ -736,6 +789,8 @@ function search_time(x = document.getElementById("search_input").value) {
     if (fromSearchTab) {
         searched_ordinal = l.join(",")
         searched_value = r
+        if (isSumMode) ordinal_record_sum_peak(l, seqSum, bmsMatched)
+        else ordinal_render_highest_sum()
     }
     document.getElementById("search_result").innerHTML =
         (bmsMatched ? `Related &omega;-Y sequence: <b>${l.join(",")}</b><br>` : "") +
@@ -846,7 +901,9 @@ function ordinal_walk_save() {
             max: ordinal_walk_limit(),
             base: ordinal_walk_base_limit(),
             limitMode: ordinal_limit_mode(),
-            maxSum: ordinal_walk_max_sum()
+            maxSum: ordinal_walk_max_sum(),
+            highestSum: ordinal_sum_highest !== null ? ordinal_sum_highest.toString() : null,
+            highestSumSeq: ordinal_sum_highest_seq || ""
         }))
     } catch (e) {
         console.log("could not save the +1 walk state", e)
@@ -1301,6 +1358,11 @@ function ordinal_plus_one() {
     //Continue from the sequence that is in the box (restored, typed or walked),
     //unless a changed term limit, base, or limit mode already asks for a fresh start.
     const current = ordinal_walk_restart ? null : ordinal_walk_current()
+    const startingFresh = ordinal_walk_restart || current === null
+    if (startingFresh) {
+        ordinal_sum_highest = null
+        ordinal_sum_highest_seq = ""
+    }
     const bmsMode = search_input_mode() === "BMS"
     const next = bmsMode
         ? (current
@@ -1318,7 +1380,12 @@ function ordinal_plus_one() {
     const copyStatusEl = document.getElementById("ordinal_copy_status")
     if (copyStatusEl) copyStatusEl.textContent = copyText ? `Copied: ${copyText}` : ""
     //same path as typing it: refreshes the result, the analysis part and the saved input
-    search_time()
+    ordinal_plus_one_updating = true
+    try {
+        search_time()
+    } finally {
+        ordinal_plus_one_updating = false
+    }
     ordinal_walk_add_click(1)
 }
 
@@ -1348,6 +1415,13 @@ function ordinal_walk_restore() {
     if (saved && typeof saved.clicks == "number" && isFinite(saved.clicks) && saved.clicks >= 0 &&
         String(saved.input ?? "").trim() === saved_input && saved.max === max && saved.base === base && limitMatches) {
         clicks = Math.floor(saved.clicks)
+        if (limitMode === "sum" && typeof saved.highestSum === "string" && /^\d+$/.test(saved.highestSum) && saved.highestSumSeq) {
+            const restoredPeak = BigInt(saved.highestSum)
+            if (restoredPeak <= BigInt(maxSum) && (ordinal_sum_highest === null || restoredPeak >= ordinal_sum_highest)) {
+                ordinal_sum_highest = restoredPeak
+                ordinal_sum_highest_seq = String(saved.highestSumSeq)
+            }
+        }
     }
 
     //nothing forces a restart: pressing +1 continues the restored sequence
@@ -1357,6 +1431,7 @@ function ordinal_walk_restore() {
     ordinal_walk_restart = false
 
     ordinal_walk_show_clicks()
+    ordinal_render_highest_sum()
 }
 
 //typing a sequence by hand drops the walk's progress: no click got there. The
@@ -1401,6 +1476,7 @@ if (ordinalWalkBaseEl) ordinalWalkBaseEl.addEventListener("input", () => {
 //changing max sum updates the 1,x-1 limit, restarts the +1 walk, and re-validates
 const ordinalMaxSumEl = document.getElementById("ordinal_max_sum")
 if (ordinalMaxSumEl) ordinalMaxSumEl.addEventListener("input", () => {
+    ordinal_reset_highest_sum()
     ordinal_limit_mode_update_ui()
     ordinal_walk_restart = true
     clicks = 0

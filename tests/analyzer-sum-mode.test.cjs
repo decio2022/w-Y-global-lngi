@@ -323,3 +323,93 @@ test('Analyzer +1 copies each new sequence formatted by mode, wrapping w-Y seque
     }
 });
 
+test('Sum mode tracks highest sum reached and its sequence on the right side of the sum readout', () => {
+    resetAnalyzerDefaults();
+    const html = fs.readFileSync(path.join(__dirname, '..', 'main.html'), 'utf8');
+    const css = fs.readFileSync(path.join(__dirname, '..', 'style.css'), 'utf8');
+    assert.match(html, /class="ordinal-sum-row"[\s\S]*id="ordinal_sum_result"[\s\S]*id="ordinal_highest_sum_result"/);
+    assert.match(css, /\.ordinal-highest-sum[\s\S]*margin-left:\s*auto/);
+
+    // Hidden in Normal mode
+    assert.equal(element('ordinal_highest_sum_result').hidden, true);
+    assert.equal(element('ordinal_highest_sum_result').textContent, '');
+
+    // Enabled in Sum mode: tracks highest sum and first sequence that reached it
+    element('ordinal_limit_mode').value = 'sum';
+    element('ordinal_max_sum').value = '5';
+    element('ordinal_walk_max_terms').value = '4';
+    element('ordinal_walk_base').value = '2';
+    run('ordinal_limit_mode_changed()');
+
+    element('search_input').value = '1,1';
+    run('ordinal_walk_restart = false; search_time()');
+    assert.equal(element('ordinal_highest_sum_result').hidden, false);
+    assert.equal(element('ordinal_sum_result').textContent, 'Sum: 1 + 1 = 2 (max sum: 5)');
+    assert.equal(element('ordinal_highest_sum_result').textContent, 'Highest sum: 2 (sequence: 1,1)');
+
+    // 1,1 -> 1,2 (sum 3) -> 1,2,1 (sum 4) -> 1,2,1,1 (sum 5)
+    run('ordinal_plus_one()');
+    assert.equal(element('search_input').value, '1,2');
+    assert.equal(element('ordinal_highest_sum_result').textContent, 'Highest sum: 3 (sequence: 1,2)');
+
+    run('ordinal_plus_one()');
+    assert.equal(element('search_input').value, '1,2,1');
+    assert.equal(element('ordinal_highest_sum_result').textContent, 'Highest sum: 4 (sequence: 1,2,1)');
+
+    run('ordinal_plus_one()');
+    assert.equal(element('search_input').value, '1,2,1,1');
+    assert.equal(element('ordinal_highest_sum_result').textContent, 'Highest sum: 5 (sequence: 1,2,1,1)');
+
+    // Tie at sum 5 (1,2,2) and later lower-sum sequences (1,3 -> sum 4, wrap to 1,1 -> sum 2) keep 1,2,1,1
+    run('ordinal_plus_one()');
+    assert.equal(element('search_input').value, '1,2,2');
+    assert.equal(element('ordinal_highest_sum_result').textContent, 'Highest sum: 5 (sequence: 1,2,1,1)');
+
+    while (element('search_input').value !== '1,4') {
+        run('ordinal_plus_one()');
+    }
+    assert.equal(element('ordinal_highest_sum_result').textContent, 'Highest sum: 5 (sequence: 1,2,1,1)');
+
+    // Wrap around from 1,4 back to 1,1 keeps the peak for the walk
+    run('ordinal_plus_one()');
+    assert.equal(element('search_input').value, '1,1');
+    assert.equal(element('ordinal_highest_sum_result').textContent, 'Highest sum: 5 (sequence: 1,2,1,1)');
+
+    // Persists and restores peak via ordinal_walk_save / ordinal_walk_restore
+    run('ordinal_walk_save()');
+    run('ordinal_reset_highest_sum()');
+    assert.equal(element('ordinal_highest_sum_result').textContent, 'Highest sum: —');
+    run('ordinal_walk_restore()');
+    assert.equal(element('ordinal_highest_sum_result').textContent, 'Highest sum: 5 (sequence: 1,2,1,1)');
+
+    // Typing a sequence exceeding maxSum does not record a peak
+    element('search_input').value = '1,5';
+    run('ordinal_walk_restart = false; search_time()');
+    assert.equal(element('ordinal_highest_sum_result').textContent, 'Highest sum: —');
+
+    // BMS + Sum mode tracks BMS and w-Y sequence
+    const prevCompress = context.compress_BMS;
+    context.compress_BMS = { checked: false };
+    element('search_input_mode').value = 'BMS';
+    run('search_input_mode_changed()');
+    element('ordinal_max_sum').value = '3';
+    element('ordinal_walk_max_terms').value = '10';
+    element('ordinal_walk_base').value = '3';
+    run('ordinal_limit_mode_changed()');
+    element('search_input').value = '(0)(0)';
+    run('ordinal_walk_restart = false; search_time()');
+    assert.equal(element('ordinal_highest_sum_result').textContent, 'Highest sum: 2 (sequence: (0)(0) (1,1))');
+    run('ordinal_plus_one()');
+    assert.equal(element('ordinal_highest_sum_result').textContent, 'Highest sum: 3 (sequence: (0)(0)(0) (1,1,1))');
+    context.compress_BMS = prevCompress;
+
+    // Switching back to Normal mode hides the tracker
+    element('search_input_mode').value = 'wY';
+    run('search_input_mode_changed()');
+    element('ordinal_limit_mode').value = 'normal';
+    run('ordinal_limit_mode_changed()');
+    assert.equal(element('ordinal_highest_sum_result').hidden, true);
+    assert.equal(element('ordinal_highest_sum_result').textContent, '');
+});
+
+
