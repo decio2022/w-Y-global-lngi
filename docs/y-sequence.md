@@ -21,6 +21,13 @@ Base and Maximum terms maximization. The default limit is `1,10`; in Sum mode
 the sum is bounded by x and the limit becomes `1,x-1`. Analyzer restarts at
 `1,1` after the selected limit, while Compare stops there. Enter `infinity` or
 `∞` for Maximum terms or Base to disable that mathematical restriction.
+Editing the Y Analyzer's sequence, Maximum terms or Base leaves the edited
+sequence available for analysis, but the next Analyzer +1 restarts at `1,1`;
+subsequent clicks advance normally. This also applies when the Visualizer is
+synced to the Analyzer or when a comparison result is opened in the Analyzer.
+The pending restart is retained when switching modes or reloading. Compare and
+an unsynced Visualizer keep their own independent stepping behavior.
+
 Y and ω-Y settings are independent. Y does not assign ω-Y achievement dates or
 ω-Y timeline percentages. The ω-Y Term Tracker is not implemented for Y.
 

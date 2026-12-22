@@ -24,7 +24,7 @@ function setup() {
     element('true_y_compare_target').value = '1,2,1';
     element('true_y_compare_steps').value = '3';
     element('true_y_compare_mode').value = 'advance';
-    run('true_y_analyzer_cancel();true_y_compare_cancel();true_y_restore_clicks(0)');
+    run('true_y_restart_pending=false;true_y_analyzer_cancel();true_y_compare_cancel();true_y_restore_clicks(0)');
 }
 function clipboard() {
     const old = context.navigator, copied = [];

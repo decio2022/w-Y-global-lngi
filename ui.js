@@ -281,6 +281,7 @@ function saveAllSettings() {
         true_y_max_terms: document.getElementById("true_y_max_terms")?.value ?? "4",
         true_y_base: document.getElementById("true_y_base")?.value ?? "3",
         true_y_clicks: typeof true_y_clicks === "bigint" ? String(true_y_clicks) : "0",
+        true_y_restart_pending: typeof true_y_restart_pending === "boolean" ? true_y_restart_pending : false,
         true_y_compare_mode: document.getElementById("true_y_compare_mode")?.value ?? "count",
         true_y_compare_start: document.getElementById("true_y_compare_start")?.value ?? "1,1",
         true_y_compare_target: document.getElementById("true_y_compare_target")?.value ?? "1,2",
@@ -389,6 +390,7 @@ function loadAllSettings() {
             setVal(`true_y_${key}`, settings[`true_y_${key}`]);
         }
         if (typeof true_y_restore_clicks === "function") true_y_restore_clicks(settings.true_y_clicks);
+        if (typeof true_y_restart_pending === "boolean") true_y_restart_pending = settings.true_y_restart_pending === true;
         setVal("font_family", settings.font_family);
         setVal("font_size", settings.font_size);
         setCheck("compress_bms", settings.compress_bms);

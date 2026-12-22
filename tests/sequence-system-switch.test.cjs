@@ -24,7 +24,7 @@ function setup() {
     element('search_input').value = '1,2,2';
     element('input').value = '1,3,9';
     element('_UPDATEMODE').checked = false;
-    run(`searched_ordinal='1,2,2';searched_value=3.25;clicks=7;true_y_analyzer_cancel();true_y_restore_clicks(0);visualizer_y_cancel()`);
+    run(`searched_ordinal='1,2,2';searched_value=3.25;clicks=7;true_y_restart_pending=false;true_y_analyzer_cancel();true_y_restore_clicks(0);visualizer_y_cancel()`);
 }
 
 test('Y expansion is distinct from ω-Y and does not require increasing terms', () => {
@@ -147,6 +147,7 @@ test('global selector routes navigation, persists and restores independent setti
         localStorage: { getItem(k) { return storage.get(k) || null }, setItem(k, v) { storage.set(k, String(v)) } }
     });
     vm.runInContext(fs.readFileSync(path.join(__dirname, '../ui.js'), 'utf8'), ctx);
+    ctx.true_y_restart_pending = true;
     el('search_input').value = '1,2,2'; el('true_y_input').value = '1,3,9';
     el('compare_start').value = '1,1'; el('true_y_compare_start').value = '1,3,9';
     el('true_y_input_mode').value = 'BMS'; el('true_y_limit_mode').value = 'sum';
@@ -163,6 +164,7 @@ test('global selector routes navigation, persists and restores independent setti
     el('sequence_system').value = 'Y'; listeners.get('sequence_system:change')();
     assert.equal(JSON.parse(storage.get('lngi_app_settings')).sequence_system, 'Y');
     el('sequence_system').value = 'wY'; el('true_y_input').value = '';
+    ctx.true_y_restart_pending = false;
     el('true_y_input_mode').value = 'Y'; el('true_y_limit_mode').value = 'normal';
     el('true_y_base').value = '3'; el('true_y_max_sum').value = '3'; el('true_y_compare_max_sum').value = '3';
     docEvents.get('DOMContentLoaded')();
@@ -170,6 +172,7 @@ test('global selector routes navigation, persists and restores independent setti
     assert.equal(el('true_y_input_mode').value, 'BMS'); assert.equal(el('true_y_limit_mode').value, 'sum');
     assert.equal(el('true_y_base').value, 'infinity'); assert.equal(el('true_y_max_sum').value, '7');
     assert.equal(el('true_y_compare_limit_mode').value, 'sum'); assert.equal(el('true_y_compare_max_sum').value, '8');
+    assert.equal(ctx.true_y_restart_pending, true);
     assert.equal(el('true-y-analyzer-mode').hidden, false);
 });
 

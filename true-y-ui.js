@@ -1,6 +1,8 @@
 // UI state for the actual Y sequence. The older strictly increasing ω-Y
 // views remain separate and are not used by this selector.
 let true_y_clicks = 0n
+// User edits restart the next +1, while the edited sequence remains analyzable.
+let true_y_restart_pending = false
 let true_y_analyzer_job = 0, true_y_analyzer_timer = null
 let true_y_compare_job = 0, true_y_compare_timer = null
 let true_y_compare_last_step_array = null
@@ -96,7 +98,8 @@ function true_y_analyze() {
     if (settings.ok) true_y_el("ceiling").textContent = `Walk limit: ${settings.cap.join(",")}`
     true_y_el("result").textContent = !parsed.ok ? parsed.reason : !settings.ok ? settings.reason :
         `Standard Y sequence: ${parsed.seq}. ${parsed.arr.length} terms.` +
-        (Y_Sequence.cmp(parsed.arr, settings.cap) === 0 ? " The next +1 restarts at 1,1." : "")
+        (!true_y_restart_pending && Y_Sequence.cmp(parsed.arr, settings.cap) === 0 ? " The next +1 restarts at 1,1." : "")
+    if (true_y_restart_pending) true_y_el("result").textContent += " The next +1 will restart at 1,1."
     true_y_el("sum_result").textContent = parsed.ok ? ordinal_format_sum(parsed.arr, settings.maxSum) : ""
     let notation = parsed.ok ? parsed.seq : "Invalid Y sequence"
     if (parsed.ok && true_y_el("notation").value === "BMS") {
@@ -111,8 +114,9 @@ function true_y_analyze() {
     true_y_el("analysis_content").textContent = notation
     return parsed.ok && settings.ok ? parsed : { ok: false, reason: parsed.ok ? settings.reason : parsed.reason }
 }
-function true_y_analyzer_input_changed() {
+function true_y_analyzer_input_changed(restart = false) {
     true_y_analyzer_cancel()
+    if (restart) true_y_restart_pending = true
     if (typeof visualizer_y_cancel === "function") visualizer_y_cancel()
     true_y_clicks = 0n
     true_y_analyzer_copy_generation++
@@ -127,20 +131,25 @@ function true_y_analyzer_reset() {
     if (typeof visualizer_y_cancel === "function") visualizer_y_cancel()
     true_y_el("input").value = true_y_display_input("1,1") || "1,1"
     true_y_clicks = 0n
+    true_y_restart_pending = false
     true_y_analyze(); true_y_save()
 }
 function true_y_analyzer_plus_one() {
     true_y_analyzer_cancel()
     const parsed = true_y_analyze(), settings = true_y_analyzer_settings()
-    if (!parsed.ok) return
-    if (Y_Sequence.cmp(parsed.arr, settings.cap) >= 0) {
+    if (!settings.ok) return
+    // Restart on the next click even if the newly entered sequence is invalid;
+    // invalid settings must be corrected before a walk can start.
+    if (true_y_restart_pending || (parsed.ok && Y_Sequence.cmp(parsed.arr, settings.cap) >= 0)) {
         true_y_el("input").value = true_y_display_input("1,1") || "1,1"
+        true_y_restart_pending = false
         true_y_clicks++
         true_y_analyzer_copy()
         true_y_analyze(); true_y_save()
         if (typeof sync_visualizer_with_analyzer === "function") sync_visualizer_with_analyzer()
         return
     }
+    if (!parsed.ok) return
     const worker = true_y_create_worker("advance", parsed.seq, 1n, settings.max, settings.base, settings.maxSum)
     const job = true_y_analyzer_job
     true_y_el("plus_one").disabled = true; true_y_el("cancel").hidden = false
@@ -211,6 +220,10 @@ function true_y_compare_set_mode(mode) {
 }
 function true_y_compare_open(seq) {
     true_y_analyzer_cancel()
+    if (typeof visualizer_y_cancel === "function") visualizer_y_cancel()
+    true_y_restart_pending = true
+    true_y_analyzer_copy_generation++
+    true_y_el("copy_status").textContent = ""
     for (const name of ["max_terms", "base", "limit_mode", "max_sum"]) true_y_el(name).value = true_y_el(`compare_${name}`).value
     true_y_el("max_sum_wrap").hidden = true_y_el("limit_mode").value !== "sum"
     true_y_el("input").value = true_y_display_input(seq) || seq
@@ -302,7 +315,7 @@ function true_y_compare_mode_changed() {
 }
 for (const id of ["input", "max_terms", "base", "max_sum"]) {
     const el = true_y_el(id)
-    if (el) el.addEventListener("input", true_y_analyzer_input_changed)
+    if (el) el.addEventListener("input", () => true_y_analyzer_input_changed(id !== "max_sum"))
 }
 for (const id of ["compare_start", "compare_target", "compare_steps", "compare_max_terms", "compare_base", "compare_max_sum"]) {
     const el = true_y_el(id)
