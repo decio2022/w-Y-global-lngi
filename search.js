@@ -409,10 +409,11 @@ function ordinal_limit_mode_update_ui() {
             : `Walk limit: <strong>1,10</strong>`
     }
     const plusBtn = document.getElementById("ordinal_plus_one")
-    if (plusBtn) {
-        const capStr = isSum ? `1,${maxSum - 1}` : "1,10"
-        plusBtn.title = `Add +1 (successor) to the ω-Y sequence and automatically maximize when the base limit${isSum ? ", max sum," : ""} or maximum terms limit is reached. After ${capStr}, start again at 1,1.`
-    }
+    const visPlusBtn = document.getElementById("visualizer_plus_one")
+    const capStr = isSum ? `1,${maxSum - 1}` : "1,10"
+    const plusTitle = `Add +1 (successor) to the ω-Y sequence and automatically maximize when the base limit${isSum ? ", max sum," : ""} or maximum terms limit is reached. After ${capStr}, start again at 1,1.`
+    if (plusBtn) plusBtn.title = plusTitle
+    if (visPlusBtn) visPlusBtn.title = plusTitle
     const leaderboardBtn = document.getElementById("btn_leaderboard")
     if (leaderboardBtn) {
         leaderboardBtn.hidden = !isSum
@@ -1502,6 +1503,69 @@ function ordinal_plus_one() {
     }
     ordinal_walk_add_click(1)
     if (isSum) ordinal_render_leaderboard()
+}
+
+function visualizer_plus_one() {
+    const syncEl = document.getElementById("_UPDATEMODE")
+    if (syncEl && syncEl.checked) {
+        ordinal_plus_one()
+        if (typeof sync_visualizer_with_analyzer === "function") {
+            sync_visualizer_with_analyzer()
+        }
+        return
+    }
+
+    const visInput = document.getElementById("input")
+    if (!visInput) return
+
+    const max = ordinal_walk_limit()
+    const base = ordinal_walk_base_limit()
+    const isSum = ordinal_limit_mode() === "sum"
+    const maxSum = isSum ? ordinal_walk_max_sum() : null
+    const cap = ordinal_active_cap()
+    const bmsMode = search_input_mode() === "BMS"
+
+    const raw = String(visInput.value ?? "").replace(/[\u25ae\u25af]/g, "").trim()
+    let cur = null
+    if (raw && /^\d+(\s*,\s*\d+)*$/.test(raw)) {
+        const arr = raw.split(",").map(s => Number(s.trim()))
+        if (
+            arr.length >= 2 &&
+            arr.every(n => Number.isSafeInteger(n) && n > 0) &&
+            ordinal_walk_le(arr, cap) &&
+            (!isSum || ordinal_sequence_sum(arr) <= BigInt(maxSum)) &&
+            (!bmsMode || Y_Sequence.cmp(arr, [1, 3]) < 0) &&
+            ordinal_walk_standard(arr)
+        ) {
+            cur = arr
+        }
+    }
+
+    let next
+    if (bmsMode) {
+        if (cur === null) {
+            next = [1, 1]
+        } else if (Y_Sequence.cmp(cur, cap) >= 0 || Y_Sequence.cmp(cur, [1, 3]) >= 0) {
+            next = [1, 1]
+        } else {
+            next = bms_maximize_ordinal(cur.concat([1]), base, max, cap, maxSum)
+        }
+    } else {
+        next = cur === null ? [1, 1] : ordinal_walk_next(cur, max, base, cap, maxSum)
+    }
+
+    const nextSeq = next.join(",")
+    visInput.value = nextSeq
+
+    const displayedNext = bmsMode ? wy_to_bms_string(nextSeq) : nextSeq
+    const copyText = ordinal_format_copied_sequence(displayedNext, bmsMode)
+    ordinal_copy_to_clipboard(copyText)
+    const copyStatusEl = document.getElementById("ordinal_copy_status")
+    if (copyStatusEl) copyStatusEl.textContent = copyText ? `Copied: ${copyText}` : ""
+
+    if (typeof renderer !== "undefined" && renderer && typeof renderer.requestDraw === "function") {
+        renderer.requestDraw(true)
+    }
 }
 
 //brought back after a reload: the saved sequence is continued instead of being
