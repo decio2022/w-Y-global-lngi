@@ -84,21 +84,25 @@
                     placeholder="e.g. 1,2,4"
                     title="The analysis part shows this ordinal (1,1 when nothing valid is searched)">
                 <button type="button" id="ordinal_plus_one" onclick="ordinal_plus_one()"
-                    title="Add +1 (successor) to the sequence, copy the new sequence to the clipboard (e.g. (1,2,4) in ω-Y mode), and automatically maximize when the base limit or maximum terms limit is reached. After 1,10, start again at 1,1.">+1</button>
+                    title="Add +1 (successor) to the sequence, copy the new sequence to the clipboard (e.g. (1,2,4) in ω-Y mode), and automatically maximize when the base limit or maximum terms limit is reached. After 1,100, start again at 1,1.">+1</button>
                 <button type="button" id="ordinal_track_after" class="compare-helper-btn" onclick="ordinal_term_open_after_analyzer()"
                     title="Open Term Tracker to find a term strictly after this sequence using these Analyzer settings.">Track term after this</button>
             </div>
             <div class="ordinal-walk-settings">
-                <span id="ordinal_walk_ceiling">Walk limit: <strong>1,10</strong></span>
+                <span id="ordinal_walk_ceiling">Walk limit: <strong>1,100</strong></span>
                 <label for="ordinal_limit_mode">Limit mode:</label>
                 <select id="ordinal_limit_mode" onchange="ordinal_limit_mode_changed()">
-                    <option value="normal">Normal (1,10)</option>
+                    <option value="normal">Normal (1,100)</option>
                     <option value="sum">Sum (1,x-1)</option>
                 </select>
                 <span id="ordinal_max_sum_wrap" hidden>
                     <label for="ordinal_max_sum">Max sum (x):</label>
                     <input id="ordinal_max_sum" type="number" min="2" step="1" value="3"
                         title="Maximum sum x of all terms in the sequence (at least 2). Sequences are valid only when their term sum is at most x, and the final sequence/limit is 1,x-1.">
+                </span>
+                <span id="ordinal_sum_jump_wrap" hidden>
+                    <label><input id="ordinal_sum_jump_enabled" type="checkbox"> Jump to maximum last term when it exceeds</label>
+                    <input id="ordinal_sum_jump_threshold" type="number" min="1" step="1" value="50" aria-label="ω-Y maximum last term threshold" title="In Sum mode, skip to the largest standard last term that fits Max sum, when its unrestricted maximum exceeds this number. Base and term limits still apply.">
                 </span>
                 <label for="ordinal_walk_max_terms">Maximum terms for +1:</label>
                 <input id="ordinal_walk_max_terms" type="number" min="2" step="1" value="10"
@@ -174,8 +178,8 @@
 
     <div id="compare-mode" hidden>
         <div class="fmilestone-box2 compare-box">
-            <p id="compare_walk_limit" class="compare-help">Walk limit: <strong>1,10</strong>.
-                The walk continues past 1,3 and restarts at 1,1 only after 1,10.</p>
+            <p id="compare_walk_limit" class="compare-help">Walk limit: <strong>1,100</strong>.
+                The walk continues past 1,3 and restarts at 1,1 only after 1,100.</p>
             <div class="compare-mode-tabs" role="tablist" aria-label="Comparison mode">
                 <button type="button" role="tab" aria-selected="true" id="compare_mode_count" class="compare-mode-tab active"
                     onclick="ordinal_compare_set_mode('count')">Count Steps (Start → Target)</button>
@@ -188,7 +192,7 @@
                 <div class="compare-input-row">
                     <label for="compare_start">Start sequence:</label>
                     <input type="text" id="compare_start" value="1,1" placeholder="e.g. 1,1"
-                        title="Starting ω-Y sequence (standard sequence at or below 1,10)">
+                        title="Starting ω-Y sequence (standard sequence at or below 1,100)">
                     <button type="button" id="compare_start_from_analyzer" class="compare-helper-btn"
                         onclick="ordinal_compare_use_analyzer('start')"
                         title="Copy the current sequence from the Analyzer tab">Use Analyzer</button>
@@ -199,7 +203,7 @@
                 <div class="compare-input-row">
                     <label for="compare_target">Target sequence:</label>
                     <input type="text" id="compare_target" value="1,2,2" placeholder="e.g. 1,2,2"
-                        title="Target ω-Y sequence to reach (standard sequence at or below 1,10)">
+                        title="Target ω-Y sequence to reach (standard sequence at or below 1,100)">
                     <button type="button" id="compare_target_from_analyzer" class="compare-helper-btn"
                         onclick="ordinal_compare_use_analyzer('target')"
                         title="Copy the current sequence from the Analyzer tab">Use Analyzer</button>
@@ -233,12 +237,12 @@
                 <div class="compare-input-row">
                     <label><input id="compare_tracker_increasing" type="checkbox" aria-describedby="compare_tracker_help"> Strictly increasing sequences only</label>
                 </div>
-                <p id="compare_tracker_help" class="compare-help">Find the first reachable sequence containing this term, starting at 1,1 if Start after is blank (1,2 with strictly increasing only). Otherwise search strictly after that standard sequence, even if the boundary is not increasing. When checked, every term must be greater than the previous term; unchecked includes non-increasing sequences. The search stops at 1,10 and may take time.</p>
+                <p id="compare_tracker_help" class="compare-help">Find the first reachable sequence containing this term, starting at 1,1 if Start after is blank (1,2 with strictly increasing only). Otherwise search strictly after that standard sequence, even if the boundary is not increasing. When checked, every term must be greater than the previous term; unchecked includes non-increasing sequences. The search stops at 1,100 and may take time.</p>
             </div>
             <div class="compare-settings">
                 <label for="compare_limit_mode">Limit mode:</label>
                 <select id="compare_limit_mode" onchange="ordinal_compare_limit_mode_changed()">
-                    <option value="normal">Normal (1,10)</option>
+                    <option value="normal">Normal (1,100)</option>
                     <option value="sum">Sum (1,x-1)</option>
                 </select>
                 <span id="compare_max_sum_wrap" hidden>
@@ -262,7 +266,7 @@
                 <button type="button" id="compare_run" onclick="ordinal_compare_run()">Compare</button>
                 <button type="button" id="compare_cancel" onclick="ordinal_compare_cancel()" hidden>Cancel</button>
             </div>
-            <div id="compare_speed_help" class="compare-speed-help">Higher work rates run longer calculation slices; controls may feel less responsive. This is a CPU-budget multiplier, not a guaranteed speedup. Exact step counts are unchanged. Completed comparisons and advances can be reused immediately; the first calculation may still take time. Measured steps/s includes proven bulk skips and cached results, not individual operations. Small limits may reach 1,10 first.</div>
+            <div id="compare_speed_help" class="compare-speed-help">Higher work rates run longer calculation slices; controls may feel less responsive. This is a CPU-budget multiplier, not a guaranteed speedup. Exact step counts are unchanged. Completed comparisons and advances can be reused immediately; the first calculation may still take time. Measured steps/s includes proven bulk skips and cached results, not individual operations. Small limits may reach 1,100 first.</div>
             <div id="compare_result" class="compare-result" role="status" aria-live="polite">Enter a start and target sequence, then click Compare.</div>
         </div>
     </div>
@@ -279,10 +283,14 @@
                 <button type="button" id="true_y_cancel" onclick="true_y_analyzer_cancel(true)" hidden>Cancel</button>
             </div>
             <div class="ordinal-walk-settings">
-                <span id="true_y_ceiling">Walk limit: <strong>1,10</strong></span>
+                <span id="true_y_ceiling">Walk limit: <strong>1,100</strong></span>
                 <label for="true_y_limit_mode">Limit mode:</label>
-                <select id="true_y_limit_mode" onchange="true_y_limit_changed()"><option value="normal">Normal (1,10)</option><option value="sum">Sum (1,x-1)</option></select>
+                <select id="true_y_limit_mode" onchange="true_y_limit_changed()"><option value="normal">Normal (1,100)</option><option value="sum">Sum (1,x-1)</option></select>
                 <span id="true_y_max_sum_wrap" hidden><label for="true_y_max_sum">Max sum (x):</label><input id="true_y_max_sum" type="number" min="2" step="1" value="3"></span>
+                <span id="true_y_sum_jump_wrap" hidden>
+                    <label><input id="true_y_sum_jump_enabled" type="checkbox"> Jump to maximum last term when it exceeds</label>
+                    <input id="true_y_sum_jump_threshold" type="number" min="1" step="1" value="50" aria-label="Y maximum last term threshold" title="In Sum mode, skip to the largest standard last term that fits Max sum, when its unrestricted maximum exceeds this number. Base and term limits still apply.">
+                </span>
                 <label for="true_y_max_terms">Maximum terms for +1:</label><input id="true_y_max_terms" type="text" value="10" title="Integer at least 2, or infinity for no terms limit.">
                 <label for="true_y_base">Base:</label><input id="true_y_base" type="text" value="3" title="Integer at least 2, or infinity for no base limit.">
                 <span id="true_y_clicks">clicks: 0</span>
@@ -303,7 +311,7 @@
     </div>
     <div id="true-y-compare-mode" hidden>
         <div class="fmilestone-box2 compare-box">
-            <p id="true_y_compare_ceiling" class="compare-help">Walk limit: <strong>1,10</strong>. The Y walk stops at the limit in Compare.</p>
+            <p id="true_y_compare_ceiling" class="compare-help">Walk limit: <strong>1,100</strong>. The Y walk stops at the limit in Compare.</p>
             <div class="compare-mode-tabs" role="tablist" aria-label="Y comparison mode">
                 <button type="button" role="tab" id="true_y_compare_tab_count" class="compare-mode-tab active" aria-selected="true" onclick="true_y_compare_set_mode('count')">Count Steps (Start → Target)</button>
                 <button type="button" role="tab" id="true_y_compare_tab_advance" class="compare-mode-tab" aria-selected="false" onclick="true_y_compare_set_mode('advance')">Step Forward (Start + N steps)</button>
@@ -313,7 +321,7 @@
             <div class="compare-field-group" id="true_y_compare_target_group"><div class="compare-input-row"><label for="true_y_compare_target">Target sequence:</label><input id="true_y_compare_target" value="1,2" type="text"><button type="button" class="compare-helper-btn" onclick="true_y_compare_use_analyzer('target')">Use Analyzer</button><button type="button" class="compare-helper-btn" onclick="true_y_compare_swap()">⇅ Swap</button></div></div>
             <div class="compare-field-group" id="true_y_compare_steps_group" hidden><div class="compare-input-row"><label for="true_y_compare_steps">Steps (+1):</label><input id="true_y_compare_steps" value="100" type="text" placeholder="e.g. 1,000,000 or 1e308" title="For up to 100,000 steps, the Y walk array is shown and copied automatically."></div></div>
             <div class="compare-settings">
-                <label for="true_y_compare_limit_mode">Limit mode:</label><select id="true_y_compare_limit_mode" onchange="true_y_compare_limit_changed()"><option value="normal">Normal (1,10)</option><option value="sum">Sum (1,x-1)</option></select>
+                <label for="true_y_compare_limit_mode">Limit mode:</label><select id="true_y_compare_limit_mode" onchange="true_y_compare_limit_changed()"><option value="normal">Normal (1,100)</option><option value="sum">Sum (1,x-1)</option></select>
                 <span id="true_y_compare_max_sum_wrap" hidden><label for="true_y_compare_max_sum">Max sum (x):</label><input id="true_y_compare_max_sum" type="number" min="2" step="1" value="3"></span>
                 <label for="true_y_compare_max_terms">Maximum terms:</label><input id="true_y_compare_max_terms" type="text" value="10">
                 <label for="true_y_compare_base">Base:</label><input id="true_y_compare_base" type="text" value="3">
@@ -334,7 +342,7 @@
                 Uses the same standardness and Base rules as Compare, but skips non-increasing sequences.
                 Each arrow counts as one Y step: with Maximum terms 4 and Base 3,
                 <strong>1,2 → 1,2,3 → 1,2,3,4 → 1,2,4</strong>.
-                The original Compare and Analyzer and Y Analyzer also use a 1,10 limit.</p>
+                The active ω-Y and Y sequence modes use a 1,100 limit.</p>
             <div class="compare-mode-tabs" role="tablist" aria-label="Y comparison mode">
                 <button type="button" role="tab" aria-selected="true" id="y_compare_mode_count" class="compare-mode-tab active"
                     onclick="y_compare_set_mode('count')">Count Steps (Start → Target)</button>
@@ -382,7 +390,7 @@
             <h2>Y Analyzer</h2>
             <p class="compare-help">Analyze strictly increasing standard Y sequences, starting at <strong>1,2</strong>,
                 with a ceiling of <strong>1,10</strong>, matching Y Compare. Every term must be at least 1 higher than the previous term.
-                The original Analyzer and Compare use a 1,10 limit.</p>
+                The active ω-Y and Y sequence modes use a 1,100 limit.</p>
             <div class="compare-field-group">
                 <div class="compare-input-row">
                     <label for="y_analyzer_input">Y sequence:</label>
@@ -482,7 +490,7 @@
             <b style="white-space: nowrap;">Y-sequence input : </b>
             <input id="input" value="1,3,4,3" style="flex-grow: 1;" type='text'>
             <button type="button" id="visualizer_plus_one" onclick="visualizer_plus_one()"
-                title="Add +1 (successor) to the sequence, copy the new sequence to the clipboard (e.g. (1,2,4) in ω-Y mode), and automatically maximize when the base limit or maximum terms limit is reached. After 1,10, start again at 1,1.">+1</button>
+                title="Add +1 (successor) to the sequence, copy the new sequence to the clipboard (e.g. (1,2,4) in ω-Y mode), and automatically maximize when the base limit or maximum terms limit is reached. After 1,100, start again at 1,1.">+1</button>
             <!--this is for anyone want to learn y-sequence. i updated the highlight that depend on your cursor on the input, the highlight will point its descendants and priority. also user not only watch but also learn. btw thats not as bad as you think-->
             <!--Bro replacing yukito's mountain viewer... you're taking her job-->
         </div>
@@ -604,16 +612,16 @@
 <script src="vendor/break_eternity.min.js"></script>
 <script src="changelog-history.js?v=79ca9d1104c6"></script>
 <script src="changelog.js?v=2"></script>
-<script src="ui.js?v=tracker-increasing-1"></script>
+<script src="ui.js?v=cap-100-sum-jump-1"></script>
 <script src="conv.js"></script>
 <script src="compare-kernel.js?v=saturated-1"></script>
 <script src="compare-higher.js?v=higher-3"></script>
-<script src="search.js?v=tracker-increasing-1"></script>
+<script src="search.js?v=cap-100-sum-jump-1"></script>
 <script src="compare-term.js?v=tracker-increasing-1"></script>
 <script src="compare-y.js?v=y-cap-10-reuse-1"></script>
 <script src="analyzer-y.js?v=y-analyzer-10-highest-1"></script>
-<script src="true-y.js"></script>
-<script src="true-y-ui.js"></script>
+<script src="true-y.js?v=cap-100-1"></script>
+<script src="true-y-ui.js?v=cap-100-sum-jump-1"></script>
 <script src="lngi.js?v=analyzer-visualizer-sync-1"></script>
 <script src="visualizer.js"></script>
 <script src="final_load.js" defer></script>

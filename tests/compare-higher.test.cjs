@@ -102,7 +102,7 @@ test('private mountain reuse survives interleaved settings, caller mutation and 
     }
     assert.equal(run(`ordinal_walk_higher_fs_batch([1,4],33,Infinity)`),null);
     assert.equal(run(`ordinal_walk_higher_fs_batch([1,4],32,Infinity)`),null,'unsafe numeric reconstruction declines');
-    assert.equal(run(`ordinal_walk_higher_fs_batch([1,11],3,10)`),null);
+    assert.equal(run(`ordinal_walk_higher_fs_batch([1,101],3,10)`),null);
     assert.equal(run(`ordinal_walk_higher_fs_batch([1,2],3,10)`),null);
     assert.equal(JSON.stringify(before),snapshot,'later jobs cannot mutate returned terms');
     before[0][0]=999;

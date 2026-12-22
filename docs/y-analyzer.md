@@ -8,8 +8,8 @@ for compatibility and are not exposed by the primary navigation.
 - Starts at `1,2`; validates standardness and positive safe-integer terms.
 - Every term must be greater than the previous term: `1,3,9,8` is rejected;
   `1,3,9,10` is accepted.
-- Uses the `1,10` ceiling, matching Y Compare. The original Analyzer,
-  ordinary Compare, omega-Y +1 and progress denominators also use `1,10`.
+- Uses the `1,10` ceiling, matching the legacy filtered Compare. The active
+  ω-Y and actual Y modes use `1,100` in Normal mode.
 - Shows the sequence's term count and consecutive differences, and the highest
   numerical term observed during the current run.
 - Provides Y, DBMS, BMS and Extended cOCF notation views using the existing

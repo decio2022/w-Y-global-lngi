@@ -17,7 +17,7 @@ filter on the ω-Y walk. With Maximum terms 3 and Base 3, Y `+1` takes
 ## Analyzer and Compare
 
 Y Analyzer starts at `1,1`, advances by appending `1` then applying the app's
-Base and Maximum terms maximization. The default limit is `1,10`; in Sum mode
+Base and Maximum terms maximization. The default limit is `1,100` in both Y and ω-Y modes; in Sum mode
 the sum is bounded by x and the limit becomes `1,x-1`. Analyzer restarts at
 `1,1` after the selected limit, while Compare stops there. Enter `infinity` or
 `∞` for Maximum terms or Base to disable that mathematical restriction.
@@ -55,6 +55,8 @@ the common depth-word region below `1,2,4` when it can verify the term and base
 limits, and bounded Y-only caches for expansions and completed walks. Other
 regions and Sum mode fall back to exact incremental Y stepping; they do not use
 ω-Y caches or its WASM kernel and may be substantially slower than ω-Y. The
+larger `1,100` range does not guarantee fast calculation in every high region;
+individual fundamental-sequence operations can still be expensive. The
 work-rate control changes scheduling, not the answer. Compare stops at the selected limit
 rather than wrapping and reports a skipped target when maximization passes it. Long
 calculations can be slow and can be cancelled between scheduled slices;
@@ -86,3 +88,20 @@ The legacy [increasing-walk Analyzer](y-analyzer.md) and
 experiment, not the Y system selected here.
 
 Run `node --test tests/*.test.cjs` to check the regression suite.
+
+## Analyzer Sum-mode last-term shortcut
+
+The optional **Jump to maximum last term** setting is independent for Y and
+ω-Y and is off by default. When a normal Analyzer +1 would append a term, it
+checks whether the unrestricted standard maximum of that last term is greater
+than the entered threshold. If so, it jumps to the largest standard term that
+fits the remaining Max sum. For example, with sufficiently permissive Base
+and term limits, `1,3,9,27` with threshold 50 jumps to `1,3,9,27,81`; with
+Max sum 100 it jumps to `1,3,9,27,60`. A value equal to the threshold does
+not trigger the option.
+
+Maximum terms and Base maximization still apply: if the proposed jump is not
+a fixed point of those settings, the ordinary +1 is used. Restart and wrap
+behavior is unchanged. The option applies only in Sum mode to the Analyzer
+and a synced Visualizer; Compare and an unsynced Visualizer use their regular
+walks. Each jump counts as one Analyzer click and records the displayed sum.

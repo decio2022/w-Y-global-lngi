@@ -123,6 +123,7 @@ function true_y_input_mode_changed() {
 function true_y_limit_changed() {
     const settings = true_y_analyzer_settings(), sum = true_y_el("limit_mode").value === "sum"
     true_y_el("max_sum_wrap").hidden = !sum
+    true_y_el("sum_jump_wrap").hidden = !sum
     true_y_el("ceiling").textContent = settings.ok ? `Walk limit: ${settings.cap.join(",")}` : "Walk limit: invalid settings"
     true_y_analyzer_input_changed()
     if (typeof update_page === "function") update_page()
@@ -250,9 +251,20 @@ function true_y_analyzer_plus_one() {
         }
         true_y_analyzer_timer = null; true_y_el("plus_one").disabled = false; true_y_el("cancel").hidden = true
         if (tick.result.status === "error") { true_y_el("result").textContent = tick.result.message; return }
+        // Apply the Analyzer-only shortcut after the exact ordinary +1, without
+        // changing Compare or an independently stepped Visualizer.
+        let resultSeq = tick.result.result
+        const jumpThreshold = settings.maxSum !== null ? ordinal_sum_jump_threshold("true_y") : null
+        if (jumpThreshold !== null) {
+            const ordinary = resultSeq.split(",").map(Number)
+            resultSeq = ordinal_sum_jump_last(parsed.arr, ordinary, settings.max, settings.maxSum, true, jumpThreshold,
+                true_y_standard,
+                candidate => true_y_maximize(candidate, settings.base, settings.max, settings.maxSum) === candidate.join(","),
+                true_y_is_bms() ? candidate => true_y_display_input(candidate.join(",")) !== null : null).join(",")
+        }
         // BMS conversion is available only on the converter's shared domain.
-        const displayed = true_y_display_input(tick.result.result)
-        if (displayed === null && Y_Sequence.cmp(tick.result.result, [1, 3]) < 0) {
+        const displayed = true_y_display_input(resultSeq)
+        if (displayed === null && Y_Sequence.cmp(resultSeq, [1, 3]) < 0) {
             true_y_el("result").textContent = "The next Y sequence cannot be represented by the supported BMS converter; switch to Y input."
             return
         }
@@ -316,6 +328,7 @@ function true_y_compare_open(seq) {
     true_y_el("copy_status").textContent = ""
     for (const name of ["max_terms", "base", "limit_mode", "max_sum"]) true_y_el(name).value = true_y_el(`compare_${name}`).value
     true_y_el("max_sum_wrap").hidden = true_y_el("limit_mode").value !== "sum"
+    true_y_el("sum_jump_wrap").hidden = true_y_el("limit_mode").value !== "sum"
     true_y_el("input").value = true_y_display_input(seq) || seq
     if (true_y_is_bms() && true_y_display_input(seq) === null) true_y_el("input_mode").value = "Y"
     true_y_clicks = 0n; true_y_analyze()
@@ -418,6 +431,10 @@ for (const id of ["compare_start", "compare_target", "compare_steps", "compare_m
     const el = true_y_el(id)
     if (el) el.addEventListener("input", () => { true_y_compare_limit_changed() })
 }
+for (const id of ["sum_jump_enabled", "sum_jump_threshold"]) {
+    const el = true_y_el(id)
+    if (el) el.addEventListener("input", () => { true_y_analyzer_cancel(); true_y_save() })
+}
 const trueYCompareSpeed = true_y_el("compare_speed")
 if (trueYCompareSpeed) trueYCompareSpeed.addEventListener("input", true_y_save)
 const trueYCompression = document.getElementById("compress_bms")
@@ -427,6 +444,7 @@ if (trueYCompression) trueYCompression.addEventListener("change", () => {
 window.addEventListener("DOMContentLoaded", () => {
     const sum = true_y_el("limit_mode").value === "sum", settings = true_y_analyzer_settings()
     true_y_el("max_sum_wrap").hidden = !sum
+    true_y_el("sum_jump_wrap").hidden = !sum
     if (settings.ok) true_y_el("ceiling").textContent = `Walk limit: ${settings.cap.join(",")}`
     true_y_analyze(); true_y_compare_limit_changed(); true_y_compare_mode_changed()
 })

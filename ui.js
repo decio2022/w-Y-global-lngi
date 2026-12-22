@@ -283,6 +283,8 @@ function saveAllSettings() {
         true_y_notation: document.getElementById("true_y_notation")?.value ?? "Y",
         true_y_limit_mode: document.getElementById("true_y_limit_mode")?.value ?? "normal",
         true_y_max_sum: document.getElementById("true_y_max_sum")?.value ?? "3",
+        true_y_sum_jump_enabled: !!document.getElementById("true_y_sum_jump_enabled")?.checked,
+        true_y_sum_jump_threshold: document.getElementById("true_y_sum_jump_threshold")?.value ?? "50",
         true_y_compare_limit_mode: document.getElementById("true_y_compare_limit_mode")?.value ?? "normal",
         true_y_compare_max_sum: document.getElementById("true_y_compare_max_sum")?.value ?? "3",
         true_y_max_terms: document.getElementById("true_y_max_terms")?.value ?? "4",
@@ -304,6 +306,8 @@ function saveAllSettings() {
         search_input_mode: (document.getElementById("search_input_mode") && document.getElementById("search_input_mode").value === "BMS") ? "BMS" : "wY",
         ordinal_limit_mode: (document.getElementById("ordinal_limit_mode") && document.getElementById("ordinal_limit_mode").value === "sum") ? "sum" : "normal",
         ordinal_max_sum: document.getElementById("ordinal_max_sum") ? Number(document.getElementById("ordinal_max_sum").value) : 3,
+        ordinal_sum_jump_enabled: !!document.getElementById("ordinal_sum_jump_enabled")?.checked,
+        ordinal_sum_jump_threshold: document.getElementById("ordinal_sum_jump_threshold")?.value ?? "50",
         ordinal_walk_max_terms: Number(document.getElementById("ordinal_walk_max_terms").value),
         ordinal_walk_base: Number(document.getElementById("ordinal_walk_base").value),
 
@@ -395,9 +399,10 @@ function loadAllSettings() {
 
         // Apply values
         setVal("sequence_system", settings.sequence_system === "Y" ? "Y" : "wY");
-        for (const key of ["input", "input_mode", "notation", "limit_mode", "max_sum", "max_terms", "base", "compare_mode", "compare_start", "compare_target", "compare_steps", "compare_max_terms", "compare_base", "compare_limit_mode", "compare_max_sum", "compare_speed"]) {
+        for (const key of ["input", "input_mode", "notation", "limit_mode", "max_sum", "sum_jump_threshold", "max_terms", "base", "compare_mode", "compare_start", "compare_target", "compare_steps", "compare_max_terms", "compare_base", "compare_limit_mode", "compare_max_sum", "compare_speed"]) {
             setVal(`true_y_${key}`, settings[`true_y_${key}`]);
         }
+        setCheck("true_y_sum_jump_enabled", settings.true_y_sum_jump_enabled);
         if (typeof true_y_restore_clicks === "function") true_y_restore_clicks(settings.true_y_clicks);
         if (typeof true_y_restart_pending === "boolean") true_y_restart_pending = settings.true_y_restart_pending === true;
         if (typeof true_y_restore_sum_state === "function") true_y_restore_sum_state(settings.true_y_sum_state);
@@ -415,6 +420,8 @@ function loadAllSettings() {
             setVal("ordinal_limit_mode", settings.ordinal_limit_mode);
         }
         setVal("ordinal_max_sum", settings.ordinal_max_sum);
+        setCheck("ordinal_sum_jump_enabled", settings.ordinal_sum_jump_enabled);
+        setVal("ordinal_sum_jump_threshold", settings.ordinal_sum_jump_threshold);
         if (typeof ordinal_limit_mode_update_ui === "function") ordinal_limit_mode_update_ui();
         setVal("ordinal_walk_max_terms", settings.ordinal_walk_max_terms);
         setVal("ordinal_walk_base", settings.ordinal_walk_base);
@@ -480,7 +487,7 @@ function loadAllSettings() {
 function attachAutoSaveListeners() {
     const selectorIds = [
         "font_family", "font_size", "compress_bms", "format_cOCF",
-        "Y_Terms", "BMS_Terms", "search_input_mode", "ordinal_limit_mode", "ordinal_max_sum", "ordinal_walk_max_terms", "ordinal_walk_base",
+        "Y_Terms", "BMS_Terms", "search_input_mode", "ordinal_limit_mode", "ordinal_max_sum", "ordinal_sum_jump_enabled", "ordinal_sum_jump_threshold", "ordinal_walk_max_terms", "ordinal_walk_base",
         "compare_start", "compare_target", "compare_steps", "compare_term", "compare_tracker_after", "compare_tracker_increasing", "compare_limit_mode", "compare_max_sum", "compare_max_terms", "compare_base", "compare_speed",
         "y_compare_start", "y_compare_target", "y_compare_steps", "y_compare_max_terms", "y_compare_base", "y_compare_speed",
         "y_analyzer_input", "y_analyzer_max_terms", "y_analyzer_base", "y_analyzer_notation",

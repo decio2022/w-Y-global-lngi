@@ -39,7 +39,7 @@ test('Y Analyzer copies +1, wraparound and explicit copies in Y and BMS notation
         assert.equal(element('true_y_input').value, '1,4');
         assert.equal(clip.copied.at(-1), '(1,4)');
         assert.equal(element('true_y_copy_status').textContent, 'Copied: (1,4)');
-        element('true_y_input').value = '1,10'; run('true_y_analyzer_plus_one()');
+        element('true_y_input').value = '1,100'; run('true_y_analyzer_plus_one()');
         assert.equal(clip.copied.at(-1), '(1,1)');
         element('true_y_input').value = '1,2'; run('true_y_analyzer_copy()');
         assert.equal(clip.copied.at(-1), '(1,2)');

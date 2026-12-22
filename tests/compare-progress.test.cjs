@@ -38,7 +38,7 @@ test('single-pass selection agrees with literal walks, handles warm caches and t
             // Prime exact subtree counts: selection must descend through a
             // cached interval containing N, not count its whole size as skipped.
             run(`ordinal_walk_create_counter(from,'1,10',3,2,memo).step()`);
-            const selector = run(`ordinal_walk_create_selector(from,from.split(',').map(Number),delta,3,2,memo)`);
+            const selector = run(`ordinal_walk_create_selector(from,from.split(',').map(Number),delta,3,2,memo,[1,10])`);
             let tick, previous = 0n;
             do {
                 tick = selector.step(3);

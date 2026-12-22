@@ -2,7 +2,7 @@
 
 Open **Compare → Term Tracker**, enter a positive safe-integer term, and set
 Maximum terms and Base. By default it searches the ordinary omega-Y +1 walk
-from `1,1` through `1,10`, and returns the **first reachable sequence containing
+from `1,1` through `1,100`, and returns the **first reachable sequence containing
 the term anywhere**. For example, term `10` with Maximum terms `10` and Base
 `10` returns `1,2,3,4,5,6,7,8,9,10`. The normal Compare Start field does not affect it.
 
@@ -18,7 +18,7 @@ Analyzer** to copy the current main Analyzer sequence. The tracker searches
 strictly after that boundary: it does not return the boundary itself, even if
 it contains the term. A valid boundary need not be reachable with the current
 settings, and may have more terms than the limit. The search finds the first
-reachable sequence greater than it and never wraps past `1,10`. The boundary
+reachable sequence greater than it and never wraps past `1,100`. The boundary
 may itself be non-increasing even when the filter is enabled; only results must
 be increasing. Leave the field blank to start at `1,1` (or `1,2` with the filter).
 

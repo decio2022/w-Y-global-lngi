@@ -14,8 +14,8 @@ The legacy filtered walk was separate from the original omega-Y Compare tab:
   `1,3,9,9` are rejected; `1,3,9,10` is accepted.
 - Keep the existing Base and Maximum terms rules, but omit all non-increasing
   sequences. Moving to the next remaining sequence counts as **one Y step**.
-- Y Compare and Y Analyzer have the ceiling **`1,10`**.
-  Normal Compare and Analyzer +1 also use `1,10`; the compiled 1-Y counting
+- The legacy filtered Compare and Analyzer have the ceiling **`1,10`**.
+  The active ω-Y and actual Y modes use `1,100`; the compiled 1-Y counting
   domain remains restricted to `1,3`.
 
 At Maximum terms **4**, Base **3**:
@@ -53,7 +53,7 @@ clock uses different calculations, so its rate cannot be guaranteed here.
 `compare-y.js` carries over invalid prefix subtrees and rounds base/length
 maximization upward to the next strictly increasing standard fixed point.
 It explicitly supplies its own cap to the common maximization helpers; their
-default is `1,10`; Y Analyzer also supplies `1,10`. The engine does not reuse omega-Y DP totals or WASM
+default is `1,100`; the legacy filtered Analyzer also supplies `1,10`. The engine does not reuse omega-Y DP totals or WASM
 counts, because those include non-increasing sequences.
 
 The engine enumerates retained Y steps incrementally except for exact saturated

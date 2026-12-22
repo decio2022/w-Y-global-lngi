@@ -4,10 +4,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { run, context, element } = require('./helpers/compare-app.cjs');
 
-test('1,10 is accepted while above-cap input and one-dimensional shortcuts remain restricted', () => {
-    assert.equal(run('ORDINAL_WALK_CAP_STR'), '1,10');
-    for (const seq of ['1,4','1,5','1,9','1,10']) assert.equal(run(`ordinal_walk_parse_sequence('${seq}').ok`),true);
-    for (const seq of ['1,11','1,10,1']) assert.equal(run(`ordinal_walk_parse_sequence('${seq}').reason`),'above_cap');
+test('1,100 is accepted while above-cap input and one-dimensional shortcuts remain restricted', () => {
+    assert.equal(run('ORDINAL_WALK_CAP_STR'), '1,100');
+    for (const seq of ['1,4','1,5','1,9','1,10','1,11','1,100']) assert.equal(run(`ordinal_walk_parse_sequence('${seq}').ok`),true);
+    for (const seq of ['1,101','1,100,1']) assert.equal(run(`ordinal_walk_parse_sequence('${seq}').reason`),'above_cap');
     for (const sequence of ['1,3,2','1,3,10','1,4','1,5','1,7','1,10']) {
         for (const n of [1,2,3]) {
             assert.equal(run(`ordinal_walk_fs_batch_arr([${sequence}],${n},10)`), null);
@@ -75,14 +75,15 @@ test('full 1,10 counts and selection agree with independent literal raw-FS walks
             const hit=run(`ordinal_walk_advance_steps('${literal[i]}',${delta}n,${max},${base})`);
             assert.equal(hit.status,'ok');assert.equal(hit.result,'1,10');
             const over=run(`ordinal_walk_advance_steps('${literal[i]}',${delta+1}n,${max},${base})`);
-            assert.equal(over.status,'exceeds_cap');assert.equal(over.result,'1,10');assert.equal(over.stepsToCap,BigInt(delta));
+            assert.equal(over.status,'ok');assert.equal(over.result,run(`ordinal_walk_next([1,10],${max},${base}).join(',')`));
         }
         for(const i of [0,oldCap,oldCap+1,last-2]) {
             assert.equal(run(`ordinal_walk_next([${literal[i]}],${max},${base}).join(',')`),literal[i+1]);
         }
     }
     assert.equal(run(`ordinal_walk_next([1,4],3,2).join(',')`),'1,4,1');
-    assert.equal(run(`ordinal_walk_next([1,10],3,2).join(',')`),'1,1');
+    assert.equal(run(`ordinal_walk_next([1,10],3,2).join(',')`),'1,10,1');
+    assert.equal(run(`ordinal_walk_next([1,100],3,2).join(',')`),'1,1');
 });
 
 test('higher-region intervals and selections agree with raw-FS successors', () => {
@@ -100,14 +101,15 @@ test('higher-region intervals and selections agree with raw-FS successors', () =
 
 test('progress and exact walk-share denominators target the new cap', () => {
     assert.ok(run(`ordinal_walk_lngi_percent('1,4')`)<100);
-    assert.equal(run(`ordinal_walk_lngi_percent('1,10')`),100);
-    element('search_input').value='1,10';run('search_time();update_main_lngi_bar()');
-    assert.match(element('main_lngi_bar').textContent,/100\.000% to 1,10/);
-    assert.match(run('document.title'),/→ 1,10/);
+    assert.ok(run(`ordinal_walk_lngi_percent('1,10')`)<100);
+    assert.equal(run(`ordinal_walk_lngi_percent('1,100')`),100);
+    element('search_input').value='1,100';run('search_time();update_main_lngi_bar()');
+    assert.match(element('main_lngi_bar').textContent,/100\.000% to 1,100/);
+    assert.match(run('document.title'),/→ 1,100/);
     context.oldMilestoneResult=run(`ordinal_walk_count_steps('1,1','1,4',2,2)`);
     run(`ordinal_compare_fill_full_share(oldMilestoneResult,'count',ordinal_compare_job_id)`);
     const full=run(`ordinal_walk_get_engine_cache(2,2).fullWalkSteps`);
-    assert.equal(full,run(`ordinal_walk_count_steps('1,1','1,10',2,2).steps`));
+    assert.equal(full,run(`ordinal_walk_count_steps('1,1','1,100',2,2).steps`));
     assert.ok(full>context.oldMilestoneResult.steps);
 });
 
@@ -123,8 +125,8 @@ test('compiled 1,3 kernel is never used as the full 1,10 count', () => {
 
 test('page visibly identifies the new cap and versions cap-dependent assets', () => {
     const html=fs.readFileSync(path.join(__dirname,'../main.html'),'utf8');
-    assert.match(html,/id="compare_walk_limit"[^>]*>Walk limit: <strong>1,10<\/strong>/);
-    assert.match(html,/id="ordinal_walk_ceiling">Walk limit: <strong>1,10<\/strong>/);
-    assert.match(html,/src="search\.js\?v=tracker-increasing-1"/);
+    assert.match(html,/id="compare_walk_limit"[^>]*>Walk limit: <strong>1,100<\/strong>/);
+    assert.match(html,/id="ordinal_walk_ceiling">Walk limit: <strong>1,100<\/strong>/);
+    assert.match(html,/src="search\.js\?v=cap-100-sum-jump-1"/);
     assert.match(html,/src="lngi\.js\?v=analyzer-visualizer-sync-1"/);
 });

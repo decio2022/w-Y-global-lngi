@@ -40,7 +40,8 @@ test('ordered prefix search agrees with literal +1 walks across settings and ter
     }
     assert.equal(search(10,3,2).result.sequence,'1,4,10');
     assert.equal(search(10,3,3).result.sequence,'1,3,10');
-    assert.equal(search(11,2,3).result.status,'not_found');
+    assert.equal(search(11,2,3).result.sequence,'1,11');
+    assert.equal(search(101,2,3).result.status,'not_found');
 });
 
 test('start-after searches strictly after the boundary, including non-fixed inputs',()=>{
@@ -51,6 +52,7 @@ test('start-after searches strictly after the boundary, including non-fixed inpu
         const boundaries=[walk[0],walk[1],walk[3],walk[Math.floor(walk.length/2)],walk.at(-2),walk.at(-1),'1,2,1,1','1,3,1,1'];
         for(const after of boundaries) for(const term of [1,2,3,4,5,10,11,999]) {
             const ref=walk.find(seq=>run(`Y_Sequence.cmp('${seq}','${after}')>0`) && seq.split(',').map(Number).includes(term));
+            if (!ref) continue; // reference ends at 1,10, below the active cap
             const result=search(term,max,base,after).result;
             assert.equal(result.status,ref?'ok':'not_found',`${max}/${base}/${term} after ${after}`);
             if(ref)assert.equal(result.sequence,ref,`${max}/${base}/${term} after ${after}`);
@@ -58,8 +60,8 @@ test('start-after searches strictly after the boundary, including non-fixed inpu
         }
     }
     assert.equal(search(2,3,2,'1,2').result.sequence,'1,2,1');
-    assert.equal(search(10,3,2,'1,10').result.status,'not_found');
-    for(const invalid of ['1,11','1,10,1','1,0','1,2,5','bad'])
+    assert.equal(search(10,3,2,'1,100').result.status,'not_found');
+    for(const invalid of ['1,101','1,100,1','1,0','1,2,5','bad'])
         assert.equal(search(2,3,2,invalid).result.status,'error',invalid);
 });
 
@@ -75,7 +77,7 @@ test('strictly increasing mode agrees with independent literal walks, including 
         for (const after of ['', '1,2', '1,2,1', '1,2,3', '1,3,2']) {
             for (const term of [1,2,3,4,5,6,10,11,999]) {
                 const expected=walk.find(s=>(!after||run(`Y_Sequence.cmp('${s}','${after}')>0`))&&s.split(',').map(Number).includes(term));
-                if(!expected && walk.at(-1)!=='1,10')continue; // reference is intentionally bounded
+                if(!expected && walk.at(-1)!=='1,100')continue; // reference is intentionally bounded
                 const actual=search(term,max,base,after,true).result;
                 assert.equal(actual.status,expected?'ok':'not_found',`${max}/${base}/${term}/${after}`);
                 if(expected)assert.equal(actual.sequence,expected,`${max}/${base}/${term}/${after}`);
@@ -95,8 +97,8 @@ test('strictly increasing mode agrees with independent literal walks, including 
     assert.equal(search(4,4,3,'1,3,2',true).result.sequence,'1,3,4');
     assert.equal(search(4,4,3,'1,2,4,2',true).result.sequence,'1,2,4,5');
     assert.equal(search(10,2,2,'1,10',true).result.status,'not_found');
-    assert.equal(search(11,2,2,'',true).result.status,'not_found');
-    assert.equal(search(2,3,2,'1,11',true).result.status,'error');
+    assert.equal(search(11,2,2,'',true).result.sequence,'1,11');
+    assert.equal(search(2,3,2,'1,101',true).result.status,'error');
 });
 
 test('lower-bound seeking skips early prefix subtrees and preserves deadlines',()=>{
@@ -231,7 +233,7 @@ test('deferred high-base reachability checks agree with always-check original se
 test('validation, deadline, budgets, stable completion and interleaved searches',()=>{
     for(const term of ['','0','-1','2.5','1e4','<img>','9007199254740992']) assert.equal(search(term,3,2).result.status,'error');
     for(const [m,b] of [[1,2],[2,1],[2.5,2],[2,NaN]]) assert.equal(search(1,m,b).result.status,'error');
-    run(`globalThis.tA=ordinal_term_tracker_create_worker('10',10,10);globalThis.tB=ordinal_term_tracker_create_worker('11',2,2)`);
+    run(`globalThis.tA=ordinal_term_tracker_create_worker('10',10,10);globalThis.tB=ordinal_term_tracker_create_worker('101',2,2)`);
     assert.equal(run('tA.step(10,ordinal_walk_now()-1).work'),0);
     assert.equal(run('tA.step(0).work'),0);
     assert.equal(run('tA.step(1).done'),false);
@@ -272,7 +274,7 @@ test('sub-tab, mode switching, rendering, cancellation and keyboard input',()=>{
     assert.match(element('compare_result').innerHTML,/does not occur in the strictly increasing walk/);
     element('compare_tracker_increasing').checked=false;trigger('compare_tracker_increasing','input');
     element('compare_tracker_after').value='';
-    element('compare_term').value='11';element('compare_max_terms').value='2';
+    element('compare_term').value='101';element('compare_max_terms').value='2';
     trigger('compare_term','keydown',{key:'Enter'});
     assert.match(element('compare_result').innerHTML,/does not occur/);
     element('compare_term').value='100';element('compare_max_terms').value='10';element('compare_base').value='3';
@@ -305,7 +307,7 @@ test('Analyzer shortcut copies the sequence and settings into the tracker',()=>{
     element('compare_term').value='10';run('ordinal_compare_run()');
     assert.match(element('compare_result').innerHTML,/1,3,10/);
     assert.match(element('compare_result').innerHTML,/after 1,3,9/);
-    element('search_input').value='1,11';run('page=2;ordinal_term_open_after_analyzer()');
+    element('search_input').value='1,101';run('page=2;ordinal_term_open_after_analyzer()');
     assert.equal(run('page'),2);
     assert.match(element('search_result').textContent,/exceeds the walk limit/);
     assert.equal(element('compare_tracker_after').value,'1,3,9');
@@ -327,7 +329,7 @@ test('asynchronous tracker finishes and cancelled callbacks cannot overwrite lat
     assert.equal(element('compare_cancel').hidden,false);
     element('compare_tracker_increasing').checked=true;trigger('compare_tracker_increasing','input');
     assert.equal(element('compare_cancel').hidden,true);
-    element('compare_term').value='11';element('compare_max_terms').value='2';
+    element('compare_term').value='101';element('compare_max_terms').value='2';
     run('ordinal_compare_run()');
     assert.match(element('compare_result').innerHTML,/does not occur/);
     await new Promise(r=>setTimeout(r,40));

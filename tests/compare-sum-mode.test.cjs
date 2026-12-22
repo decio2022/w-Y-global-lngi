@@ -34,11 +34,11 @@ function bruteWalk(maxTerms, base, maxSum) {
     return seqs;
 }
 
-test('Compare tab ships limit mode selector and max sum input while preserving 1,10 default', () => {
+test('Compare tab ships limit mode selector and max sum input while preserving 1,100 default', () => {
     const html = fs.readFileSync(path.join(__dirname, '..', 'main.html'), 'utf8');
-    assert.match(html, /id="compare_walk_limit" class="compare-help">Walk limit: <strong>1,10<\/strong>/);
+    assert.match(html, /id="compare_walk_limit" class="compare-help">Walk limit: <strong>1,100<\/strong>/);
     assert.match(html, /<select id="compare_limit_mode" onchange="ordinal_compare_limit_mode_changed\(\)">/);
-    assert.match(html, /<option value="normal">Normal \(1,10\)<\/option>/);
+    assert.match(html, /<option value="normal">Normal \(1,100\)<\/option>/);
     assert.match(html, /<option value="sum">Sum \(1,x-1\)<\/option>/);
     assert.match(html, /<input id="compare_max_sum" type="number" min="2" step="1" value="3"/);
 });

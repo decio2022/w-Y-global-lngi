@@ -128,9 +128,9 @@ test('Y completed walk cache reuses exact Y steps, preserves skipped targets and
 
 test('cached Y cap results respect the 100,000-step array cutoff', () => {
     run('true_y_clear_caches();true_y_cache_enabled=true');
-    const first = runWorker(`true_y_create_worker('advance','1,8',10n,2,3,null,true)`);
-    assert.equal(first.result.status,'cap'); assert.deepEqual(Array.from(first.result.stepArray),['1,8','1,9','1,10']);
-    const cached = runWorker(`true_y_create_worker('advance','1,8',100001n,2,3,null,true)`);
+    const first = runWorker(`true_y_create_worker('advance','1,98',10n,2,3,null,true)`);
+    assert.equal(first.result.status,'cap'); assert.deepEqual(Array.from(first.result.stepArray),['1,98','1,99','1,100']);
+    const cached = runWorker(`true_y_create_worker('advance','1,98',100001n,2,3,null,true)`);
     assert.equal(cached.engine,'Y completed walk cache'); assert.equal(cached.result.status,'cap');
     assert.equal(cached.result.steps,2n); assert.equal(cached.result.stepArray,null);
 });

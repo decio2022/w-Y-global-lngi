@@ -100,7 +100,7 @@ test('Y visualizer sync and independent stepping use Y settings and preserve ω-
     assert.equal(element('true_y_input').value, '1,4'); assert.equal(run('true_y_clicks'), 1n);
     element('input').value = '1,3,10'; run('visualizer_plus_one()');
     assert.equal(element('input').value, '1,3,10'); assert.match(element('visualizer_walk_status').textContent, /standard Y/);
-    element('input').value = '1,10'; run('visualizer_plus_one()'); assert.equal(element('input').value, '1,1');
+    element('input').value = '1,100'; run('visualizer_plus_one()'); assert.equal(element('input').value, '1,1');
     assert.equal(element('search_input').value, '1,2,2'); assert.equal(run('clicks'), 7);
 });
 
@@ -154,6 +154,8 @@ test('global selector routes navigation, persists and restores independent setti
     el('true_y_max_sum').value = '7'; el('true_y_base').value = 'infinity';
     el('true_y_compare_limit_mode').value = 'sum'; el('true_y_compare_max_sum').value = '8';
     el('true_y_compare_speed').value = '4';
+    el('true_y_sum_jump_enabled').checked = true; el('true_y_sum_jump_threshold').value = '42';
+    el('ordinal_sum_jump_enabled').checked = true; el('ordinal_sum_jump_threshold').value = '23';
     el('sequence_system').value = 'Y'; listeners.get('sequence_system:change')();
     assert.equal(el('true-y-analyzer-mode').hidden, false);
     listeners.get('btn_compare:click')(); assert.equal(el('true-y-compare-mode').hidden, false);
@@ -169,20 +171,24 @@ test('global selector routes navigation, persists and restores independent setti
     el('true_y_input_mode').value = 'Y'; el('true_y_limit_mode').value = 'normal';
     el('true_y_base').value = '3'; el('true_y_max_sum').value = '3'; el('true_y_compare_max_sum').value = '3';
     el('true_y_compare_speed').value = '1';
+    el('true_y_sum_jump_enabled').checked = false; el('true_y_sum_jump_threshold').value = '50';
+    el('ordinal_sum_jump_enabled').checked = false; el('ordinal_sum_jump_threshold').value = '50';
     docEvents.get('DOMContentLoaded')();
     assert.equal(el('sequence_system').value, 'Y'); assert.equal(el('true_y_input').value, '1,3,9');
     assert.equal(el('true_y_input_mode').value, 'BMS'); assert.equal(el('true_y_limit_mode').value, 'sum');
     assert.equal(el('true_y_base').value, 'infinity'); assert.equal(el('true_y_max_sum').value, '7');
     assert.equal(el('true_y_compare_limit_mode').value, 'sum'); assert.equal(el('true_y_compare_max_sum').value, '8');
     assert.equal(ctx.true_y_restart_pending, true); assert.equal(el('true_y_compare_speed').value, 4);
+    assert.equal(el('true_y_sum_jump_enabled').checked, true); assert.equal(el('true_y_sum_jump_threshold').value, '42');
+    assert.equal(el('ordinal_sum_jump_enabled').checked, true); assert.equal(el('ordinal_sum_jump_threshold').value, '23');
     assert.equal(el('true-y-analyzer-mode').hidden, false);
 });
 
 test('Y Compare supports cancellation, caps, skipped targets and validation', () => {
     setup();
-    const cap = run(`true_y_create_worker('advance','1,9',1000n,2,3).step(Infinity).result`);
-    assert.equal(cap.status, 'cap'); assert.equal(cap.result, '1,10'); assert.equal(cap.steps, 1n);
-    const zero = run(`true_y_create_worker('advance','1,10',0n,2,3).step(Infinity).result`);
+    const cap = run(`true_y_create_worker('advance','1,99',1000n,2,3).step(Infinity).result`);
+    assert.equal(cap.status, 'cap'); assert.equal(cap.result, '1,100'); assert.equal(cap.steps, 1n);
+    const zero = run(`true_y_create_worker('advance','1,100',0n,2,3).step(Infinity).result`);
     assert.equal(zero.status, 'ok'); assert.equal(zero.steps, 0n);
     const skipped = run(`true_y_create_worker('count','1,3,9','1,3,9,1',3,3).step(Infinity).result`);
     assert.equal(skipped.result, '1,4'); assert.equal(skipped.skippedTarget, true);

@@ -1,6 +1,6 @@
 // Y (1-Y) expansion uses dimension 1, not the ω-Y dimension 1,0.
 // Keep this engine independent from ω-Y optimizations, caches and WASM.
-const TRUE_Y_CAP = Object.freeze([1, 10])
+const TRUE_Y_CAP = Object.freeze([1, 100])
 // Computational safety limits are separate from the user's mathematical limits.
 const TRUE_Y_WORK_LIMIT = 200000
 function true_y_cap(maxSum = null) { return maxSum === null ? TRUE_Y_CAP : [1, maxSum - 1] }

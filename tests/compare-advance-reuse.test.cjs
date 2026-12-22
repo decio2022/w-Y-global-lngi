@@ -39,19 +39,19 @@ test('partial work is never cached and cap reuse reports the real distance', () 
         const partial=a.step(1);
         const unavailable=ordinal_walk_completed_advance(memo,'1,3',1000000n,10,3);
         const capMemo=new Map();
-        const cap=ordinal_walk_create_advancer('1,1',100000n,3,3,capMemo).step(Infinity);
-        const repeat=ordinal_walk_create_advancer('1,1',200000n,3,3,capMemo).step(1);
-        const hit=ordinal_walk_create_advancer('1,1',cap.result.stepsToCap,3,3,capMemo).step(1);
-        const wrongBase=ordinal_walk_completed_advance(capMemo,'1,1',200000n,3,4);
-        const wrongTerms=ordinal_walk_completed_advance(capMemo,'1,1',200000n,4,3);
+        const cap=ordinal_walk_create_advancer('1,98',100000n,2,3,capMemo).step(Infinity);
+        const repeat=ordinal_walk_create_advancer('1,98',200000n,2,3,capMemo).step(1);
+        const hit=ordinal_walk_create_advancer('1,98',cap.result.stepsToCap,2,3,capMemo).step(1);
+        const wrongBase=ordinal_walk_completed_advance(capMemo,'1,98',200000n,2,4);
+        const wrongTerms=ordinal_walk_completed_advance(capMemo,'1,98',200000n,3,3);
         return {partial,unavailable,cap,repeat,hit,wrongBase,wrongTerms};
     })()`);
     assert.equal(r.partial.done,false);assert.equal(r.unavailable,null);
-    assert.equal(r.cap.result.status,'exceeds_cap');assert.equal(r.cap.result.result,'1,10');
+    assert.equal(r.cap.result.status,'exceeds_cap');assert.equal(r.cap.result.result,'1,100');
     assert.equal(r.repeat.work,0);assert.equal(r.repeat.result.status,'exceeds_cap');
     assert.equal(r.repeat.result.stepsToCap,r.cap.result.stepsToCap);
     assert.equal(r.repeat.countedSteps,r.cap.result.stepsToCap);
-    assert.equal(r.hit.result.status,'ok');assert.equal(r.hit.result.result,'1,10');
+    assert.equal(r.hit.result.status,'ok');assert.equal(r.hit.result.result,'1,100');
     assert.equal(r.wrongBase,null);assert.equal(r.wrongTerms,null);
 });
 

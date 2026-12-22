@@ -50,7 +50,7 @@ test('main.html and style.css expose #visualizer_plus_one inside #mountain with 
 test('ordinal_limit_mode_update_ui keeps #visualizer_plus_one tooltip synced with #ordinal_plus_one', () => {
     resetState();
     assert.equal(element('visualizer_plus_one').title, element('ordinal_plus_one').title);
-    assert.match(element('visualizer_plus_one').title, /1,10/);
+    assert.match(element('visualizer_plus_one').title, /1,100/);
 
     element('ordinal_limit_mode').value = 'sum';
     element('ordinal_max_sum').value = '7';
@@ -106,8 +106,8 @@ test('visualizer_plus_one steps #input independently when _UPDATEMODE is uncheck
     assert.equal(getDrawState().drawCalls, expected.length);
     assert.equal(getDrawState().lastForce, true);
 
-    // Wraps from 1,10 back to 1,1
-    element('input').value = '1,10';
+    // Wraps from 1,100 back to 1,1
+    element('input').value = '1,100';
     run('visualizer_plus_one()');
     assert.equal(element('input').value, '1,1');
 

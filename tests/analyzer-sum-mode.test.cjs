@@ -17,11 +17,11 @@ function resetAnalyzerDefaults() {
     run('ordinal_walk_restart = false; clicks = 0;');
 }
 
-test('Analyzer tab ships limit mode selector, max sum input, and sum readout while keeping 1,10 default', () => {
+test('Analyzer tab ships limit mode selector, max sum input, and sum readout while keeping 1,100 default', () => {
     const html = fs.readFileSync(path.join(__dirname, '..', 'main.html'), 'utf8');
-    assert.match(html, /id="ordinal_walk_ceiling">Walk limit: <strong>1,10<\/strong><\/span>/);
+    assert.match(html, /id="ordinal_walk_ceiling">Walk limit: <strong>1,100<\/strong><\/span>/);
     assert.match(html, /<select id="ordinal_limit_mode" onchange="ordinal_limit_mode_changed\(\)">/);
-    assert.match(html, /<option value="normal">Normal \(1,10\)<\/option>/);
+    assert.match(html, /<option value="normal">Normal \(1,100\)<\/option>/);
     assert.match(html, /<option value="sum">Sum \(1,x-1\)<\/option>/);
     assert.match(html, /<input id="ordinal_max_sum" type="number" min="2" step="1" value="3"/);
     assert.match(html, /id="ordinal_sum_result"/);
@@ -570,9 +570,9 @@ test('Step Forward Open in Analyzer always updates Analyzer clicks and Sum leade
     const capMatch = element('compare_result').innerHTML.match(/onclick="(ordinal_compare_open_in_analyzer\([^"]+\))"/);
     assert.ok(capMatch);
     run(capMatch[1].replace(/&quot;/g, '"'));
-    assert.equal(element('search_input').value, '1,10');
-    assert.equal(run('clicks'), 9);
-    assert.equal(element('ordinal_walk_clicks').textContent, 'clicks: 9');
+    assert.equal(element('search_input').value, '1,100');
+    assert.equal(run('clicks'), 99);
+    assert.equal(element('ordinal_walk_clicks').textContent, 'clicks: 99');
 
     // 4) Sum mode Step Forward updates clicks AND records the newly shown sum in Leaderboard
     element('ordinal_limit_mode').value = 'sum';

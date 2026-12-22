@@ -65,9 +65,8 @@ test('Step Forward and Count Steps build and auto-copy the newline-separated seq
         element('compare_base').value = '3';
         element('compare_start').value = '1,1';
         element('compare_steps').value = '1000';
-        const res1000 = run('ordinal_compare_run()');
-        assert.equal(res1000.status, 'ok');
-        assert.equal(res1000.result, '1,2,3,4,4,2,3,2,1,2');
+        await runCompareAsync();
+        assert.match(element('compare_result').innerHTML, /1,2,3,4,4,2,3,2,1,2/);
         const arr1000 = copied[copied.length - 1].split('\n');
         assert.equal(arr1000.length, 1001);
 
@@ -93,11 +92,11 @@ test('Step Forward and Count Steps build and auto-copy the newline-separated seq
         // Exceeds cap within Steps <= 100,000 -> array stops at cap
         element('compare_max_terms').value = '2';
         element('compare_base').value = '2';
-        element('compare_start').value = '1,8';
+        element('compare_start').value = '1,98';
         element('compare_steps').value = '50';
         const resCap = run('ordinal_compare_run()');
         assert.equal(resCap.status, 'exceeds_cap');
-        assert.equal(copied[copied.length - 1], '(1,8)\n(1,9)\n(1,10)');
+        assert.equal(copied[copied.length - 1], '(1,98)\n(1,99)\n(1,100)');
 
         // 2. Count Steps in Normal mode
         run('ordinal_compare_set_mode("count", false)');

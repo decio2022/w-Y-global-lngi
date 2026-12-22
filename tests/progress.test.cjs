@@ -55,11 +55,11 @@ function search(sequence) {
     run('search_time(); update_main_lngi_bar()');
 }
 
-test('top milestone is fixed at 1,10 and follows search, not time', () => {
-    for (const [sequence, percent] of [['1,1', 0], ['1,2', 100/9], ['1,2,2', 12.5], ['1,3', 200/9], ['1,4', 100/3], ['1,10', 100]]) {
+test('top milestone is fixed at 1,100 and follows search, not time', () => {
+    for (const [sequence, percent] of [['1,1', 0], ['1,2', 100/99], ['1,2,2', 12.5/11], ['1,3', 200/99], ['1,4', 100/33], ['1,10', 100/11], ['1,100', 100]]) {
         search(sequence);
         assert.ok(Math.abs(parseFloat(element('main_lngi_bar').style.width)-percent)<1e-10);
-        assert.match(element('main_lngi_bar').textContent, /1,10 \(final milestone\)/);
+        assert.match(element('main_lngi_bar').textContent, /1,100 \(final milestone\)/);
         assert.equal(element('main_lngi_Content').textContent, sequence);
     }
     run('virtualElapsed += 1e12; timeOffset += 1e12; update_main_lngi_bar()');
@@ -150,10 +150,13 @@ test('+1 takes successor and auto-maximizes on base limit or terms limit', () =>
     assert.equal(element('search_input').value, '1,4,1');
     search('1,9,1');
     assert.equal(run('searched_ordinal'), '1,9,1');
-    assert.ok(parseFloat(element('main_lngi_bar').style.width)>=800/9-1e-10);
+    assert.ok(parseFloat(element('main_lngi_bar').style.width)>=800/99-1e-10);
     run('ordinal_plus_one()');
     assert.equal(element('search_input').value, '1,9,1,1');
     search('1,10');
+    run('ordinal_plus_one()');
+    assert.equal(element('search_input').value, '1,10,1');
+    search('1,100');
     run('ordinal_plus_one()');
     assert.equal(element('search_input').value, '1,1');
 
@@ -249,7 +252,7 @@ test('invalid input falls back safely and top milestone clamps at 100%', () => {
     search('invalid');
     assert.equal(element('main_lngi_bar').style.width, '0%');
     assert.equal(element('main_lngi_Content').textContent, '1,1');
-    search('1,11');
+    search('1,101');
     assert.equal(element('main_lngi_bar').style.width, '100%');
 });
 
@@ -323,7 +326,7 @@ test('comparison mode computes exact +1 step counts, skipped targets, and edge c
     assert.equal(run(`ordinal_walk_count_steps('', '1,2', 10, 3)`).status, 'invalid_start');
     assert.equal(run(`ordinal_walk_count_steps('1,0', '1,2', 10, 3)`).status, 'invalid_start');
     assert.equal(run(`ordinal_walk_count_steps('1', '1,2', 10, 3)`).status, 'invalid_start');
-    assert.equal(run(`ordinal_walk_count_steps('1,11', '1,3', 10, 3)`).reason, 'above_cap');
+    assert.equal(run(`ordinal_walk_count_steps('1,101', '1,3', 10, 3)`).reason, 'above_cap');
     assert.equal(run(`ordinal_walk_count_steps('1,1', '1,2,5', 10, 3)`).reason, 'non_standard');
     assert.equal(run(`ordinal_walk_count_steps('1,1', '1,2', 1, 3)`).status, 'invalid_max_terms');
     assert.equal(run(`ordinal_walk_count_steps('1,1', '1,2', 10, 1)`).status, 'invalid_base');
@@ -594,12 +597,12 @@ test('step-forward (+N steps) lookup, fast batch FS, notation, progress %, and h
     const beyondOld = run(`ordinal_walk_advance_steps('1,1', 22n, 5, 2)`);
     assert.equal(beyondOld.status, 'ok');
     assert.equal(beyondOld.result, '1,3,1');
-    const pastCap = run(`ordinal_walk_advance_steps('1,1', 10n, 2, 2)`);
+    const pastCap = run(`ordinal_walk_advance_steps('1,1', 100n, 2, 2)`);
     assert.equal(pastCap.status, 'exceeds_cap');
-    assert.equal(pastCap.stepsToCap, 9n);
-    assert.equal(pastCap.result, '1,10');
+    assert.equal(pastCap.stepsToCap, 99n);
+    assert.equal(pastCap.result, '1,100');
 
-    const atCap = run(`ordinal_walk_advance_steps('1,10', 1n, 10, 3)`);
+    const atCap = run(`ordinal_walk_advance_steps('1,100', 1n, 10, 3)`);
     assert.equal(atCap.status, 'exceeds_cap');
     assert.equal(atCap.stepsToCap, 0n);
 
@@ -614,11 +617,12 @@ test('step-forward (+N steps) lookup, fast batch FS, notation, progress %, and h
     // Pure LNGI progress % has zero side effects on Analyzer's #search_result
     element('search_result').innerHTML = 'sentinel';
     assert.equal(run(`ordinal_walk_lngi_percent('1,1')`), 0);
-    assert.ok(Math.abs(run(`ordinal_walk_lngi_percent('1,2')`)-100/9)<1e-10);
-    assert.equal(run(`ordinal_walk_lngi_percent('1,2,2')`), 12.5);
-    assert.ok(Math.abs(run(`ordinal_walk_lngi_percent('1,2,4')`)-100/6)<1e-10);
-    assert.ok(Math.abs(run(`ordinal_walk_lngi_percent('1,3')`)-200/9)<1e-10);
-    assert.equal(run(`ordinal_walk_lngi_percent('1,10')`), 100);
+    assert.ok(Math.abs(run(`ordinal_walk_lngi_percent('1,2')`)-100/99)<1e-10);
+    assert.ok(Math.abs(run(`ordinal_walk_lngi_percent('1,2,2')`) - 12.5/11) < 1e-10);
+    assert.ok(Math.abs(run(`ordinal_walk_lngi_percent('1,2,4')`)-100/66)<1e-10);
+    assert.ok(Math.abs(run(`ordinal_walk_lngi_percent('1,3')`)-200/99)<1e-10);
+    assert.ok(Math.abs(run(`ordinal_walk_lngi_percent('1,10')`) - 100/11) < 1e-10);
+    assert.equal(run(`ordinal_walk_lngi_percent('1,100')`), 100);
     assert.equal(element('search_result').innerHTML, 'sentinel');
 
     // Exact BigInt ratio percentage formatter
@@ -662,12 +666,12 @@ test('step-forward (+N steps) lookup, fast batch FS, notation, progress %, and h
 
     // Exceeds cap in Step Forward UI
     element('compare_start').value = '1,1';
-    element('compare_steps').value = '10';
+    element('compare_steps').value = '100';
     element('compare_max_terms').value = '2';
     element('compare_base').value = '2';
     run('ordinal_compare_run()');
     assert.match(element('compare_result').innerHTML, /walk limit reached/);
-    assert.match(element('compare_result').innerHTML, /after 9 steps/);
+    assert.match(element('compare_result').innerHTML, /after 99 steps/);
 
     // Switch back to count mode and test helpers
     run(`ordinal_compare_set_mode('count')`);
@@ -681,10 +685,10 @@ test('step-forward (+N steps) lookup, fast batch FS, notation, progress %, and h
     assert.equal(element('compare_target').value, '1,2');
 
     // Live previews reflect valid and invalid inputs
-    assert.match(element('compare_start_preview').innerHTML, /16\.67% to 1,10/);
-    element('compare_target').value = '1,11';
+    assert.match(element('compare_start_preview').innerHTML, /1\.52% to 1,100/);
+    element('compare_target').value = '1,101';
     trigger('compare_target', 'input');
-    assert.match(element('compare_target_preview').innerHTML, /Exceeds walk limit 1,10/);
+    assert.match(element('compare_target_preview').innerHTML, /Exceeds walk limit 1,100/);
 
     // Use Analyzer, Sync Analyzer, and Open in Analyzer
     search('1,2,3');

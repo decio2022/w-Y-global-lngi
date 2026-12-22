@@ -419,19 +419,21 @@ function ordinal_limit_mode_update_ui() {
     const maxSum = ordinal_walk_max_sum()
     const wrap = document.getElementById("ordinal_max_sum_wrap")
     if (wrap) wrap.hidden = !isSum
+    const jumpWrap = document.getElementById("ordinal_sum_jump_wrap")
+    if (jumpWrap) jumpWrap.hidden = !isSum
     const ceiling = document.getElementById("ordinal_walk_ceiling")
     if (ceiling) {
         ceiling.innerHTML = isSum
             ? `Walk limit: <strong>1,${maxSum - 1}</strong> (max sum ${maxSum})`
-            : `Walk limit: <strong>1,10</strong>`
+            : `Walk limit: <strong>${ORDINAL_WALK_CAP_STR}</strong>`
     }
     const plusBtn = document.getElementById("ordinal_plus_one")
     const visPlusBtn = document.getElementById("visualizer_plus_one")
-    const capStr = isSum ? `1,${maxSum - 1}` : "1,10"
+    const capStr = isSum ? `1,${maxSum - 1}` : ORDINAL_WALK_CAP_STR
     const plusTitle = `Add +1 (successor) to the ω-Y sequence and automatically maximize when the base limit${isSum ? ", max sum," : ""} or maximum terms limit is reached. After ${capStr}, start again at 1,1.`
     if (plusBtn) plusBtn.title = plusTitle
     if (visPlusBtn) visPlusBtn.title = typeof sequence_system === "function" && sequence_system() === "Y"
-        ? "Advance using Y expansion rules and Y Analyzer settings. Restarts at 1,1 after 1,10." : plusTitle
+        ? "Advance using Y expansion rules and Y Analyzer settings. Restarts at 1,1 after the active Y limit." : plusTitle
     const isY = typeof sequence_system === "function" && sequence_system() === "Y"
     const yLimitMode = document.getElementById("true_y_limit_mode")
     const activeSum = isY ? !!yLimitMode && yLimitMode.value === "sum" : isSum
@@ -945,7 +947,7 @@ window.addEventListener("DOMContentLoaded", () => {
 //   · a fundamental-sequence step from the ceiling reaches the configured base, OR
 //   · the sequence exceeds the configured maximum number of ω-Y terms.
 //
-// 1,10 is the ceiling: the press after 1,10 wraps back to 1,1.
+// 1,100 is the Normal-mode ceiling: the next press wraps back to 1,1.
 //
 // For example, with base 3 and 10 terms:
 //   1,1 → 1,1,1 → 1,2 → 1,2,1 → 1,2,1,1 → 1,2,1,1,1 → 1,2,1,2 → …
@@ -960,8 +962,8 @@ window.addEventListener("DOMContentLoaded", () => {
 // ---------------------------------------------------------------------------
 
 //the highest sequence the button ever reaches (also the Limit ceiling for maximization)
-const ORDINAL_WALK_CAP = [1, 10]
-const ORDINAL_WALK_CAP_STR = "1,10"
+const ORDINAL_WALK_CAP = [1, 100]
+const ORDINAL_WALK_CAP_STR = ORDINAL_WALK_CAP.join(",")
 const ORDINAL_WALK_LNGI_CEILING = ORDINAL_WALK_CAP[1] + 1
 // The pure-array mountain and compiled kernel are still restricted to 1-Y.
 // Raising the walk ceiling must not silently widen their mathematical domain.
@@ -1214,7 +1216,7 @@ function ordinal_walk_fs(seq, n) {
     return Y_Sequence.fs(seq, n)
 }
 
-//Descend from the supplied ceiling (default 1,10) via canonical ω-Y FS and
+//Descend from the supplied ceiling (default 1,100) via canonical ω-Y FS and
 //return `currentordinal` once `ord` reaches its `base`-th FS term
 //(`ord >= ordinal_walk_fs(currentordinal, base)`).
 //For example, at base 3:
@@ -1225,12 +1227,23 @@ function ordinal_walk_fs(seq, n) {
 //Uses the exact properties that ordinal_walk_fs([pre, v], 0) === [pre] and
 //ordinal_walk_fs([pre, v], 1) always starts with [pre, v - 1] to fast-skip
 //exact n=0 and (for base >= 2) n=1 descent chains in O(1).
+function ordinal_walk_simple_ones(arr, base) {
+    return Number.isSafeInteger(base) && base >= 2 && arr.length >= 2 &&
+        arr[0] === 1 && Number.isSafeInteger(arr[1]) && arr[1] >= 2 &&
+        arr.length - 2 <= base && arr.slice(2).every(value => value === 1)
+}
 function maximizeordinal_base(ord, base, cap = ORDINAL_WALK_CAP, fs = ordinal_walk_fs, strictWorkLimit = false) {
     const capStr = cap.join(",")
     if (base <= 0) return capStr
     if (Y_Sequence.cmp(ord, capStr) >= 0) return capStr
 
     const ordArr = ord.split(",").map(Number)
+    // Above 1,2, an initial run of at most `base` successor ones after
+    // [1,k] is already base-maximal: the next cutoff [1,k,1,2] has a
+    // base-th fundamental sequence strictly beyond that run. This is common
+    // when starting above the old 1,10 ceiling and avoids expanding a huge
+    // ancestor mountain just to establish that the successor is fixed.
+    if (ordinal_walk_simple_ones(ordArr, base)) return ord
     let currentordinal = capStr
     let guard = 0
 
@@ -1354,7 +1367,7 @@ function maximizeordinal_sum(seq, maxSum, cap = [1, maxSum - 1]) {
 
 //Maximize `ord` upward until it satisfies the `base` limit, the
 //`pathmaxlength` (maximum ω-Y terms) limit, and (when provided) `maxSum`,
-//staying below the supplied cap. The default is 1,10; Y Analyzer explicitly supplies 1,6.
+//staying below the supplied cap. The default ω-Y ceiling is 1,100.
 function maximizeordinal(
     ord,
     base = ordinal_walk_base_limit(),
@@ -1485,6 +1498,43 @@ function ordinal_copy_to_clipboard(text, onResult = null) {
     return report(ordinal_copy_exec_command(text))
 }
 
+// Analyzer-only Sum-mode shortcut. The ordinary next result is computed first,
+// so a carry, restart or base/term maximization is never bypassed. Standardness
+// of a fixed prefix is downward closed in the final positive term; binary
+// search finds the largest value that also fits the exact sum budget.
+function ordinal_sum_jump_last(current, next, maxTerms, maxSum, enabled, threshold, standard, fixed, representable = null) {
+    if (!enabled || !Number.isSafeInteger(threshold) || threshold < 1 || threshold >= Number.MAX_SAFE_INTEGER ||
+        !Array.isArray(current) || !Array.isArray(next) || next.length !== current.length + 1 || next.length > maxTerms ||
+        current.some((term, i) => term !== next[i])) return next
+    try {
+        // This test deliberately ignores Max sum: the trigger refers to the
+        // unrestricted mathematical maximum, even when that cannot fit.
+        if (!standard(current.concat(threshold + 1))) return next
+        const remaining = BigInt(maxSum) - ordinal_sequence_sum(current)
+        if (remaining < 1n || remaining > BigInt(Number.MAX_SAFE_INTEGER)) return next
+        let lo = 1, hi = Number(remaining)
+        while (lo < hi) {
+            const mid = lo + Math.ceil((hi - lo) / 2)
+            if (standard(current.concat(mid))) lo = mid
+            else hi = mid - 1
+        }
+        if (lo <= next[next.length - 1]) return next
+        const candidate = current.concat(lo)
+        if (!standard(candidate) || !fixed(candidate) || (representable && !representable(candidate))) return next
+        return candidate
+    } catch (_) {
+        // The optional shortcut must not change a valid ordinary +1 into an
+        // approximation if validation or expansion exceeds resource limits.
+        return next
+    }
+}
+function ordinal_sum_jump_threshold(prefix) {
+    const enabled = document.getElementById(`${prefix}_sum_jump_enabled`)
+    const input = document.getElementById(`${prefix}_sum_jump_threshold`)
+    if (!enabled || !enabled.checked || !input || !/^[0-9]+$/.test(String(input.value).trim())) return null
+    const value = Number(input.value)
+    return Number.isSafeInteger(value) && value >= 1 ? value : null
+}
 function ordinal_plus_one() {
     const input = document.getElementById("search_input")
     const max = ordinal_walk_limit()
@@ -1502,11 +1552,23 @@ function ordinal_plus_one() {
         ordinal_sum_leaderboard = new Map()
     }
     const bmsMode = search_input_mode() === "BMS"
-    const next = bmsMode
+    let next = bmsMode
         ? (current
             ? (Y_Sequence.cmp(current, cap) >= 0 ? [1, 1] : bms_maximize_ordinal(current.concat([1]), base, max, cap, maxSum))
             : [1, 1])
         : (current ? ordinal_walk_next(current, max, base, cap, maxSum) : [1, 1])
+    const jumpThreshold = isSum ? ordinal_sum_jump_threshold("ordinal") : null
+    if (jumpThreshold !== null) {
+        next = ordinal_sum_jump_last(current, next, max, maxSum, true, jumpThreshold,
+            ordinal_walk_standard,
+            candidate => bmsMode
+                ? bms_maximize_ordinal(candidate, base, max, cap, maxSum).join(",") === candidate.join(",")
+                : maximizeordinal(candidate.join(","), base, max, cap, ordinal_walk_fs, maxSum) === candidate.join(","),
+            bmsMode ? candidate => {
+                const decoded = bms_to_wy(wy_to_bms_string(candidate.join(",")))
+                return decoded.ok && decoded.seq === candidate.join(",")
+            } : null)
+    }
 
     ordinal_walk_max = max
     ordinal_walk_base = base
@@ -2300,7 +2362,7 @@ let ordinal_walk_get_fs_batch = function(hiArr, effBase, maxLen) {
     return out
 }
 
-//Bounded LRU cache of DP memos & full 1,1 -> 1,10 step totals per (maxTerms, base).
+//Bounded LRU cache of DP memos & full 1,1 -> 1,100 step totals per (maxTerms, base).
 const ordinal_walk_engine_caches = new Map()
 const ORDINAL_WALK_MAX_MEMO = 150000
 
@@ -3611,6 +3673,17 @@ function ordinal_walk_create_advancer(start, steps, maxTerms = ordinal_walk_limi
     }
 
     const memo = sharedMemo || new Map()
+    if (!range && effMaxSum === null && ordinal_walk_simple_ones(parsedStart.arr, effBase)) {
+        const room = Math.min(effBase - (parsedStart.arr.length - 2), effMax - parsedStart.arr.length)
+        if (room > 0 && targetSteps <= BigInt(room)) {
+            const end = parsedStart.arr.concat(Array(Number(targetSteps)).fill(1))
+            if (ordinal_walk_arr_cmp(end, cap) < 0) {
+                ordinal_walk_remember_interval(memo, startStr, end, effMax, effBase, targetSteps, null)
+                return ordinal_walk_finished_worker({ status: "ok", start: startStr, result: end.join(","),
+                    steps: targetSteps, maxTerms: effMax, base: effBase, maxSum: null })
+            }
+        }
+    }
     if (!range) {
         const cached = ordinal_walk_completed_advance(memo, startStr, targetSteps, effMax, effBase, cap, effMaxSum)
         if (cached) {
@@ -3955,7 +4028,7 @@ function ordinal_compare_limit_mode_update_ui() {
     if (limitEl) {
         limitEl.innerHTML = isSum
             ? `Walk limit: <strong>${capStr}</strong> (max sum ${maxSum}). Only sequences with term sum &le; ${maxSum} are valid; the walk restarts at 1,1 after ${capStr}.`
-            : `Walk limit: <strong>1,10</strong>. The walk continues past 1,3 and restarts at 1,1 only after 1,10.`
+            : `Walk limit: <strong>${ORDINAL_WALK_CAP_STR}</strong>. The walk continues past 1,3 and restarts at 1,1 only after ${ORDINAL_WALK_CAP_STR}.`
     }
     const startEl = document.getElementById("compare_start")
     if (startEl) startEl.title = `Starting ω-Y sequence (standard sequence at or below ${capStr}${isSum ? `, term sum <= ${maxSum}` : ""})`
@@ -4538,6 +4611,14 @@ function ordinal_compare_build_step_array(res) {
         : (res.effectiveTarget ?? res.result)
     const hiArr = String(hiStr ?? "").split(",").map(Number)
     if (hiArr.length < 2 || !hiArr.every(Number.isSafeInteger)) return null
+    if (maxSum === null && ordinal_walk_simple_ones(startArr, res.base) &&
+        stepLimit <= res.base - (startArr.length - 2) && stepLimit <= res.maxTerms - startArr.length &&
+        hiArr.length === startArr.length + stepLimit && startArr.every((n, i) => hiArr[i] === n) &&
+        hiArr.slice(startArr.length).every(n => n === 1)) {
+        const path = [ordinal_format_copied_sequence(startArr.join(","), false)]
+        for (let i = 1; i <= stepLimit; i++) path.push(ordinal_format_copied_sequence(hiArr.slice(0, startArr.length + i).join(","), false))
+        return path
+    }
 
     return ordinal_compare_enumerate_walk(startArr, hiArr, res.maxTerms, res.base, maxSum, 1 + stepLimit)
 }
