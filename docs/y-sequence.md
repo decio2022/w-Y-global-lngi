@@ -52,9 +52,10 @@ sequence; a full higher-region Y-to-DBMS converter is not yet implemented.
 
 Y Compare counts or advances exact Y +1 steps. It uses a hereditary index in
 the common depth-word region below `1,2,4` when it can verify the term and base
-limits, and bounded Y-only caches for expansions and completed walks. Other
-regions and Sum mode fall back to exact incremental Y stepping; they do not use
-ω-Y caches or its WASM kernel and may be substantially slower than ω-Y. The
+limits, and bounded Y-only caches for expansions and completed walks. Both
+systems also index a verified, bounded hereditary suffix after a sufficiently
+large `1,k` prefix, including supported Sum-mode intervals. Other cases fall
+back to exact stepping; Y does not use ω-Y caches or its WASM kernel. The
 larger `1,100` range does not guarantee fast calculation in every high region;
 individual fundamental-sequence operations can still be expensive. The
 work-rate control changes scheduling, not the answer. Compare stops at the selected limit
@@ -92,13 +93,15 @@ Run `node --test tests/*.test.cjs` to check the regression suite.
 ## Analyzer Sum-mode last-term shortcut
 
 The optional **Jump to maximum last term** setting is independent for Y and
-ω-Y and is off by default. When a normal Analyzer +1 would append a term, it
-checks whether the unrestricted standard maximum of that last term is greater
-than the entered threshold. If so, it jumps to the largest standard term that
-fits the remaining Max sum. For example, with sufficiently permissive Base
-and term limits, `1,3,9,27` with threshold 50 jumps to `1,3,9,27,81`; with
-Max sum 100 it jumps to `1,3,9,27,60`. A value equal to the threshold does
-not trigger the option.
+ω-Y and is off by default. After an ordinary Analyzer +1 (including any carry),
+it checks the unrestricted standard maximum of the resulting sequence's last
+term. If the sequence has at least three terms and that maximum is greater than
+the threshold, the last term jumps to the largest standard value that fits Max
+sum. All earlier terms remain as they were after the ordinary +1. For example,
+with sufficiently permissive Base and term limits, both `1,3,9,27` and
+`1,3,9,27,1` can jump to `1,3,9,27,81` at threshold 50; with Max sum 100,
+they jump to `1,3,9,27,60`. A maximum equal to the threshold does not trigger
+the option. Two-term sequences always follow ordinary +1 behavior.
 
 Maximum terms and Base maximization still apply: if the proposed jump is not
 a fixed point of those settings, the ordinary +1 is used. Restart and wrap

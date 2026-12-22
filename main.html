@@ -102,7 +102,7 @@
                 </span>
                 <span id="ordinal_sum_jump_wrap" hidden>
                     <label><input id="ordinal_sum_jump_enabled" type="checkbox"> Jump to maximum last term when it exceeds</label>
-                    <input id="ordinal_sum_jump_threshold" type="number" min="1" step="1" value="50" aria-label="ω-Y maximum last term threshold" title="In Sum mode, skip to the largest standard last term that fits Max sum, when its unrestricted maximum exceeds this number. Base and term limits still apply.">
+                    <input id="ordinal_sum_jump_threshold" type="number" min="1" step="1" value="50" aria-label="ω-Y maximum last term threshold" title="In Sum mode, after +1, jump the last term of a sequence of at least 3 terms to its largest standard value that fits Max sum when its unrestricted maximum exceeds this threshold. Base and term limits still apply.">
                 </span>
                 <label for="ordinal_walk_max_terms">Maximum terms for +1:</label>
                 <input id="ordinal_walk_max_terms" type="number" min="2" step="1" value="10"
@@ -289,7 +289,7 @@
                 <span id="true_y_max_sum_wrap" hidden><label for="true_y_max_sum">Max sum (x):</label><input id="true_y_max_sum" type="number" min="2" step="1" value="3"></span>
                 <span id="true_y_sum_jump_wrap" hidden>
                     <label><input id="true_y_sum_jump_enabled" type="checkbox"> Jump to maximum last term when it exceeds</label>
-                    <input id="true_y_sum_jump_threshold" type="number" min="1" step="1" value="50" aria-label="Y maximum last term threshold" title="In Sum mode, skip to the largest standard last term that fits Max sum, when its unrestricted maximum exceeds this number. Base and term limits still apply.">
+                    <input id="true_y_sum_jump_threshold" type="number" min="1" step="1" value="50" aria-label="Y maximum last term threshold" title="In Sum mode, after +1, jump the last term of a sequence of at least 3 terms to its largest standard value that fits Max sum when its unrestricted maximum exceeds this threshold. Base and term limits still apply.">
                 </span>
                 <label for="true_y_max_terms">Maximum terms for +1:</label><input id="true_y_max_terms" type="text" value="10" title="Integer at least 2, or infinity for no terms limit.">
                 <label for="true_y_base">Base:</label><input id="true_y_base" type="text" value="3" title="Integer at least 2, or infinity for no base limit.">
@@ -616,11 +616,11 @@
 <script src="conv.js"></script>
 <script src="compare-kernel.js?v=saturated-1"></script>
 <script src="compare-higher.js?v=higher-3"></script>
-<script src="search.js?v=cap-100-sum-jump-1"></script>
+<script src="search.js?v=cap-100-fast-prefix-1"></script>
 <script src="compare-term.js?v=tracker-increasing-1"></script>
 <script src="compare-y.js?v=y-cap-10-reuse-1"></script>
 <script src="analyzer-y.js?v=y-analyzer-10-highest-1"></script>
-<script src="true-y.js?v=cap-100-1"></script>
+<script src="true-y.js?v=cap-100-fast-prefix-1"></script>
 <script src="true-y-ui.js?v=cap-100-sum-jump-1"></script>
 <script src="lngi.js?v=analyzer-visualizer-sync-1"></script>
 <script src="visualizer.js"></script>

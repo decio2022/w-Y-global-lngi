@@ -118,3 +118,51 @@ test('last-term binary search matches exhaustive standardness for small prefixes
     })()`);
     assert.equal(result.actual,undefined,JSON.stringify(result)); assert.ok(result.checked>300);
 });
+
+test('the last term jumps even when ordinary +1 keeps the same length', () => {
+    for (const system of ['wY','Y']) for (const [sum,expected] of [
+        [200,'1,3,9,27,81'], [100,'1,3,9,27,60'], [60,'1,3,9,27,20'], [42,'1,3,9,27,2']
+    ]) {
+        setup(system,{input:'1,3,9,27,1',terms:5,sum}); step(system);
+        assert.equal(output(system),expected,`${system} max sum ${sum}`);
+        assert.equal(Number(run(system==='Y'?'true_y_clicks':'clicks')),1);
+        assert.equal(run(system==='Y'?`true_y_sum_leaderboard.get('${sum===200?121:sum}')`:`ordinal_sum_leaderboard.get('${sum===200?121:sum}')`),1);
+    }
+});
+
+test('the final term uses the ordinary result prefix after a carry', () => {
+    for (const system of ['wY','Y']) {
+        // The overlength input carries to 1,3,9,26,6 before the shortcut.
+        setup(system,{input:'1,3,9,26,5,1',terms:5,sum:200}); step(system);
+        assert.equal(output(system),'1,3,9,26,72');
+        assert.equal(Number(run(system==='Y'?'true_y_clicks':'clicks')),1);
+    }
+});
+
+test('the option supports each resulting length from three terms upward using each system’s rules', () => {
+    const cases = [
+        {input:'1,3,1', terms:3, threshold:8, sum:200, wY:'1,3,10', Y:'1,3,9'},
+        {input:'1,3,9,1', terms:4, threshold:20, sum:200, wY:'1,3,9,27', Y:'1,3,9,27'},
+        {input:'1,3,9,27,1', terms:5, threshold:50, sum:200, wY:'1,3,9,27,81', Y:'1,3,9,27,81'},
+        {input:'1,3,9,27,81,1', terms:6, threshold:200, sum:500, wY:'1,3,9,27,81,243', Y:'1,3,9,27,81,243'},
+    ];
+    for (const c of cases) for (const system of ['wY','Y']) {
+        setup(system,c); step(system); assert.equal(output(system),c[system],`${system} length ${c.terms}`);
+    }
+});
+
+test('two-term results, equality and Base limits retain ordinary behavior', () => {
+    for (const system of ['wY','Y']) {
+        setup(system,{input:'1,1',terms:2,base:2,sum:130,threshold:1}); step(system);
+        assert.equal(output(system),'1,2',`${system} must not jump directly to the cap`);
+        setup(system,{input:'1,3,9,27,1',terms:5,threshold:81,sum:200}); step(system);
+        assert.equal(output(system),'1,3,9,27,2');
+        setup(system,{input:'1,3,9,27,1',terms:5,threshold:50,sum:200,base:system==='Y'?4:3}); step(system);
+        assert.equal(output(system),'1,3,9,27,2');
+    }
+});
+
+test('last-term shortcuts never override a wrap or a backwards result', () => {
+    const unchanged = run(`ordinal_sum_jump_last([1,9],[1,1,1],4,100,true,1,()=>true,()=>true).join(',')`);
+    assert.equal(unchanged,'1,1,1');
+});

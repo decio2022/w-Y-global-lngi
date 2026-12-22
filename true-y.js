@@ -150,6 +150,8 @@ function true_y_maximize(seq, base, max, maxSum = null) {
 function true_y_next(arr, max, base, maxSum = null) {
     const cap = true_y_cap(maxSum)
     if (Y_Sequence.cmp(arr, cap) >= 0) return cap.slice()
+    const fast = ordinal_walk_high_prefix_interval(arr, 1n, max, base, cap, maxSum, "advance")
+    if (fast) return fast.end
     const next = true_y_maximize(arr.concat([1]), base, max, maxSum).split(",").map(Number)
     if (next.length > TRUE_Y_WORK_LIMIT || next.some(x => !Number.isSafeInteger(x)))
         throw new Error("Y result exceeds the supported term limit.")
@@ -321,6 +323,41 @@ function true_y_direct_worker(mode, parsed, target, settings, collectSteps) {
         return { done: !!result, result, countedSteps: doneSteps, current }
     } }
 }
+// The separated high-prefix block has the same hereditary suffix in both
+// systems. Use the bounded proof from search.js, but keep Y results and paths
+// independent of ω-Y's counters and caches.
+function true_y_high_prefix_worker(mode, parsed, target, settings, collectSteps) {
+    const requested = mode === "advance" ? target.steps : null
+    const plan = ordinal_walk_high_prefix_interval(parsed.arr, mode === "advance" ? requested : target.arr,
+        settings.max, settings.base, settings.cap, settings.maxSum, mode)
+    if (!plan) return null
+    const finalSeq = plan.end.join(","), total = plan.steps
+    const path = collectSteps && total <= ORDINAL_COMPARE_COPY_ARRAY_MAX_STEPS ? [parsed.seq] : null
+    let rank = plan.from, doneSteps = 0n, current = parsed.seq, result = null
+    function finish() {
+        result = { status: "ok", start: parsed.seq, result: finalSeq, steps: total, requested,
+            target: mode === "count" ? target.seq : null, skippedTarget: false }
+        if (collectSteps) result.stepArray = path
+    }
+    return { engine: "Y high-prefix hereditary suffix", step(budget = Infinity, deadline = Infinity) {
+        let used = 0
+        if (!result && !path) { doneSteps = total; current = finalSeq; finish() }
+        try {
+            while (!result && doneSteps < total && used < budget && ordinal_walk_now() < deadline) {
+                rank++; used++
+                if (rank > plan.to) throw new Error("Y index could not reconstruct the requested walk.")
+                const next = ordinal_walk_high_prefix_value(plan, rank)
+                if (!next) continue
+                current = next.join(","); path.push(current); doneSteps++
+            }
+            if (!result && doneSteps === total) {
+                if (current !== finalSeq) throw new Error("Y index endpoint did not match the requested walk.")
+                finish()
+            }
+        } catch (e) { result = { status: "error", message: e.message || "Y index calculation failed." } }
+        return { done: !!result, result, countedSteps: doneSteps, current }
+    } }
+}
 // Exact incremental fallback for every case not covered by the index above.
 function true_y_create_worker(mode, start, targetOrSteps, max, base, maxSum = null, collectSteps = false) {
     const settings = true_y_settings(max, base, maxSum === null ? "normal" : "sum", maxSum)
@@ -333,6 +370,8 @@ function true_y_create_worker(mode, start, targetOrSteps, max, base, maxSum = nu
     if (!result) {
         const cached = true_y_cached_worker(mode, parsed, target, settings, collectSteps)
         if (cached) return cached
+        const high = true_y_high_prefix_worker(mode, parsed, target, settings, collectSteps)
+        if (high) return true_y_cache_worker(high, settings, collectSteps)
         const direct = true_y_direct_worker(mode, parsed, target, settings, collectSteps)
         if (direct) return true_y_cache_worker(direct, settings, collectSteps)
     }

@@ -1420,6 +1420,8 @@ function ordinal_walk_next(
     if (Y_Sequence.cmp(seq, cap) >= 0) {
         return [1, 1]
     }
+    const fast = ordinal_walk_high_prefix_interval(seq, 1n, max, base, cap, maxSum, "advance")
+    if (fast) return fast.end
     const succ = seq.concat([1])
     return maximizeordinal(succ, base, max, cap, ordinal_walk_fs, maxSum).split(",").map(Number)
 }
@@ -1498,28 +1500,31 @@ function ordinal_copy_to_clipboard(text, onResult = null) {
     return report(ordinal_copy_exec_command(text))
 }
 
-// Analyzer-only Sum-mode shortcut. The ordinary next result is computed first,
-// so a carry, restart or base/term maximization is never bypassed. Standardness
-// of a fixed prefix is downward closed in the final positive term; binary
-// search finds the largest value that also fits the exact sum budget.
+// Analyzer-only Sum-mode shortcut. Perform the ordinary +1 and any carry
+// first, then change only its final term. Two-term words are deliberately
+// excluded: their second term has no finite standardness maximum. Never turn
+// a restart/wrap into a jump or exceed the term and sum budgets.
 function ordinal_sum_jump_last(current, next, maxTerms, maxSum, enabled, threshold, standard, fixed, representable = null) {
     if (!enabled || !Number.isSafeInteger(threshold) || threshold < 1 || threshold >= Number.MAX_SAFE_INTEGER ||
-        !Array.isArray(current) || !Array.isArray(next) || next.length !== current.length + 1 || next.length > maxTerms ||
-        current.some((term, i) => term !== next[i])) return next
+        !Array.isArray(current) || !Array.isArray(next) || next.length < 3 || next.length > maxTerms ||
+        Y_Sequence.cmp(next, current) <= 0) return next
+    const prefix = next.slice(0, -1)
     try {
         // This test deliberately ignores Max sum: the trigger refers to the
         // unrestricted mathematical maximum, even when that cannot fit.
-        if (!standard(current.concat(threshold + 1))) return next
-        const remaining = BigInt(maxSum) - ordinal_sequence_sum(current)
+        if (!standard(prefix.concat(threshold + 1))) return next
+        const remaining = BigInt(maxSum) - ordinal_sequence_sum(prefix)
         if (remaining < 1n || remaining > BigInt(Number.MAX_SAFE_INTEGER)) return next
+        // For a fixed standard prefix, admissible positive final terms form
+        // a downward-closed interval; find its upper end under Max sum.
         let lo = 1, hi = Number(remaining)
         while (lo < hi) {
             const mid = lo + Math.ceil((hi - lo) / 2)
-            if (standard(current.concat(mid))) lo = mid
+            if (standard(prefix.concat(mid))) lo = mid
             else hi = mid - 1
         }
         if (lo <= next[next.length - 1]) return next
-        const candidate = current.concat(lo)
+        const candidate = prefix.concat(lo)
         if (!standard(candidate) || !fixed(candidate) || (representable && !representable(candidate))) return next
         return candidate
     } catch (_) {
@@ -3239,6 +3244,75 @@ function ordinal_walk_make_hereditary_index(base) {
     return { rank, size, maxPrefixSize, maxIntervalSize, beforeEpsilon, fits, boundedCumulative, sequence }
 }
 
+// In the additive block [1,k,1,...], with k greater than the remaining
+// term budget, the suffix's parent links cannot reach the k column. Its
+// below-epsilon hereditary forest is therefore independent of [1,k] for both
+// Y and ω-Y. Keep this restricted to fixed canonical suffixes, bounded output,
+// and intervals that stay in that block; all other inputs use the normal walk.
+let ordinal_walk_high_prefix_enabled = true
+const ORDINAL_WALK_HIGH_PREFIX_SCAN_LIMIT = 4096
+function ordinal_walk_high_prefix_plan(start, maxTerms, base, cap, maxSum = null) {
+    if (!ordinal_walk_high_prefix_enabled || !Array.isArray(start) || start.length < 2 ||
+        start[0] !== 1 || !Number.isSafeInteger(start[1]) || start[1] < 4 ||
+        !Number.isSafeInteger(base) || base < 2 || !Number.isSafeInteger(maxTerms) ||
+        maxTerms <= 2 || maxTerms < start.length || maxTerms - 2 >= start[1] || maxTerms > ORDINAL_WALK_DIRECT_OUTPUT_LIMIT ||
+        (maxSum !== null && (!Number.isSafeInteger(maxSum) || maxSum < 2 || ordinal_sequence_sum(start) > BigInt(maxSum))) ||
+        !Array.isArray(cap) || cap.length !== 2 || cap[0] !== 1 || cap[1] <= start[1]) return null
+    const tail = start.slice(2), index = ordinal_walk_make_hereditary_index(base)
+    if (!index || (tail.length && tail[0] !== 1)) return null
+    const from = index.rank(tail)
+    if (from === null || !index.beforeEpsilon(from)) return null
+    const reconstructed = index.sequence(from)
+    if (!reconstructed || reconstructed.length !== tail.length || reconstructed.some((v, i) => v !== tail[i])) return null
+    return { index, from, prefix: start.slice(0, 2), terms: maxTerms - 2,
+        maxSum: maxSum === null ? null : BigInt(maxSum) }
+}
+function ordinal_walk_high_prefix_value(plan, rank) {
+    if (!plan.index.beforeEpsilon(rank) || plan.index.size(rank) > BigInt(plan.terms)) return null
+    const tail = plan.index.sequence(rank)
+    if (!tail) return null
+    const value = plan.prefix.concat(tail)
+    if (plan.maxSum !== null && ordinal_sequence_sum(value) > plan.maxSum) return null
+    return value
+}
+// Resolve an exact bounded interval, or decline when its proof/work limit is
+// unavailable. Sparse scans filter both maximum terms and maximum sum.
+function ordinal_walk_high_prefix_interval(start, targetOrSteps, maxTerms, base, cap, maxSum, mode) {
+    const plan = ordinal_walk_high_prefix_plan(start, maxTerms, base, cap, maxSum)
+    if (!plan) return null
+    let to, requested = null
+    if (mode === "count") {
+        const target = targetOrSteps
+        if (!Array.isArray(target) || target[0] !== 1 || target[1] !== plan.prefix[1] ||
+            target.length > maxTerms || (target.length > 2 && target[2] !== 1)) return null
+        to = plan.index.rank(target.slice(2))
+        if (to === null || to < plan.from) return null
+        const end = ordinal_walk_high_prefix_value(plan, to)
+        if (!end || end.length !== target.length || end.some((v, i) => v !== target[i])) return null
+    } else {
+        requested = targetOrSteps
+        if (typeof requested !== "bigint" || requested < 0n) return null
+        to = plan.from + requested
+    }
+    if (plan.maxSum === null && plan.index.fits(to, plan.terms, plan.from)) {
+        const end = ordinal_walk_high_prefix_value(plan, to)
+        return end ? { ...plan, to, end, steps: to - plan.from, contiguous: true } : null
+    }
+    let rank = plan.from, steps = 0n, end = start
+    const deadline = ordinal_walk_now() + 15
+    for (let probes = 0; probes < ORDINAL_WALK_HIGH_PREFIX_SCAN_LIMIT; probes++) {
+        if (mode === "count" ? rank === to : steps === requested)
+            return { ...plan, to: rank, end, steps, contiguous: false }
+        if (ordinal_walk_now() >= deadline) return null
+        rank++
+        if (!plan.index.beforeEpsilon(rank)) return null
+        const value = ordinal_walk_high_prefix_value(plan, rank)
+        if (value) { end = value; steps++ }
+    }
+    if (mode === "count" ? rank === to : steps === requested)
+        return { ...plan, to: rank, end, steps, contiguous: false }
+    return null
+}
 function ordinal_walk_direct_advance(start, steps, maxTerms, base) {
     const index = ordinal_walk_make_hereditary_index(base)
     if (!index || start.length > maxTerms) return null
@@ -3418,6 +3492,11 @@ function ordinal_walk_create_counter(start, target, maxTerms = ordinal_walk_limi
 
     const startArr = parsedStart.arr
     const memo = sharedMemo || new Map()
+    const highInterval = ordinal_walk_high_prefix_interval(startArr, parsedTarget.arr, effMax, effBase, cap, effMaxSum, "count")
+    if (highInterval) return ordinal_walk_finished_counter({
+        status: "ok", steps: highInterval.steps, start: startStr, target: targetStr,
+        effectiveTarget: targetStr, skippedTarget: false, maxTerms: effMax, base: effBase, maxSum: effMaxSum,
+    }, memo, parsedTarget.arr)
     const reused = ordinal_walk_reuse_interval(memo, startArr, parsedTarget.arr, effMax, effBase, effMaxSum)
     if (reused !== null) return ordinal_walk_finished_counter({
         status: "ok", steps: reused, start: startStr, target: targetStr,
@@ -3673,6 +3752,14 @@ function ordinal_walk_create_advancer(start, steps, maxTerms = ordinal_walk_limi
     }
 
     const memo = sharedMemo || new Map()
+    if (!range) {
+        const highInterval = ordinal_walk_high_prefix_interval(parsedStart.arr, targetSteps, effMax, effBase, cap, effMaxSum, "advance")
+        if (highInterval) {
+            ordinal_walk_remember_interval(memo, startStr, highInterval.end, effMax, effBase, targetSteps, effMaxSum)
+            return ordinal_walk_finished_worker({ status: "ok", start: startStr, result: highInterval.end.join(","),
+                steps: targetSteps, maxTerms: effMax, base: effBase, maxSum: effMaxSum })
+        }
+    }
     if (!range && effMaxSum === null && ordinal_walk_simple_ones(parsedStart.arr, effBase)) {
         const room = Math.min(effBase - (parsedStart.arr.length - 2), effMax - parsedStart.arr.length)
         if (room > 0 && targetSteps <= BigInt(room)) {
