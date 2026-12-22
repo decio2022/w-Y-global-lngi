@@ -455,7 +455,8 @@ const renderer = (() => {
     // diagonal layers are not the multidimensional omega-Y mountain.
     function drawYMountain() {
         const input = document.getElementById("input");
-        const parsed = true_y_parse(input ? input.value : "");
+        const settings = true_y_analyzer_settings();
+        const parsed = true_y_parse(input ? input.value : "", settings.ok ? settings.maxSum : null);
         const rowHeight = Math.max(12, Number(document.getElementById("ROWHEIGHT").value) || 45);
         const colWidth = Math.max(20, Number(document.getElementById("COLUMNWIDTH").value) || 45);
         const fontSize = Math.max(4, Number(document.getElementById("NUMBERSIZE").value) || 15);

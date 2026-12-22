@@ -272,6 +272,12 @@ function saveAllSettings() {
 
         sequence_system: sequence_system(),
         true_y_input: document.getElementById("true_y_input")?.value ?? "1,1",
+        true_y_input_mode: document.getElementById("true_y_input_mode")?.value ?? "Y",
+        true_y_notation: document.getElementById("true_y_notation")?.value ?? "Y",
+        true_y_limit_mode: document.getElementById("true_y_limit_mode")?.value ?? "normal",
+        true_y_max_sum: document.getElementById("true_y_max_sum")?.value ?? "3",
+        true_y_compare_limit_mode: document.getElementById("true_y_compare_limit_mode")?.value ?? "normal",
+        true_y_compare_max_sum: document.getElementById("true_y_compare_max_sum")?.value ?? "3",
         true_y_max_terms: document.getElementById("true_y_max_terms")?.value ?? "4",
         true_y_base: document.getElementById("true_y_base")?.value ?? "3",
         true_y_clicks: typeof true_y_clicks === "bigint" ? String(true_y_clicks) : "0",
@@ -379,7 +385,7 @@ function loadAllSettings() {
 
         // Apply values
         setVal("sequence_system", settings.sequence_system === "Y" ? "Y" : "wY");
-        for (const key of ["input", "max_terms", "base", "compare_mode", "compare_start", "compare_target", "compare_steps", "compare_max_terms", "compare_base"]) {
+        for (const key of ["input", "input_mode", "notation", "limit_mode", "max_sum", "max_terms", "base", "compare_mode", "compare_start", "compare_target", "compare_steps", "compare_max_terms", "compare_base", "compare_limit_mode", "compare_max_sum"]) {
             setVal(`true_y_${key}`, settings[`true_y_${key}`]);
         }
         if (typeof true_y_restore_clicks === "function") true_y_restore_clicks(settings.true_y_clicks);

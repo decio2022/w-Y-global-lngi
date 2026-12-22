@@ -1075,3 +1075,25 @@ h2 {
 #true_y_compare_target_group[hidden], #true_y_compare_steps_group[hidden] {
     display: none;
 }
+
+/* Y mode shares the ω-Y Analyzer and Compare controls. */
+.ordinal-input-row #true_y_input { flex: 1 1 180px; min-width: 140px; }
+#true_y_max_terms, #true_y_base, #true_y_max_sum,
+#true_y_compare_max_terms, #true_y_compare_base, #true_y_compare_max_sum { width: 5em; }
+#true_y_max_sum_wrap:not([hidden]), #true_y_compare_max_sum_wrap:not([hidden]) {
+    display: inline-flex; align-items: center; gap: 0.45em;
+}
+#true_y_clicks { color: #555; font-size: 0.9em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#true_y_plus_one, #true_y_compare_run {
+    flex: 0 0 auto; padding: 4px 12px; border: 1px solid #bbb; border-radius: 4px;
+    background: #ffeeaa; cursor: pointer; white-space: nowrap; font-weight: bold;
+}
+#true_y_plus_one:hover, #true_y_compare_run:hover { background: #ffe680; }
+#true_y_cancel, #true_y_compare_cancel {
+    flex: 0 0 auto; padding: 4px 12px; border: 1px solid #bbb; border-radius: 4px;
+    background: #f8d7da; color: #721c24; cursor: pointer; white-space: nowrap;
+}
+
+#true-y-analyzer-mode, #true-y-compare-mode { flex-direction: column; gap: 10px; width: 100%; }
+#true_y_analysis_container { display: flex; flex-wrap: wrap; gap: 15px; }
+.true-y-analysis-panel { flex: 1 1 100%; background-color: hsl(196, 85%, 82%); }

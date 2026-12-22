@@ -1205,7 +1205,7 @@ function ordinal_walk_fs(seq, n) {
 //Uses the exact properties that ordinal_walk_fs([pre, v], 0) === [pre] and
 //ordinal_walk_fs([pre, v], 1) always starts with [pre, v - 1] to fast-skip
 //exact n=0 and (for base >= 2) n=1 descent chains in O(1).
-function maximizeordinal_base(ord, base, cap = ORDINAL_WALK_CAP, fs = ordinal_walk_fs) {
+function maximizeordinal_base(ord, base, cap = ORDINAL_WALK_CAP, fs = ordinal_walk_fs, strictWorkLimit = false) {
     const capStr = cap.join(",")
     if (base <= 0) return capStr
     if (Y_Sequence.cmp(ord, capStr) >= 0) return capStr
@@ -1298,6 +1298,8 @@ function maximizeordinal_base(ord, base, cap = ORDINAL_WALK_CAP, fs = ordinal_wa
         currentordinal = nextOrd
     }
 
+    if (strictWorkLimit && guard >= 10000 && Y_Sequence.cmp(ord, currentordinal) < 0)
+        throw new Error("Y base maximization exceeded its resource limit.")
     return currentordinal
 }
 
@@ -1447,18 +1449,20 @@ function ordinal_copy_exec_command(text) {
     }
 }
 
-function ordinal_copy_to_clipboard(text) {
+function ordinal_copy_to_clipboard(text, onResult = null) {
     ordinal_last_copied_sequence = text
-    if (!text) return false
+    const report = ok => { if (typeof onResult === "function") onResult(ok); return ok }
+    if (!text) return report(false)
     try {
         if (typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
-            Promise.resolve(navigator.clipboard.writeText(text)).catch(() => {
-                ordinal_copy_exec_command(text)
-            })
+            Promise.resolve(navigator.clipboard.writeText(text)).then(
+                () => report(true),
+                () => report(ordinal_copy_exec_command(text))
+            )
             return true
         }
     } catch (e) {}
-    return ordinal_copy_exec_command(text)
+    return report(ordinal_copy_exec_command(text))
 }
 
 function ordinal_plus_one() {
@@ -1530,21 +1534,22 @@ function visualizer_y_plus_one() {
     const status = document.getElementById("visualizer_walk_status")
     if (!input) return
     const original = String(input.value ?? "")
-    const parsed = true_y_parse(original.replace(/[\u25ae\u25af]/g, "").trim())
     const settings = true_y_analyzer_settings()
+    const parsed = settings.ok ? true_y_parse(original.replace(/[\u25ae\u25af]/g, "").trim(), settings.maxSum) : { ok: false, reason: settings.reason }
     if (!parsed.ok || !settings.ok) {
         if (status) status.textContent = parsed.ok ? settings.reason : parsed.reason
         return
     }
-    if (parsed.seq === TRUE_Y_CAP.join(",")) {
+    if (Y_Sequence.cmp(parsed.arr, settings.cap) >= 0) {
         input.value = "1,1"
-        const copyText = ordinal_format_copied_sequence(input.value, false)
+        const displayed = true_y_is_bms() ? true_y_display_input(input.value) : input.value
+        const copyText = ordinal_format_copied_sequence(displayed, true_y_is_bms())
         ordinal_copy_to_clipboard(copyText)
         if (status) status.textContent = "Y sequence: 1,1 (restarted)"
         if (typeof renderer !== "undefined" && renderer && typeof renderer.requestDraw === "function") renderer.requestDraw(true)
         return
     }
-    const worker = true_y_create_worker("advance", parsed.seq, 1n, settings.max, settings.base)
+    const worker = true_y_create_worker("advance", parsed.seq, 1n, settings.max, settings.base, settings.maxSum)
     const job = visualizer_y_job
     function pump() {
         if (job !== visualizer_y_job || input.value !== original ||
@@ -1560,8 +1565,9 @@ function visualizer_y_plus_one() {
             if (status) status.textContent = tick.result.message
             return
         }
-        input.value = tick.result.result
-        const copyText = ordinal_format_copied_sequence(input.value, false)
+        input.value = true_y_is_bms() && Y_Sequence.cmp(tick.result.result, [1, 3]) >= 0 ? "1,1" : tick.result.result
+        const displayed = true_y_is_bms() ? true_y_display_input(input.value) : input.value
+        const copyText = ordinal_format_copied_sequence(displayed, true_y_is_bms())
         ordinal_copy_to_clipboard(copyText)
         if (status) status.textContent = `Y sequence: ${input.value}`
         if (typeof renderer !== "undefined" && renderer && typeof renderer.requestDraw === "function") renderer.requestDraw(true)

@@ -268,48 +268,61 @@
     </div>
 
     <div id="true-y-analyzer-mode" hidden>
-        <div class="fmilestone-box2 compare-box">
-            <h2>Y Analyzer</h2>
-            <p class="compare-help">Uses Y sequence expansion rules, not the strictly increasing ω-Y filter. The +1 walk starts at 1,1 and restarts after 1,10. Y calculations support at most 32 terms, Base 16, and values up to 1,000,000; individual expansions have a resource limit.</p>
-            <div class="compare-input-row">
-                <label for="true_y_input">Y sequence:</label>
+        <div class="fmilestone-box2">
+            <div class="ordinal-input-row">
+                <label for="true_y_input_mode">Input mode:</label>
+                <select id="true_y_input_mode" onchange="true_y_input_mode_changed()"><option value="Y">Y sequence</option><option value="BMS">BMS (parentheses)</option></select>
+                <label for="true_y_input">input ordinal:</label>
                 <input id="true_y_input" value="1,1" type="text" placeholder="e.g. 1,3,9">
-                <button type="button" id="true_y_plus_one" onclick="true_y_analyzer_plus_one()">+1</button>
-                <button type="button" onclick="true_y_analyzer_reset()">Reset to 1,1</button>
+                <button type="button" id="true_y_plus_one" onclick="true_y_analyzer_plus_one()" title="Advance the Y sequence and copy it to the clipboard.">+1</button>
+                <button type="button" class="compare-helper-btn" id="true_y_copy" onclick="true_y_analyzer_copy()">Copy</button>
                 <button type="button" id="true_y_cancel" onclick="true_y_analyzer_cancel(true)" hidden>Cancel</button>
             </div>
-            <div class="compare-settings">
-                <label for="true_y_max_terms">Maximum terms:</label>
-                <input id="true_y_max_terms" type="number" min="2" max="32" value="4">
-                <label for="true_y_base">Base:</label>
-                <input id="true_y_base" type="number" min="2" max="16" value="3">
-                <span id="true_y_clicks">Y +1 clicks: 0</span>
+            <div class="ordinal-walk-settings">
+                <span id="true_y_ceiling">Walk limit: <strong>1,10</strong></span>
+                <label for="true_y_limit_mode">Limit mode:</label>
+                <select id="true_y_limit_mode" onchange="true_y_limit_changed()"><option value="normal">Normal (1,10)</option><option value="sum">Sum (1,x-1)</option></select>
+                <span id="true_y_max_sum_wrap" hidden><label for="true_y_max_sum">Max sum (x):</label><input id="true_y_max_sum" type="number" min="2" step="1" value="3"></span>
+                <label for="true_y_max_terms">Maximum terms for +1:</label><input id="true_y_max_terms" type="text" value="10" title="Integer at least 2, or infinity for no terms limit.">
+                <label for="true_y_base">Base:</label><input id="true_y_base" type="text" value="3" title="Integer at least 2, or infinity for no base limit.">
+                <span id="true_y_clicks">clicks: 0</span>
+                <span id="true_y_copy_status" class="compare-help" role="status" aria-live="polite"></span>
             </div>
-            <div id="true_y_result" class="compare-result" role="status" aria-live="polite"></div>
-            <p class="compare-help">With Maximum terms 3 / Base 3, 1,3,9 → 1,4. With 4 / 3, 1,3,9 → 1,3,9,1. No separate Y achievement-time mapping is assigned.</p>
+            <span id="true_y_result" role="status" aria-live="polite"></span>
+            <div class="ordinal-sum-row"><div id="true_y_sum_result" class="compare-help"></div></div>
+            <p class="compare-help">Uses Y expansion rules. Enter infinity for no terms or base limit. BMS input uses the converter's shared domain below 1,3. Individual computations have resource limits.</p>
             <button type="button" class="compare-helper-btn" onclick="true_y_use_compare('start')">Use as Compare Start</button>
             <button type="button" class="compare-helper-btn" onclick="true_y_use_compare('target')">Use as Compare Target</button>
+        </div>
+        <div id="true_y_analysis_container">
+            <div class="card analysis-panel true-y-analysis-panel">
+                <div class="analysis-header"><label for="true_y_notation">Notation</label><select id="true_y_notation" onchange="true_y_analyze();true_y_save()"><option value="Y">Y</option><option value="DBMS">DBMS</option><option value="BMS">BMS</option></select></div>
+                <div id="true_y_analysis_content" class="analysis-content"></div>
+            </div>
         </div>
     </div>
     <div id="true-y-compare-mode" hidden>
         <div class="fmilestone-box2 compare-box">
-            <h2>Y Compare</h2>
-            <p class="compare-help">Counts exact Y +1 steps using the Y expansion rules. Calculations are incremental and may take a long time. Compare stops at 1,10 without wrapping.</p>
-            <div class="compare-input-row">
-                <label for="true_y_compare_mode">Mode:</label>
-                <select id="true_y_compare_mode" onchange="true_y_compare_mode_changed()"><option value="count">Count Steps</option><option value="advance">Step Forward</option></select>
+            <p id="true_y_compare_ceiling" class="compare-help">Walk limit: <strong>1,10</strong>. The Y walk stops at the limit in Compare.</p>
+            <div class="compare-mode-tabs" role="tablist" aria-label="Y comparison mode">
+                <button type="button" role="tab" id="true_y_compare_tab_count" class="compare-mode-tab active" aria-selected="true" onclick="true_y_compare_set_mode('count')">Count Steps (Start → Target)</button>
+                <button type="button" role="tab" id="true_y_compare_tab_advance" class="compare-mode-tab" aria-selected="false" onclick="true_y_compare_set_mode('advance')">Step Forward (Start + N steps)</button>
             </div>
-            <div class="compare-input-row"><label for="true_y_compare_start">Start sequence:</label><input id="true_y_compare_start" value="1,1" type="text"></div>
-            <div class="compare-input-row" id="true_y_compare_target_group"><label for="true_y_compare_target">Target sequence:</label><input id="true_y_compare_target" value="1,2" type="text"></div>
-            <div class="compare-input-row" id="true_y_compare_steps_group" hidden><label for="true_y_compare_steps">Steps:</label><input id="true_y_compare_steps" value="3" type="text"></div>
+            <select id="true_y_compare_mode" hidden onchange="true_y_compare_mode_changed()"><option value="count">Count Steps</option><option value="advance">Step Forward</option></select>
+            <div class="compare-field-group"><div class="compare-input-row"><label for="true_y_compare_start">Start sequence:</label><input id="true_y_compare_start" value="1,1" type="text"><button type="button" class="compare-helper-btn" onclick="true_y_compare_use_analyzer('start')">Use Analyzer</button></div></div>
+            <div class="compare-field-group" id="true_y_compare_target_group"><div class="compare-input-row"><label for="true_y_compare_target">Target sequence:</label><input id="true_y_compare_target" value="1,2" type="text"><button type="button" class="compare-helper-btn" onclick="true_y_compare_use_analyzer('target')">Use Analyzer</button><button type="button" class="compare-helper-btn" onclick="true_y_compare_swap()">⇅ Swap</button></div></div>
+            <div class="compare-field-group" id="true_y_compare_steps_group" hidden><div class="compare-input-row"><label for="true_y_compare_steps">Steps (+1):</label><input id="true_y_compare_steps" value="100" type="text" placeholder="e.g. 1,000,000 or 1e308" title="For up to 100,000 steps, the Y walk array is shown and copied automatically."></div></div>
             <div class="compare-settings">
-                <label for="true_y_compare_max_terms">Maximum terms:</label><input id="true_y_compare_max_terms" type="number" min="2" max="32" value="4">
-                <label for="true_y_compare_base">Base:</label><input id="true_y_compare_base" type="number" min="2" max="16" value="3">
-                <button type="button" onclick="true_y_compare_sync()">Sync Analyzer</button>
-                <button type="button" onclick="true_y_compare_run()">Run</button>
+                <label for="true_y_compare_limit_mode">Limit mode:</label><select id="true_y_compare_limit_mode" onchange="true_y_compare_limit_changed()"><option value="normal">Normal (1,10)</option><option value="sum">Sum (1,x-1)</option></select>
+                <span id="true_y_compare_max_sum_wrap" hidden><label for="true_y_compare_max_sum">Max sum (x):</label><input id="true_y_compare_max_sum" type="number" min="2" step="1" value="3"></span>
+                <label for="true_y_compare_max_terms">Maximum terms:</label><input id="true_y_compare_max_terms" type="text" value="10">
+                <label for="true_y_compare_base">Base:</label><input id="true_y_compare_base" type="text" value="3">
+                <button type="button" class="compare-helper-btn" onclick="true_y_compare_sync()">Sync Analyzer</button>
+                <button type="button" id="true_y_compare_run" onclick="true_y_compare_run()">Compare</button>
                 <button type="button" id="true_y_compare_cancel" onclick="true_y_compare_cancel(true)" hidden>Cancel</button>
             </div>
-            <div id="true_y_compare_result" class="compare-result" role="status" aria-live="polite">Enter sequences, then click Run.</div>
+            <div class="compare-speed-help">Y calculations count exact steps incrementally and may take time; cancellation is available between steps. For up to 100,000 steps, an array including Start is shown and copied automatically.</div>
+            <div id="true_y_compare_result" class="compare-result" role="status" aria-live="polite">Enter a start and target sequence, then click Compare.</div>
         </div>
     </div>
 

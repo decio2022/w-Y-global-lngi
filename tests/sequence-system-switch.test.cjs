@@ -11,6 +11,11 @@ context.sequence_system = () => element('sequence_system').value === 'Y' ? 'Y' :
 context.renderer = { requestDraw() {} };
 function setup() {
     element('sequence_system').value = 'Y';
+    element('true_y_input_mode').value = 'Y';
+    element('true_y_limit_mode').value = 'normal';
+    element('true_y_compare_limit_mode').value = 'normal';
+    element('true_y_max_sum').value = '3';
+    element('true_y_compare_max_sum').value = '3';
     element('true_y_input').value = '1,3,9';
     element('true_y_max_terms').value = '3';
     element('true_y_base').value = '3';
@@ -144,6 +149,9 @@ test('global selector routes navigation, persists and restores independent setti
     vm.runInContext(fs.readFileSync(path.join(__dirname, '../ui.js'), 'utf8'), ctx);
     el('search_input').value = '1,2,2'; el('true_y_input').value = '1,3,9';
     el('compare_start').value = '1,1'; el('true_y_compare_start').value = '1,3,9';
+    el('true_y_input_mode').value = 'BMS'; el('true_y_limit_mode').value = 'sum';
+    el('true_y_max_sum').value = '7'; el('true_y_base').value = 'infinity';
+    el('true_y_compare_limit_mode').value = 'sum'; el('true_y_compare_max_sum').value = '8';
     el('sequence_system').value = 'Y'; listeners.get('sequence_system:change')();
     assert.equal(el('true-y-analyzer-mode').hidden, false);
     listeners.get('btn_compare:click')(); assert.equal(el('true-y-compare-mode').hidden, false);
@@ -155,8 +163,13 @@ test('global selector routes navigation, persists and restores independent setti
     el('sequence_system').value = 'Y'; listeners.get('sequence_system:change')();
     assert.equal(JSON.parse(storage.get('lngi_app_settings')).sequence_system, 'Y');
     el('sequence_system').value = 'wY'; el('true_y_input').value = '';
+    el('true_y_input_mode').value = 'Y'; el('true_y_limit_mode').value = 'normal';
+    el('true_y_base').value = '3'; el('true_y_max_sum').value = '3'; el('true_y_compare_max_sum').value = '3';
     docEvents.get('DOMContentLoaded')();
     assert.equal(el('sequence_system').value, 'Y'); assert.equal(el('true_y_input').value, '1,3,9');
+    assert.equal(el('true_y_input_mode').value, 'BMS'); assert.equal(el('true_y_limit_mode').value, 'sum');
+    assert.equal(el('true_y_base').value, 'infinity'); assert.equal(el('true_y_max_sum').value, '7');
+    assert.equal(el('true_y_compare_limit_mode').value, 'sum'); assert.equal(el('true_y_compare_max_sum').value, '8');
     assert.equal(el('true-y-analyzer-mode').hidden, false);
 });
 
@@ -170,8 +183,102 @@ test('Y Compare supports cancellation, caps, skipped targets and validation', ()
     assert.equal(skipped.result, '1,4'); assert.equal(skipped.skippedTarget, true);
     const invalid = run(`true_y_create_worker('count','1,3,9','1,3,10',3,3).step(Infinity).result`);
     assert.equal(invalid.status, 'error'); assert.match(invalid.message, /standard Y/);
-    assert.equal(run(`true_y_settings(33,3).ok`), false);
-    assert.equal(run(`true_y_settings(4,17).ok`), false);
-    assert.equal(run(`true_y_parse('1,3,1000001').ok`), false);
+    assert.equal(run(`true_y_settings(33,3).ok`), true);
+    assert.equal(run(`true_y_settings(4,17).ok`), true);
+    assert.equal(run(`true_y_settings('infinity','∞').ok`), true);
+    assert.equal(run(`true_y_parse('1,3,1000001').ok`), false); // not standard, not a numeric-size restriction
     assert.deepEqual(JSON.parse(run(`JSON.stringify(true_y_mountain_rows([1,3,9]).map(row=>row.map(cell=>cell.value)))`)), [[1,3,9],[2,6],[4]]);
+});
+
+
+test('Y supports unlimited terms and base as well as larger finite settings', () => {
+    setup();
+    assert.equal(run(`true_y_settings('infinity','∞').max`), Infinity);
+    assert.equal(run(`true_y_next([1,3,9],Infinity,Infinity).join(',')`), '1,3,9,1');
+    assert.equal(run(`true_y_next([1,3,9],3,Infinity).join(',')`), '1,4');
+    assert.equal(run(`true_y_next([1,3,9],4,17).join(',')`), '1,3,9,1');
+    assert.equal(run(`true_y_parse('1,3,9,27,81,243,729,2187,6561,19683,59049,177147,531441,1594323').ok`), true);
+    assert.equal(run(`true_y_settings('','3').ok`), false);
+});
+
+test('sum mode follows the next standard Y sequence under bounded sum and terms', () => {
+    // Independent exhaustive enumeration, with no base restriction.
+    run(`function checkYSumWalk() {
+        for (let sum = 3; sum <= 9; sum++) for (let max = 2; max <= 5; max++) {
+            const all = [];
+            function enumerate(a, left) {
+                if (a.length >= 2 && true_y_parse(a, sum).ok) all.push(a);
+                if (a.length >= max) return;
+                for (let i = 1; i <= left; i++) enumerate(a.concat(i), left - i);
+            }
+            enumerate([1], sum - 1); all.sort((a,b) => Y_Sequence.cmp(a,b));
+            for (let i = 0; i < all.length - 1; i++) {
+                const got = true_y_next(all[i], max, Infinity, sum).join(',');
+                if (got !== all[i+1].join(',')) throw Error(sum + '/' + max + ': ' + all[i] + ' -> ' + got + ' vs ' + all[i+1]);
+            }
+        }
+        return true;
+    }`);
+    assert.equal(run('checkYSumWalk()'), true);
+    assert.equal(run(`true_y_parse('1,2,2',4).ok`), false);
+    assert.equal(run(`true_y_create_worker('advance','1,1',100n,3,3,5).step(Infinity).result.result`), '1,4');
+    assert.equal(run(`true_y_create_worker('advance','1,1',1n,3,3,1).step(Infinity).result.status`), 'error');
+    setup(); element('true_y_limit_mode').value = 'sum'; element('true_y_max_sum').value = '5';
+    element('true_y_input').value = '1,4'; run('true_y_analyzer_plus_one()');
+    assert.equal(element('true_y_input').value, '1,1');
+    run('true_y_compare_sync()');
+    assert.equal(element('true_y_compare_limit_mode').value, 'sum');
+    assert.equal(element('true_y_compare_max_sum').value, '5');
+    element('_UPDATEMODE').checked = false; element('input').value = '1,4'; run('visualizer_plus_one()');
+    assert.equal(element('input').value, '1,1');
+});
+
+test('Y BMS input converts and steps only within the supported shared domain', () => {
+    setup(); element('true_y_input').value = '1,2'; element('true_y_input_mode').value = 'BMS';
+    run('true_y_input_mode_changed()'); assert.equal(element('true_y_input').value, '(0)(1)');
+    run('true_y_analyzer_plus_one()');
+    assert.equal(run(`true_y_read_input().seq`), '1,2,1');
+    assert.equal(run('current_y_analyzer_sequence()'), '1,2,1');
+    element('true_y_notation').value = 'BMS'; run('true_y_analyze()');
+    assert.equal(element('true_y_analysis_content').textContent, element('true_y_input').value);
+    element('true_y_notation').value = 'Y';
+    assert.equal(run(`true_y_create_worker('count','(0)(1)','(0)(1)(0)',3,3).step(Infinity).result.steps`), 1n);
+    element('true_y_input_mode').value = 'Y'; run('true_y_input_mode_changed()');
+    assert.equal(element('true_y_input').value, '1,2,1');
+    assert.equal(run(`true_y_parse_notation('(0)(1)',null).seq`), '1,2');
+});
+
+test('Y Compare tabs and result use the same visual components as ω-Y', () => {
+    setup(); element('true_y_compare_start').value = '1,3,9'; element('true_y_compare_target').value = '1,4';
+    element('true_y_compare_max_terms').value = '3'; element('true_y_compare_base').value = '3';
+    run(`true_y_compare_set_mode('count');true_y_compare_run()`);
+    assert.match(element('true_y_compare_result').innerHTML, /compare-result-steps/);
+    assert.match(element('true_y_compare_result').innerHTML, /1 step/);
+    assert.match(element('true_y_compare_result').innerHTML, /compare-result-grid/);
+    run(`true_y_compare_set_mode('advance')`);
+    assert.equal(element('true_y_compare_target_group').hidden, true);
+    assert.equal(element('true_y_compare_steps_group').hidden, false);
+    assert.equal(element('true_y_compare_tab_advance')['aria-selected'], 'true');
+});
+
+
+test('finite-base sum walks agree with exhaustive small standard-sequence enumeration', () => {
+    run(`function checkFiniteYSum() {
+        for (let sum = 4; sum <= 8; sum++) for (let max = 2; max <= 4; max++) for (let base = 2; base <= 4; base++) {
+            const all = [];
+            function enumerate(a, left) {
+                if (a.length >= 2 && true_y_parse(a, sum).ok &&
+                    maximizeordinal_base(a.join(','), base, [1,sum-1], true_y_fs) === a.join(',')) all.push(a);
+                if (a.length === max) return;
+                for (let i = 1; i <= left; i++) enumerate(a.concat(i), left-i);
+            }
+            enumerate([1], sum-1); all.sort((a,b) => Y_Sequence.cmp(a,b));
+            for (let i = 0; i < all.length-1; i++) {
+                const got = true_y_next(all[i], max, base, sum).join(',');
+                if (got !== all[i+1].join(',')) throw Error(sum+'/'+max+'/'+base+': '+all[i]+' -> '+got+' expected '+all[i+1]);
+            }
+        }
+        return true;
+    }`);
+    assert.equal(run('checkFiniteYSum()'), true);
 });

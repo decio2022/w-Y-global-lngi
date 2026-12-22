@@ -101,9 +101,10 @@ let y_visualizer_last_parsed = null
 function current_y_analyzer_sequence() {
     const input = document.getElementById("true_y_input")
     const raw = input ? String(input.value ?? "") : ""
-    if (raw !== y_visualizer_last_input) {
-        y_visualizer_last_input = raw
-        y_visualizer_last_parsed = typeof true_y_parse === "function" ? true_y_parse(raw) : null
+    const key = raw + "|" + (typeof true_y_is_bms === "function" && true_y_is_bms())
+    if (key !== y_visualizer_last_input) {
+        y_visualizer_last_input = key
+        y_visualizer_last_parsed = typeof true_y_read_input === "function" ? true_y_read_input() : null
     }
     return y_visualizer_last_parsed && y_visualizer_last_parsed.ok ? y_visualizer_last_parsed.seq : null
 }
