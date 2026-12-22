@@ -241,7 +241,10 @@ class BMS {
 class Y_Sequence {
 
     
-   static fs(s, n) {
+   static fs(s, n, dimension = "1,0") {
+      // Resource guard for the independent Y walk; ω-Y remains unchanged.
+      let yWork = 0;
+      function guardY() { if (dimension === "1" && ++yWork > 200000) throw new Error("Y expansion exceeded its resource limit."); }
       var lineBreakRegex = /\r?\n/g;
       var itemSeparatorRegex = /[\t ,]/g;
       function dg(s) {
@@ -367,6 +370,7 @@ class Y_Sequence {
          for (var i = 0; i < m.length; i++) {
             var it = m[i][0]
             while (it.value > 1) {
+               guardY();
                if (isDimensionLimited(it, d)) break
                it.foot = { value: it.value - it.parent.value, row: getFootRow(it, d), cloumn: i, idx: it.idx + 1, head: it }
                m[i].push(it.foot)
@@ -424,6 +428,7 @@ class Y_Sequence {
          if (compareRow(min_row, max_row) > 0) alert('collapsed!')
          var row = min_row
          while (compareRow(row, max_row) <= 0) {
+            guardY();
             op.push({ value: it.value, row: row, cloumn: m.length - 1, idx: op.length, no: it.no, id: it.id })
             if (op.length > 1) {
                op[op.length - 1].head = op[op.length - 2]
@@ -493,6 +498,7 @@ class Y_Sequence {
          }
       }
       function expand(s, n, d, f = true) {
+         guardY();
          if (s[s.length - 1].value <= 1) return s.slice(0, -1).map(e => { return e.value })
          var idx = getBootIndex(s, d), m = drawMountain(s, d), b = m[idx[0]][idx[1]], t = m[m.length - 1][m[m.length - 1].length - 1], ex = []
          if (t.value == 1) t = t.head
@@ -539,7 +545,7 @@ class Y_Sequence {
       }
       var mt = ""
       var inputm = false
-      return expandmultilimited(s, n.toString(), "1,0");
+      return expandmultilimited(s, n.toString(), dimension);
    }
    static cmp(a, b) {
       if (a === "Limit" && b === "Limit") return 0;

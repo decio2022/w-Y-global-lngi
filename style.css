@@ -1070,3 +1070,8 @@ h2 {
 .changelog-files { margin: 0 0 12px; padding-left: 20px; font-family: monospace; font-size: .85em; }
 .changelog-empty { padding: 16px; color: #655b74; }
 .changelog-fallback-item { margin: 0; padding: 12px 14px; background: white; border: 1px solid #ded5e9; border-radius: 7px; }
+
+/* The Y Compare mode switches between these inline-flex input rows. */
+#true_y_compare_target_group[hidden], #true_y_compare_steps_group[hidden] {
+    display: none;
+}

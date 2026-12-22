@@ -357,8 +357,9 @@ function y_compare_swap() {
 }
 function y_compare_sync() {
     y_compare_cancel(false)
-    y_compare_el("max_terms").value = String(ordinal_walk_limit())
-    y_compare_el("base").value = String(ordinal_walk_base_limit())
+    const usingY = typeof sequence_system === "function" && sequence_system() === "Y"
+    y_compare_el("max_terms").value = usingY ? y_analyzer_el("max_terms").value : String(ordinal_walk_limit())
+    y_compare_el("base").value = usingY ? y_analyzer_el("base").value : String(ordinal_walk_base_limit())
     if (typeof saveAllSettings === "function") saveAllSettings()
 }
 function y_compare_run() {

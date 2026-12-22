@@ -96,7 +96,32 @@ function formatSeconds(totalSeconds) {
 }
 
 let main_lngi_render_key = null
+let y_visualizer_last_input = null
+let y_visualizer_last_parsed = null
+function current_y_analyzer_sequence() {
+    const input = document.getElementById("true_y_input")
+    const raw = input ? String(input.value ?? "") : ""
+    if (raw !== y_visualizer_last_input) {
+        y_visualizer_last_input = raw
+        y_visualizer_last_parsed = typeof true_y_parse === "function" ? true_y_parse(raw) : null
+    }
+    return y_visualizer_last_parsed && y_visualizer_last_parsed.ok ? y_visualizer_last_parsed.seq : null
+}
 function update_main_lngi_bar() {
+    const isY = typeof sequence_system === "function" && sequence_system() === "Y"
+    const progress = document.getElementById("bar/flexbox")
+    if (progress) { progress.hidden = isY; progress.style.display = isY ? "none" : "" }
+    const heading = document.getElementById("site_heading")
+    if (heading) heading.textContent = isY ? "Termiunsfinity's Y walk" : "Termiunsfinity's ω-Y LNGI"
+    if (isY) {
+        const seq = current_y_analyzer_sequence() || "Invalid Y sequence"
+        const content = document.getElementById("main_lngi_Content")
+        if (content) content.textContent = seq
+        document.title = `Y sequence: ${seq}`
+        // Do not show ω-Y timeline percentages as Y walk progress.
+        main_lngi_render_key = null
+        return
+    }
     const sequence = analysis_sequence()
     const value = analysis_value()
     const key = JSON.stringify([sequence, value])
@@ -339,13 +364,17 @@ function sync_visualizer_with_analyzer() {
         setStatus("")
         return
     }
-    if (typeof searched_ordinal !== "string" || !searched_ordinal) {
+    let seq = typeof searched_ordinal === "string" ? searched_ordinal : null
+    if (typeof sequence_system === "function" && sequence_system() === "Y") {
+        seq = current_y_analyzer_sequence()
+    }
+    if (!seq) {
         setStatus("Sync paused: enter a valid sequence in Analyzer.")
         return
     }
     const input = document.getElementById("input")
-    if (input && input.value !== searched_ordinal) {
-        input.value = searched_ordinal
+    if (input && input.value !== seq) {
+        input.value = seq
         if (typeof renderer !== "undefined" && renderer && typeof renderer.requestDraw === "function") renderer.requestDraw(true)
     }
     setStatus("Synced with Analyzer.")

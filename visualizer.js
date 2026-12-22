@@ -451,7 +451,62 @@ const renderer = (() => {
     var displayedConfig = Object.assign({}, config);
     var inputFocused = true;
     var timesDrawn = 0;
+    // Y mode draws the ordinary first difference mountain. Its recursive
+    // diagonal layers are not the multidimensional omega-Y mountain.
+    function drawYMountain() {
+        const input = document.getElementById("input");
+        const parsed = true_y_parse(input ? input.value : "");
+        const rowHeight = Math.max(12, Number(document.getElementById("ROWHEIGHT").value) || 45);
+        const colWidth = Math.max(20, Number(document.getElementById("COLUMNWIDTH").value) || 45);
+        const fontSize = Math.max(4, Number(document.getElementById("NUMBERSIZE").value) || 15);
+        let rows = null, error = parsed.ok ? "" : parsed.reason;
+        if (parsed.ok) {
+            try { rows = true_y_mountain_rows(parsed.arr); }
+            catch (e) { error = e.message || "Could not draw Y mountain."; }
+        }
+        const width = rows ? Math.max(120, parsed.arr.length * colWidth + colWidth) : 600;
+        const height = rows ? Math.max(rowHeight * 2, (rows.length + 1) * rowHeight) : rowHeight * 2;
+        const dpr = window.devicePixelRatio || 1;
+        canvas.width = width * dpr; canvas.height = height * dpr;
+        document.getElementById("outputcontainer").style.width = width + "px";
+        document.getElementById("outputcontainer").style.height = height + "px";
+        ctx.scale(dpr, dpr);
+        ctx.fillStyle = "white"; ctx.fillRect(0, 0, width, height);
+        ctx.fillStyle = "black"; ctx.strokeStyle = "black";
+        ctx.lineWidth = Number(document.getElementById("LINETHICKNESS").value) || 1;
+        const weight = Number(document.getElementById("NUMBERTHICKNESS").value) || 400;
+        ctx.font = `${weight} ${fontSize}px Arial`; ctx.textAlign = "center";
+        for (const id of ["ROWHEIGHT", "COLUMNWIDTH", "LINETHICKNESS", "NUMBERSIZE", "NUMBERTHICKNESS"]) {
+            const display = document.getElementById(id + "_value");
+            if (display) display.textContent = document.getElementById(id).value;
+        }
+        if (error) { ctx.textAlign = "left"; ctx.fillText(error, 8, rowHeight); return; }
+        for (let h = 0; h < rows.length; h++) {
+            for (const node of rows[h]) {
+                const x = (node.position + h + 0.5) * colWidth;
+                const y = (rows.length - h) * rowHeight;
+                ctx.fillText(String(node.value), x, y);
+                if (h > 0) {
+                    const below = rows[h - 1].find(v => v.position === node.position + 1);
+                    if (below && below.parentIndex >= 0) {
+                        const left = rows[h - 1][below.parentIndex];
+                        ctx.beginPath(); ctx.moveTo(x, y + 4);
+                        ctx.lineTo((left.position + h - 1 + 0.5) * colWidth, y + rowHeight - fontSize);
+                        ctx.moveTo(x, y + 4); ctx.lineTo(x, y + rowHeight - fontSize);
+                        ctx.stroke();
+                    }
+                }
+            }
+        }
+    }
     function draw(recalculate) {
+        if (typeof sequence_system === "function" && sequence_system() === "Y") {
+            drawYMountain();
+            // Switching back must recalculate even when the input is unchanged.
+            config["input"] = null;
+            return;
+        }
+
         var inputChanged = false;
         var optionChanged = false;
         var newConfig = Object.assign({}, config);

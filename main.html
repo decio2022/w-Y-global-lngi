@@ -12,7 +12,13 @@
     <div class="header">
         <div style="display: flex">
         <div style="flex: 1">
-        <h2>Termiunsfinity's &omega;-Y LNGI</h2>
+        <h2 id="site_heading">Termiunsfinity's &omega;-Y LNGI</h2>
+        <label for="sequence_system">Sequence walk:</label>
+        <select id="sequence_system" aria-describedby="sequence_system_help">
+            <option value="wY">&omega;-Y walk</option>
+            <option value="Y">Y sequence</option>
+        </select>
+        <small id="sequence_system_help">Switches Analyzer, Compare and Visualizer between Y and ω-Y rules; each keeps its own state.</small>
         </div>
         <div style="flex: 1; text-align: right;">
             <img src="https://hitscounter.dev/api/hit?url=https://mrredsharkfan.github.io/w-Y-global-lngi/main.html&label=Total%20Accesses%20:%20&icon=eye&color=Red"
@@ -261,6 +267,52 @@
         </div>
     </div>
 
+    <div id="true-y-analyzer-mode" hidden>
+        <div class="fmilestone-box2 compare-box">
+            <h2>Y Analyzer</h2>
+            <p class="compare-help">Uses Y sequence expansion rules, not the strictly increasing ω-Y filter. The +1 walk starts at 1,1 and restarts after 1,10. Y calculations support at most 32 terms, Base 16, and values up to 1,000,000; individual expansions have a resource limit.</p>
+            <div class="compare-input-row">
+                <label for="true_y_input">Y sequence:</label>
+                <input id="true_y_input" value="1,1" type="text" placeholder="e.g. 1,3,9">
+                <button type="button" id="true_y_plus_one" onclick="true_y_analyzer_plus_one()">+1</button>
+                <button type="button" onclick="true_y_analyzer_reset()">Reset to 1,1</button>
+                <button type="button" id="true_y_cancel" onclick="true_y_analyzer_cancel(true)" hidden>Cancel</button>
+            </div>
+            <div class="compare-settings">
+                <label for="true_y_max_terms">Maximum terms:</label>
+                <input id="true_y_max_terms" type="number" min="2" max="32" value="4">
+                <label for="true_y_base">Base:</label>
+                <input id="true_y_base" type="number" min="2" max="16" value="3">
+                <span id="true_y_clicks">Y +1 clicks: 0</span>
+            </div>
+            <div id="true_y_result" class="compare-result" role="status" aria-live="polite"></div>
+            <p class="compare-help">With Maximum terms 3 / Base 3, 1,3,9 → 1,4. With 4 / 3, 1,3,9 → 1,3,9,1. No separate Y achievement-time mapping is assigned.</p>
+            <button type="button" class="compare-helper-btn" onclick="true_y_use_compare('start')">Use as Compare Start</button>
+            <button type="button" class="compare-helper-btn" onclick="true_y_use_compare('target')">Use as Compare Target</button>
+        </div>
+    </div>
+    <div id="true-y-compare-mode" hidden>
+        <div class="fmilestone-box2 compare-box">
+            <h2>Y Compare</h2>
+            <p class="compare-help">Counts exact Y +1 steps using the Y expansion rules. Calculations are incremental and may take a long time. Compare stops at 1,10 without wrapping.</p>
+            <div class="compare-input-row">
+                <label for="true_y_compare_mode">Mode:</label>
+                <select id="true_y_compare_mode" onchange="true_y_compare_mode_changed()"><option value="count">Count Steps</option><option value="advance">Step Forward</option></select>
+            </div>
+            <div class="compare-input-row"><label for="true_y_compare_start">Start sequence:</label><input id="true_y_compare_start" value="1,1" type="text"></div>
+            <div class="compare-input-row" id="true_y_compare_target_group"><label for="true_y_compare_target">Target sequence:</label><input id="true_y_compare_target" value="1,2" type="text"></div>
+            <div class="compare-input-row" id="true_y_compare_steps_group" hidden><label for="true_y_compare_steps">Steps:</label><input id="true_y_compare_steps" value="3" type="text"></div>
+            <div class="compare-settings">
+                <label for="true_y_compare_max_terms">Maximum terms:</label><input id="true_y_compare_max_terms" type="number" min="2" max="32" value="4">
+                <label for="true_y_compare_base">Base:</label><input id="true_y_compare_base" type="number" min="2" max="16" value="3">
+                <button type="button" onclick="true_y_compare_sync()">Sync Analyzer</button>
+                <button type="button" onclick="true_y_compare_run()">Run</button>
+                <button type="button" id="true_y_compare_cancel" onclick="true_y_compare_cancel(true)" hidden>Cancel</button>
+            </div>
+            <div id="true_y_compare_result" class="compare-result" role="status" aria-live="polite">Enter sequences, then click Run.</div>
+        </div>
+    </div>
+
     <div id="y-compare-mode" hidden>
         <div class="fmilestone-box2 compare-box">
             <h2>Y Compare</h2>
@@ -373,6 +425,7 @@
                 <div class="changelog-current-label">CURRENT WORKING CHANGES</div>
                 <h3 id="changelog-current-heading">In this version</h3>
                 <ul>
+                    <li>Switch between Y and ω-Y expansion rules across Analyzer, Compare and Visualizer +1.</li>
                     <li>Compare can reuse completed advances for repeated jumps and count-backs; complex mountain calculations also reuse more proven structure.</li>
                     <li>Compare can combine completed exact intervals to answer some later start and target pairs immediately, including with Base above Maximum terms.</li>
                     <li>Added bounded-digit counting for some large exact Compare intervals across multiple bases without raising Maximum terms; extended shared-prefix and Base 2 shortcuts.</li>
@@ -451,6 +504,8 @@
                 Divider</label><br>
             <label><input id="_UPDATEMODE" type="checkbox" checked> Sync with Analyzer</label>
             <small id="visualizer_sync_status" role="status" aria-live="polite"></small>
+            <small id="visualizer_walk_status" role="status" aria-live="polite"></small>
+            <small>+1 uses the selected walk and its Analyzer settings. Y mode draws the base Y difference mountain; recursive diagonal layers are not shown.</small>
         </div>
         <br><br>
         <b><a href="https://naruyoko.github.io/whYmountain/">WhY mountain</a></b>
@@ -543,6 +598,8 @@
 <script src="compare-term.js?v=tracker-increasing-1"></script>
 <script src="compare-y.js?v=y-cap-10-reuse-1"></script>
 <script src="analyzer-y.js?v=y-analyzer-10-highest-1"></script>
+<script src="true-y.js"></script>
+<script src="true-y-ui.js"></script>
 <script src="lngi.js?v=analyzer-visualizer-sync-1"></script>
 <script src="visualizer.js"></script>
 <script src="final_load.js" defer></script>

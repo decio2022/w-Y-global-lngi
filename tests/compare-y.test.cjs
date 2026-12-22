@@ -193,6 +193,8 @@ test('Y navigation and saved settings round-trip without changing original Compa
     assert.equal(el('y-compare-mode').hidden,false);assert.equal(el('y-compare-mode').style.display,'flex');
     assert.equal(el('compare-mode').hidden,true);assert.equal(el('future-milestone').hidden,true);
     listeners.get('btn_compare:click')();
+    assert.equal(el('true-y-compare-mode').hidden,false);assert.equal(el('compare-mode').hidden,true);
+    el('sequence_system').value='wY';listeners.get('sequence_system:change')();
     assert.equal(el('y-compare-mode').hidden,true);assert.equal(el('compare-mode').hidden,false);
     const values={start:'1,3,9,10',target:'1,6',steps:'1,000',max_terms:'5',base:'4',speed:'2'};
     el('compare_start').value='1,1';el('compare_target').value='1,4';

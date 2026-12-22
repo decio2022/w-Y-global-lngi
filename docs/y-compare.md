@@ -1,7 +1,11 @@
-# Y Compare
+# Legacy increasing-walk Compare
 
-Open **Y Compare** in the main navigation. This is a separate walk from the
-original omega-Y Compare tab:
+This documents the older strictly increasing **ω-Y** filter. The global Y
+selector now uses the actual Y expansion system described in
+[Y sequence mode](y-sequence.md); it does not use this filtered walk. The old
+filtered views remain in the source for compatibility.
+
+The legacy filtered walk was separate from the original omega-Y Compare tab:
 
 - Start at `1,2` by default.
 - Every sequence starts with 1, contains positive safe integers, and is a
@@ -27,7 +31,7 @@ returns `1,2,4` with the same settings.
 
 Use **Count Steps** for Start → Target or **Step Forward** for Start + N.
 Both accept the tab's own Base and Maximum terms settings. Swap exchanges the
-start and target; Sync Analyzer copies only the Analyzer's walk settings into
+start and target; Sync Analyzer copies the original Analyzer's Base and Maximum terms into
 this tab. Inputs and mode are saved separately from ordinary Compare.
 
 Counts use BigInt, including requested step counts larger than

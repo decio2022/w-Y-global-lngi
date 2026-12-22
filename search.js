@@ -413,11 +413,13 @@ function ordinal_limit_mode_update_ui() {
     const capStr = isSum ? `1,${maxSum - 1}` : "1,10"
     const plusTitle = `Add +1 (successor) to the ω-Y sequence and automatically maximize when the base limit${isSum ? ", max sum," : ""} or maximum terms limit is reached. After ${capStr}, start again at 1,1.`
     if (plusBtn) plusBtn.title = plusTitle
-    if (visPlusBtn) visPlusBtn.title = plusTitle
+    if (visPlusBtn) visPlusBtn.title = typeof sequence_system === "function" && sequence_system() === "Y"
+        ? "Advance using Y expansion rules and Y Analyzer settings. Restarts at 1,1 after 1,10." : plusTitle
     const leaderboardBtn = document.getElementById("btn_leaderboard")
     if (leaderboardBtn) {
-        leaderboardBtn.hidden = !isSum
-        leaderboardBtn.style.display = isSum ? "" : "none"
+        const showLeaderboard = isSum && !(typeof sequence_system === "function" && sequence_system() === "Y")
+        leaderboardBtn.hidden = !showLeaderboard
+        leaderboardBtn.style.display = showLeaderboard ? "" : "none"
     }
     if (!isSum && typeof page !== "undefined" && page === 12 && typeof update_page === "function") {
         page = 2
@@ -1505,7 +1507,77 @@ function ordinal_plus_one() {
     if (isSum) ordinal_render_leaderboard()
 }
 
+// The independent Visualizer walk is cancellable and never changes either
+// Analyzer. In synced mode the Y Analyzer owns the operation and click count.
+let visualizer_y_job = 0
+let visualizer_y_timer = null
+function visualizer_y_cancel() {
+    visualizer_y_job++
+    if (visualizer_y_timer !== null) ordinal_compare_clear_schedule(visualizer_y_timer)
+    visualizer_y_timer = null
+    const status = document.getElementById("visualizer_walk_status")
+    if (status) status.textContent = ""
+}
+function visualizer_y_plus_one() {
+    visualizer_y_cancel()
+    const sync = document.getElementById("_UPDATEMODE")
+    if (sync && sync.checked) {
+        true_y_analyzer_plus_one()
+        if (typeof sync_visualizer_with_analyzer === "function") sync_visualizer_with_analyzer()
+        return
+    }
+    const input = document.getElementById("input")
+    const status = document.getElementById("visualizer_walk_status")
+    if (!input) return
+    const original = String(input.value ?? "")
+    const parsed = true_y_parse(original.replace(/[\u25ae\u25af]/g, "").trim())
+    const settings = true_y_analyzer_settings()
+    if (!parsed.ok || !settings.ok) {
+        if (status) status.textContent = parsed.ok ? settings.reason : parsed.reason
+        return
+    }
+    if (parsed.seq === TRUE_Y_CAP.join(",")) {
+        input.value = "1,1"
+        const copyText = ordinal_format_copied_sequence(input.value, false)
+        ordinal_copy_to_clipboard(copyText)
+        if (status) status.textContent = "Y sequence: 1,1 (restarted)"
+        if (typeof renderer !== "undefined" && renderer && typeof renderer.requestDraw === "function") renderer.requestDraw(true)
+        return
+    }
+    const worker = true_y_create_worker("advance", parsed.seq, 1n, settings.max, settings.base)
+    const job = visualizer_y_job
+    function pump() {
+        if (job !== visualizer_y_job || input.value !== original ||
+            (sync && sync.checked) || (typeof sequence_system === "function" && sequence_system() !== "Y")) return
+        const tick = worker.step(128, ordinal_walk_now() + 8)
+        if (!tick.done) {
+            if (status) status.textContent = "Finding the next Y sequence…"
+            visualizer_y_timer = ordinal_compare_schedule(pump)
+            return
+        }
+        visualizer_y_timer = null
+        if (tick.result.status === "error") {
+            if (status) status.textContent = tick.result.message
+            return
+        }
+        input.value = tick.result.result
+        const copyText = ordinal_format_copied_sequence(input.value, false)
+        ordinal_copy_to_clipboard(copyText)
+        if (status) status.textContent = `Y sequence: ${input.value}`
+        if (typeof renderer !== "undefined" && renderer && typeof renderer.requestDraw === "function") renderer.requestDraw(true)
+    }
+    pump()
+}
+const visualizerYInput = document.getElementById("input")
+if (visualizerYInput) visualizerYInput.addEventListener("input", visualizer_y_cancel)
+const visualizerYSync = document.getElementById("_UPDATEMODE")
+if (visualizerYSync) visualizerYSync.addEventListener("change", visualizer_y_cancel)
+
 function visualizer_plus_one() {
+    if (typeof sequence_system === "function" && sequence_system() === "Y") {
+        visualizer_y_plus_one()
+        return
+    }
     const syncEl = document.getElementById("_UPDATEMODE")
     if (syncEl && syncEl.checked) {
         ordinal_plus_one()

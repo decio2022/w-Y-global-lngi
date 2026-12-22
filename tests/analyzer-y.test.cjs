@@ -209,6 +209,8 @@ test('Y Analyzer navigation, saved settings and exact clicks restore independent
     assert.equal(el('future-milestone').hidden,true);assert.equal(el('compare-mode').hidden,true);assert.equal(el('y-compare-mode').hidden,true);
     assert.match(el('y_analyzer_result').textContent,/Valid strictly/);
     listeners.get('btn_search:click')();
+    assert.equal(el('true-y-analyzer-mode').hidden,false);assert.equal(el('future-milestone').hidden,true);
+    el('sequence_system').value='wY';listeners.get('sequence_system:change')();
     assert.equal(el('y-analyzer-mode').hidden,true);assert.equal(el('future-milestone').hidden,false);
     vm.runInContext(`y_analyzer_restore_clicks('900719925474099300000');y_analyzer_restore_highest(50);saveAllSettings()`,ctx);
     for(const key of Object.keys(fields))el(`y_analyzer_${key}`).value='';

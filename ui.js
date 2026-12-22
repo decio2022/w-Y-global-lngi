@@ -65,11 +65,46 @@ document.querySelectorAll(".resizable").forEach(makeResizable);
 
 let page = 2; // 2: Analyzer, 3: visualizer, 8: Compare, 9: Y Compare, 10: Y Analyzer, 11: Changelog, 12: Leaderboard
 
+// The two walks retain independent Analyzer and Compare state. Navigation
+// presents the corresponding existing view instead of mixing their engines.
+function sequence_system() {
+    const el = document.getElementById("sequence_system");
+    return el && el.value === "Y" ? "Y" : "wY";
+}
+
+function set_sequence_system(system, save = true) {
+    const next = system === "Y" ? "Y" : "wY";
+    const selector = document.getElementById("sequence_system");
+    if (selector) selector.value = next;
+    if (typeof ordinal_compare_cancel === "function") ordinal_compare_cancel(false);
+    if (typeof y_compare_cancel === "function") y_compare_cancel(false);
+    if (typeof y_analyzer_cancel === "function") y_analyzer_cancel(false);
+    if (typeof true_y_analyzer_cancel === "function") true_y_analyzer_cancel();
+    if (typeof true_y_compare_cancel === "function") true_y_compare_cancel();
+    if (typeof visualizer_y_cancel === "function") visualizer_y_cancel();
+    if (next === "Y") {
+        if (page === 2 || page === 12 || page === 10) page = 13;
+        else if (page === 8 || page === 9) page = 14;
+    } else {
+        if (page === 10 || page === 13) page = 2;
+        else if (page === 9 || page === 14) page = 8;
+    }
+    update_page();
+    if (next === "Y" && typeof true_y_analyze === "function") true_y_analyze();
+    if (typeof update_main_lngi_bar === "function") update_main_lngi_bar();
+    if (page === 3 && typeof sync_visualizer_with_analyzer === "function") sync_visualizer_with_analyzer();
+    if (typeof ordinal_limit_mode_update_ui === "function") ordinal_limit_mode_update_ui();
+    if (save && typeof saveAllSettings === "function") saveAllSettings();
+}
+const sequenceSystemEl = document.getElementById("sequence_system");
+if (sequenceSystemEl) sequenceSystemEl.addEventListener("change", () => set_sequence_system(sequence_system()));
+
 const btn_search = document.getElementById("btn_search");
 
 btn_search.addEventListener("click", () => {
-    page = 2;
+    page = sequence_system() === "Y" ? 13 : 2;
     update_page()
+    if (page === 13 && typeof true_y_analyze === "function") true_y_analyze();
 });
 
 const btn_leaderboard = document.getElementById("btn_leaderboard");
@@ -85,7 +120,7 @@ if (btn_leaderboard) {
 const btn_compare = document.getElementById("btn_compare");
 if (btn_compare) {
     btn_compare.addEventListener("click", () => {
-        page = 8;
+        page = sequence_system() === "Y" ? 14 : 8;
         update_page();
         if (typeof ordinal_compare_update_previews === "function") ordinal_compare_update_previews();
     });
@@ -96,6 +131,7 @@ if (btn_compare) {
 const btn_y_compare = document.getElementById("btn_y_compare");
 if (btn_y_compare) {
     btn_y_compare.addEventListener("click", () => {
+        set_sequence_system("Y");
         page = 9;
         update_page();
     });
@@ -104,6 +140,7 @@ if (btn_y_compare) {
 const btn_y_analyzer = document.getElementById("btn_y_analyzer");
 if (btn_y_analyzer) {
     btn_y_analyzer.addEventListener("click", () => {
+        set_sequence_system("Y");
         page = 10;
         update_page();
         if (typeof y_analyzer_analyze === "function") y_analyzer_analyze();
@@ -132,7 +169,13 @@ btn_mountain.addEventListener("click", () => {
 
 
 function update_page() {
-    const isSumMode = typeof ordinal_limit_mode === "function" ? ordinal_limit_mode() === "sum" : false
+    // The existing Y-specific controls remain available in the DOM for
+    // compatibility; the primary navigation now follows the global selector.
+    const yNavCompare = document.getElementById("btn_y_compare");
+    const yNavAnalyzer = document.getElementById("btn_y_analyzer");
+    if (yNavCompare) yNavCompare.style.display = "none";
+    if (yNavAnalyzer) yNavAnalyzer.style.display = "none";
+    const isSumMode = sequence_system() !== "Y" && typeof ordinal_limit_mode === "function" ? ordinal_limit_mode() === "sum" : false
     if (page == 12 && !isSumMode) page = 2
     const leaderboard = document.getElementById("leaderboard-mode")
     if (leaderboard) {
@@ -159,6 +202,10 @@ function update_page() {
     if (document.getElementById("y-analyzer-mode")) {
         document.getElementById("y-analyzer-mode").hidden = (page != 10)
         document.getElementById("y-analyzer-mode").style.display = page == 10 ? "flex" : "none"
+    }
+    for (const [id, number] of [["true-y-analyzer-mode", 13], ["true-y-compare-mode", 14]]) {
+        const el = document.getElementById(id);
+        if (el) { el.hidden = page !== number; el.style.display = page === number ? "flex" : "none"; }
     }
     if (document.getElementById("mountain")) document.getElementById("mountain").hidden = (page != 3)
     if (page == 3 && typeof renderer !== "undefined" && renderer && typeof renderer.requestDraw === "function") renderer.requestDraw(true)
@@ -222,6 +269,18 @@ function saveAllSettings() {
         // Notation Settings
         compress_bms: document.getElementById("compress_bms").checked,
         format_cOCF: document.getElementById("format_cOCF").checked,
+
+        sequence_system: sequence_system(),
+        true_y_input: document.getElementById("true_y_input")?.value ?? "1,1",
+        true_y_max_terms: document.getElementById("true_y_max_terms")?.value ?? "4",
+        true_y_base: document.getElementById("true_y_base")?.value ?? "3",
+        true_y_clicks: typeof true_y_clicks === "bigint" ? String(true_y_clicks) : "0",
+        true_y_compare_mode: document.getElementById("true_y_compare_mode")?.value ?? "count",
+        true_y_compare_start: document.getElementById("true_y_compare_start")?.value ?? "1,1",
+        true_y_compare_target: document.getElementById("true_y_compare_target")?.value ?? "1,2",
+        true_y_compare_steps: document.getElementById("true_y_compare_steps")?.value ?? "3",
+        true_y_compare_max_terms: document.getElementById("true_y_compare_max_terms")?.value ?? "4",
+        true_y_compare_base: document.getElementById("true_y_compare_base")?.value ?? "3",
 
         // Performance Settings
         Y_Terms: Number(document.getElementById("Y_Terms").value),
@@ -319,6 +378,11 @@ function loadAllSettings() {
         const setCheck = (id, val) => { const el = document.getElementById(id); if (el && val !== undefined) el.checked = val; };
 
         // Apply values
+        setVal("sequence_system", settings.sequence_system === "Y" ? "Y" : "wY");
+        for (const key of ["input", "max_terms", "base", "compare_mode", "compare_start", "compare_target", "compare_steps", "compare_max_terms", "compare_base"]) {
+            setVal(`true_y_${key}`, settings[`true_y_${key}`]);
+        }
+        if (typeof true_y_restore_clicks === "function") true_y_restore_clicks(settings.true_y_clicks);
         setVal("font_family", settings.font_family);
         setVal("font_size", settings.font_size);
         setCheck("compress_bms", settings.compress_bms);
@@ -468,6 +532,7 @@ btnLoad.onclick = () => {
 document.addEventListener("DOMContentLoaded", () => {
     page = 2;
     loadAllSettings();
+    if (sequence_system() === "Y") page = 13;
     loadMisc();
     attachAutoSaveListeners();
     update_page();

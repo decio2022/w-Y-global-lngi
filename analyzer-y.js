@@ -92,6 +92,7 @@ function y_analyzer_render_notation(seq) {
 }
 
 function y_analyzer_input_changed(sequenceChanged = false) {
+    if (typeof visualizer_y_cancel === "function") visualizer_y_cancel()
     y_analyzer_cancel(false)
     y_analyzer_clicks = 0n
     if (sequenceChanged) {
@@ -139,6 +140,8 @@ function y_analyzer_plus_one() {
             y_analyzer_clicks += tick.result.steps
             y_analyzer_analyze()
             y_analyzer_save()
+            if (typeof sequence_system === "function" && sequence_system() === "Y" &&
+                typeof sync_visualizer_with_analyzer === "function") sync_visualizer_with_analyzer()
             return
         }
         y_analyzer_el("result").textContent = "Finding the next strictly increasing Y sequence…"

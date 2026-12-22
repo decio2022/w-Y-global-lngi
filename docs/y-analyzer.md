@@ -1,8 +1,9 @@
-# Y Analyzer
+# Legacy increasing-walk Analyzer
 
-Open **Y Analyzer** in the navigation. This is separate from the original
-omega-Y Analyzer and uses the strictly increasing Y rules established by
-[Y Compare](y-compare.md).
+This page describes the older strictly increasing **ω-Y** filter, not the actual
+Y sequence system. The global selector now opens the actual Y Analyzer described
+in [Y sequence mode](y-sequence.md). The old filtered views remain in the source
+for compatibility and are not exposed by the primary navigation.
 
 - Starts at `1,2`; validates standardness and positive safe-integer terms.
 - Every term must be greater than the previous term: `1,3,9,8` is rejected;
