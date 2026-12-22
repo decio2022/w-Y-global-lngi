@@ -1097,3 +1097,5 @@ h2 {
 #true-y-analyzer-mode, #true-y-compare-mode { flex-direction: column; gap: 10px; width: 100%; }
 #true_y_analysis_container { display: flex; flex-wrap: wrap; gap: 15px; }
 .true-y-analysis-panel { flex: 1 1 100%; background-color: hsl(196, 85%, 82%); }
+
+#true_y_compare_speed { width: 5em; }

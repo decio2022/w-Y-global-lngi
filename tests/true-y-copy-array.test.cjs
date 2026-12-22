@@ -105,14 +105,14 @@ test('Y Compare handles zero, sum cap, over-limit requests and invalid input', (
 
 test('Y array threshold is exactly 100,000 steps and does not retain larger walks', () => {
     setup();
-    run(`globalThis.realYNext = true_y_next; true_y_next = () => [1,1]`);
+    run(`globalThis.realYNext = true_y_next; true_y_direct_enabled = false; true_y_cache_enabled = false; true_y_next = () => [1,1]`);
     try {
         const arr = run(`true_y_create_worker('advance','1,1',100000n,3,3,null,true).step(Infinity).result.stepArray`);
         assert.equal(arr.length, 100001); assert.equal(arr[0], '1,1'); assert.equal(arr.at(-1), '1,1');
         assert.equal(run(`true_y_create_worker('advance','1,1',100001n,3,3,null,true).step(Infinity).result.stepArray`), null);
         run(`globalThis.fakeYSteps = 0; true_y_next = () => ++fakeYSteps > 100000 ? [1,2] : [1,1]`);
         assert.equal(run(`true_y_create_worker('count','1,1','1,2',3,3,null,true).step(Infinity).result.stepArray`), null);
-    } finally { run('true_y_next = realYNext'); }
+    } finally { run('true_y_next = realYNext; true_y_direct_enabled = true; true_y_cache_enabled = true'); }
 });
 
 test('copy failure offers fallback, and cancellation never copies a partial array', () => {

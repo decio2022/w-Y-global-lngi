@@ -28,20 +28,37 @@ synced to the Analyzer or when a comparison result is opened in the Analyzer.
 The pending restart is retained when switching modes or reloading. Compare and
 an unsynced Visualizer keep their own independent stepping behavior.
 
-Y and ω-Y settings are independent. Y does not assign ω-Y achievement dates or
-ω-Y timeline percentages. The ω-Y Term Tracker is not implemented for Y.
+In Y Sum mode, the **Leaderboard** counts the sum shown by each completed Y
+Analyzer +1, including a restart or wrap. It shows the run's most frequent
+sums and the Analyzer shows its highest sum. Manual edits and changing settings
+start a new run without counting the edit; a synced Visualizer +1 counts, while
+an unsynced Visualizer and Compare do not. Opening a Compare result in the Y
+Analyzer also starts a new run without counting a click. The leaderboard's Reset
+button clears counts for the selected system only. Y and ω-Y statistics and
+settings are saved separately and restored on reload.
+
+Y does not assign ω-Y achievement dates or ω-Y timeline percentages. The
+ω-Y Term Tracker is not implemented for Y.
 
 BMS input uses the existing converter only in its shared, round-trippable domain
 below `1,3`; each converted sequence must also be standard under Y rules. Y
 stepping still uses Y expansion, not the ω-Y BMS stepping algorithm. BMS mode
 restarts at `1,1` when stepping would leave the supported domain. Compare accepts
-either Y sequences or parenthesized BMS inputs in that domain.
+either Y sequences or parenthesized BMS inputs in that domain. DBMS display
+uses the existing compression setting and is shown only when its ordinary
+mountain conversion round-trips to the original Y sequence. For other Y
+sequences it reports that DBMS is unavailable rather than showing a different
+sequence; a full higher-region Y-to-DBMS converter is not yet implemented.
 
-Y Compare counts or advances exact Y +1 steps, incrementally and without
-reusing ω-Y caches, bulk algorithms or WASM. It stops at the selected limit
+Y Compare counts or advances exact Y +1 steps. It uses a hereditary index in
+the common depth-word region below `1,2,4` when it can verify the term and base
+limits, and bounded Y-only caches for expansions and completed walks. Other
+regions and Sum mode fall back to exact incremental Y stepping; they do not use
+ω-Y caches or its WASM kernel and may be substantially slower than ω-Y. The
+work-rate control changes scheduling, not the answer. Compare stops at the selected limit
 rather than wrapping and reports a skipped target when maximization passes it. Long
-calculations can be slow and can be cancelled between individual +1 steps;
-one fundamental-sequence expansion is synchronous. Analyzer's +1 copies the
+calculations can be slow and can be cancelled between scheduled slices;
+one fundamental-sequence expansion and individual index queries are synchronous. Analyzer's +1 copies the
 result, and its Copy button copies the current valid input (Y is enclosed in
 parentheses; BMS is copied in its input format). For Count Steps and Step
 Forward, Compare shows and attempts to copy a newline-separated array of the

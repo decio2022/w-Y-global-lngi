@@ -153,6 +153,7 @@ test('global selector routes navigation, persists and restores independent setti
     el('true_y_input_mode').value = 'BMS'; el('true_y_limit_mode').value = 'sum';
     el('true_y_max_sum').value = '7'; el('true_y_base').value = 'infinity';
     el('true_y_compare_limit_mode').value = 'sum'; el('true_y_compare_max_sum').value = '8';
+    el('true_y_compare_speed').value = '4';
     el('sequence_system').value = 'Y'; listeners.get('sequence_system:change')();
     assert.equal(el('true-y-analyzer-mode').hidden, false);
     listeners.get('btn_compare:click')(); assert.equal(el('true-y-compare-mode').hidden, false);
@@ -167,12 +168,13 @@ test('global selector routes navigation, persists and restores independent setti
     ctx.true_y_restart_pending = false;
     el('true_y_input_mode').value = 'Y'; el('true_y_limit_mode').value = 'normal';
     el('true_y_base').value = '3'; el('true_y_max_sum').value = '3'; el('true_y_compare_max_sum').value = '3';
+    el('true_y_compare_speed').value = '1';
     docEvents.get('DOMContentLoaded')();
     assert.equal(el('sequence_system').value, 'Y'); assert.equal(el('true_y_input').value, '1,3,9');
     assert.equal(el('true_y_input_mode').value, 'BMS'); assert.equal(el('true_y_limit_mode').value, 'sum');
     assert.equal(el('true_y_base').value, 'infinity'); assert.equal(el('true_y_max_sum').value, '7');
     assert.equal(el('true_y_compare_limit_mode').value, 'sum'); assert.equal(el('true_y_compare_max_sum').value, '8');
-    assert.equal(ctx.true_y_restart_pending, true);
+    assert.equal(ctx.true_y_restart_pending, true); assert.equal(el('true_y_compare_speed').value, 4);
     assert.equal(el('true-y-analyzer-mode').hidden, false);
 });
 

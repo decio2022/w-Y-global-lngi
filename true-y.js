@@ -10,15 +10,44 @@ function true_y_limit(value) {
     return String(value).trim() !== "" && Number.isSafeInteger(n) && n >= 2 ? n : null
 }
 
+// Separate bounded Y-only LRU caches. Results are copied because standardness
+// checks edit their local expansion arrays. Exceptions are never cached.
+let true_y_cache_enabled = true
+const true_y_raw_cache = new Map(), true_y_standard_cache = new Map(), true_y_completed_walks = new Map()
+function true_y_cache_put(cache, key, value, limit) {
+    if (cache.has(key)) cache.delete(key)
+    cache.set(key, value)
+    if (cache.size > limit) cache.delete(cache.keys().next().value)
+}
+function true_y_clear_caches() { true_y_raw_cache.clear(); true_y_standard_cache.clear(); true_y_completed_walks.clear() }
 function true_y_raw(seq, n) {
+    const key = `${seq}|${n}`
+    if (true_y_cache_enabled && true_y_raw_cache.has(key)) {
+        const cached = true_y_raw_cache.get(key)
+        true_y_raw_cache.delete(key); true_y_raw_cache.set(key, cached)
+        return cached.slice()
+    }
     const result = Y_Sequence.fs(seq, n, "1")
     const arr = result === "" ? [] : result.split(",").map(Number)
     if (arr.some(x => !Number.isSafeInteger(x) || x <= 0)) throw new Error("Y expansion exceeds safe integer precision.")
+    if (true_y_cache_enabled && key.length <= 4096 && arr.length <= 512)
+        true_y_cache_put(true_y_raw_cache, key, arr.slice(), 2048)
     return arr
 }
 function true_y_standard(arr) {
     if (arr.length < 2 || arr[0] !== 1 || arr.some(x => !Number.isSafeInteger(x) || x <= 0)) return false
     if (arr.length === 2) return true
+    const key = arr.length <= 512 ? arr.join(",") : ""
+    if (true_y_cache_enabled && key.length <= 4096 && key && true_y_standard_cache.has(key)) {
+        const cached = true_y_standard_cache.get(key)
+        true_y_standard_cache.delete(key); true_y_standard_cache.set(key, cached)
+        return cached
+    }
+    const result = true_y_standard_uncached(arr)
+    if (true_y_cache_enabled && key && key.length <= 4096) true_y_cache_put(true_y_standard_cache, key, result, 4096)
+    return result
+}
+function true_y_standard_uncached(arr) {
     let seq = `1,${arr[1] + 1}`, check = 2, safe = 1
     while (check + safe - 1 < arr.length) {
         const expanded = true_y_raw(seq, safe + 1)
@@ -127,8 +156,172 @@ function true_y_next(arr, max, base, maxSum = null) {
     if (Y_Sequence.cmp(next, arr) <= 0 || !true_y_standard(next)) throw new Error("Could not safely advance the Y walk.")
     return next
 }
-// Deliberately incremental. Exact steps are never estimated; cancellation and
-// browser yielding happen between +1 operations. No ω-Y bulk results are reused.
+// Reuse only walks actually completed by the Y engine under identical limits.
+// Entries are bounded and kept separate from the ω-Y caches and WASM.
+function true_y_walk_cache_key(settings) { return `${settings.max}|${settings.base}|${settings.maxSum}` }
+function true_y_remember_walk(settings, result) {
+    const path = result && result.stepArray
+    if (!true_y_cache_enabled || !Array.isArray(path) || path.length < 2 || path.length > 10001 ||
+        (result.status !== "ok" && result.status !== "cap")) return
+    let size = 0
+    for (const seq of path) { size += seq.length; if (size > 500000) return }
+    const key = `${true_y_walk_cache_key(settings)}|${path[0]}|${path[path.length - 1]}`
+    const stored = path.slice(), positions = new Map(stored.map((s, i) => [s, i]))
+    if (positions.size !== stored.length) return
+    true_y_cache_put(true_y_completed_walks, key, { settings: true_y_walk_cache_key(settings), path: stored, positions }, 4)
+}
+function true_y_cached_worker(mode, parsed, target, settings, collectSteps) {
+    if (!true_y_cache_enabled) return null
+    const config = true_y_walk_cache_key(settings)
+    const records = Array.from(true_y_completed_walks.entries()).reverse()
+    for (const [key, record] of records) {
+        if (record.settings !== config) continue
+        const start = record.positions.get(parsed.seq)
+        if (start === undefined) continue
+        const path = record.path, available = path.length - 1 - start
+        let end, status = "ok", requested = null
+        if (mode === "advance") {
+            requested = target.steps
+            if (requested <= BigInt(available)) end = start + Number(requested)
+            else if (path[path.length - 1] === settings.cap.join(",")) { end = path.length - 1; status = "cap" }
+            else continue
+        } else {
+            let lo = start, hi = path.length
+            while (lo < hi) {
+                const mid = (lo + hi) >>> 1
+                if (Y_Sequence.cmp(path[mid], target.arr) < 0) lo = mid + 1
+                else hi = mid
+            }
+            if (lo >= path.length) continue
+            end = lo
+        }
+        const steps = BigInt(end - start)
+        const result = { status, start: parsed.seq, result: path[end], steps, requested,
+            target: mode === "count" ? target.seq : null,
+            skippedTarget: mode === "count" && Y_Sequence.cmp(path[end], target.arr) > 0 }
+        if (collectSteps) result.stepArray = steps <= ORDINAL_COMPARE_COPY_ARRAY_MAX_STEPS &&
+            (mode !== "advance" || requested <= ORDINAL_COMPARE_COPY_ARRAY_MAX_STEPS) ? path.slice(start, end + 1) : null
+        true_y_completed_walks.delete(key); true_y_completed_walks.set(key, record)
+        return { engine: "Y completed walk cache", step() {
+            return { done: true, result, countedSteps: steps, current: result.result }
+        } }
+    }
+    return null
+}
+function true_y_cache_worker(worker, settings, collectSteps) {
+    if (!collectSteps) return worker
+    let saved = false
+    return { get engine() { return worker.engine }, step(budget, deadline) {
+        const tick = worker.step(budget, deadline)
+        if (tick.done && !saved) { saved = true; true_y_remember_walk(settings, tick.result) }
+        return tick
+    } }
+}
+// The hereditary index applies only to the common depth-word region strictly
+// below 1,2,4: each upward change is one level, so Y and ω-Y have the same
+// ordinary (one-dimensional) mountain and the same bounded hereditary digits.
+// The index verifies canonical digits, the base cutoff and *every* intermediate
+// term budget. Never use the higher-dimensional ω-Y cache or WASM here.
+let true_y_direct_enabled = true
+function true_y_direct_worker(mode, parsed, target, settings, collectSteps) {
+    if (!true_y_direct_enabled || settings.maxSum !== null || !Number.isSafeInteger(settings.base) ||
+        typeof ordinal_walk_make_hereditary_index !== "function" || parsed.arr.length > 4096 ||
+        Y_Sequence.cmp(parsed.arr, [1, 2, 4]) >= 0) return null
+    const index = ordinal_walk_make_hereditary_index(settings.base)
+    if (!index) return null
+    const from = index.rank(parsed.arr)
+    if (from === null || !index.beforeEpsilon(from)) return null
+    // Also enforce the index's output guard for every sequence we might emit.
+    const maxTerms = Math.min(settings.max, ORDINAL_WALK_DIRECT_OUTPUT_LIMIT)
+    if (parsed.arr.length > maxTerms) return null
+    const requested = mode === "advance" ? target.steps : null
+    let to = mode === "count" ? index.rank(target.arr) : from + requested
+    if (mode === "count" && (target.arr.length > Math.min(maxTerms, 4096) ||
+        Y_Sequence.cmp(target.arr, [1, 2, 4]) >= 0)) return null
+    if (to === null || to < from) return null
+
+    let contiguous = index.fits(to, maxTerms, from), total = to - from
+    if (!contiguous) {
+        // Below ε₀, boundedCumulative counts canonical hereditary words that
+        // fit the term budget, rather than assuming every rank fits. Limit
+        // synchronous index searches; all other cases use the exact fallback.
+        if (!Number.isSafeInteger(maxTerms) || maxTerms > 64) return null
+        const started = ordinal_walk_now(), maxQueries = 256
+        let queries = 0
+        const cumulative = n => {
+            if (++queries > maxQueries || ordinal_walk_now() - started > 20) return null
+            return index.boundedCumulative(n, maxTerms)
+        }
+        const lower = cumulative(from)
+        if (lower === null) return null
+        if (mode === "count") {
+            if (!index.beforeEpsilon(to)) return null
+            const upper = cumulative(to)
+            if (upper === null) return null
+            total = upper - lower
+        } else if (requested === 0n) {
+            to = from; total = 0n
+        } else {
+            const wanted = lower + requested
+            let lo = from, hi = to
+            for (;;) {
+                if (!index.beforeEpsilon(hi) || hi >= ORDINAL_WALK_HEREDITARY_LIMIT) return null
+                const count = cumulative(hi)
+                if (count === null) return null
+                if (count >= wanted) break
+                lo = hi
+                hi = from + (hi - from) * 2n
+            }
+            while (lo + 1n < hi) {
+                const mid = (lo + hi) >> 1n, count = cumulative(mid)
+                if (count === null) return null
+                if (count >= wanted) hi = mid
+                else lo = mid
+            }
+            to = hi; total = requested
+        }
+    }
+    let finalSeq = mode === "count" ? target.seq : null
+    if (mode === "advance") {
+        const end = index.sequence(to)
+        if (!end || end.length > maxTerms || Y_Sequence.cmp(end, [1, 2, 4]) >= 0) return null
+        finalSeq = end.join(",")
+        // Fail closed if an indexed endpoint is not a supported standard Y word.
+        if (!true_y_parse(finalSeq).ok) return null
+    }
+    const arrayWanted = collectSteps && total <= ORDINAL_COMPARE_COPY_ARRAY_MAX_STEPS &&
+        (mode !== "advance" || requested <= ORDINAL_COMPARE_COPY_ARRAY_MAX_STEPS)
+    // A sparse rank interval would require excessive scanning to build the
+    // user-requested array. Keep the incremental Y fallback for that case.
+    if (arrayWanted && !contiguous && to - from > total * 16n + 4096n) return null
+    const path = arrayWanted ? [parsed.seq] : null
+    let doneSteps = 0n, rank = from, current = parsed.seq, result = null
+    function finish() {
+        result = { status: "ok", start: parsed.seq, result: finalSeq, steps: total, requested,
+            target: mode === "count" ? target.seq : null, skippedTarget: false }
+        if (collectSteps) result.stepArray = path
+    }
+    return { engine: contiguous ? "Y hereditary index" : "Y bounded hereditary index", step(budget = Infinity, deadline = Infinity) {
+        let used = 0
+        if (!result && !path) { doneSteps = total; current = finalSeq; finish() }
+        try {
+            while (!result && doneSteps < total && used < budget && ordinal_walk_now() < deadline) {
+                rank++; used++
+                if (rank > to) throw new Error("Y index could not reconstruct the requested walk.")
+                if (!contiguous && index.size(rank) > BigInt(maxTerms)) continue
+                const next = index.sequence(rank)
+                if (!next) throw new Error("Y index output exceeds its resource limit.")
+                current = next.join(","); path.push(current); doneSteps++
+            }
+            if (!result && doneSteps === total) {
+                if (current !== finalSeq) throw new Error("Y index endpoint did not match the requested walk.")
+                finish()
+            }
+        } catch (e) { result = { status: "error", message: e.message || "Y index calculation failed." } }
+        return { done: !!result, result, countedSteps: doneSteps, current }
+    } }
+}
+// Exact incremental fallback for every case not covered by the index above.
 function true_y_create_worker(mode, start, targetOrSteps, max, base, maxSum = null, collectSteps = false) {
     const settings = true_y_settings(max, base, maxSum === null ? "normal" : "sum", maxSum)
     const parsed = settings.ok ? true_y_parse_notation(start, maxSum) : { ok: false, reason: settings.reason }
@@ -137,6 +330,12 @@ function true_y_create_worker(mode, start, targetOrSteps, max, base, maxSum = nu
     if (!settings.ok || !parsed.ok || !target.ok) result = { status: "error", message: !settings.ok ? settings.reason : !parsed.ok ? parsed.reason : mode === "count" ? target.reason : "Enter a non-negative integer step count." }
     else if (mode === "count" && Y_Sequence.cmp(parsed.arr, target.arr) > 0) result = { status: "error", message: "Target must not be below Start." }
     const requested = mode === "advance" && target.ok ? target.steps : null
+    if (!result) {
+        const cached = true_y_cached_worker(mode, parsed, target, settings, collectSteps)
+        if (cached) return cached
+        const direct = true_y_direct_worker(mode, parsed, target, settings, collectSteps)
+        if (direct) return true_y_cache_worker(direct, settings, collectSteps)
+    }
     // Record the actual Y walk while resolving it, never by replaying an ω-Y
     // enumerator. Match Compare's 100,000-step clipboard threshold.
     let path = collectSteps && !result && (mode !== "advance" || requested <= ORDINAL_COMPARE_COPY_ARRAY_MAX_STEPS)
@@ -147,7 +346,7 @@ function true_y_create_worker(mode, start, targetOrSteps, max, base, maxSum = nu
             skippedTarget: mode === "count" && Y_Sequence.cmp(current, target.arr) > 0 }
         if (collectSteps) result.stepArray = path
     }
-    return { step(budget = Infinity, deadline = Infinity) {
+    const worker = { step(budget = Infinity, deadline = Infinity) {
         let used = 0
         try {
             while (!result && used < budget && ordinal_walk_now() < deadline) {
@@ -165,4 +364,5 @@ function true_y_create_worker(mode, start, targetOrSteps, max, base, maxSum = nu
         } catch (e) { result = { status: "error", message: e.message || "Y calculation failed." } }
         return { done: !!result, result, countedSteps: steps, current: current ? current.join(",") : "" }
     } }
+    return true_y_cache_worker(worker, settings, collectSteps)
 }

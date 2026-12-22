@@ -14,6 +14,72 @@ function true_y_restore_clicks(value) {
     true_y_clicks = p.ok ? p.steps : 0n
     true_y_el("clicks").textContent = `Y +1 clicks: ${ordinal_compare_format_bigint(true_y_clicks)}`
 }
+// Y Sum statistics are independent from the ω-Y walk and its storage.
+let true_y_sum_leaderboard = new Map()
+let true_y_sum_highest = null, true_y_sum_highest_seq = ""
+function true_y_export_sum_state() {
+    return { leaderboard: Object.fromEntries(true_y_sum_leaderboard),
+        highest: true_y_sum_highest === null ? null : String(true_y_sum_highest), sequence: true_y_sum_highest_seq }
+}
+function true_y_restore_sum_state(state) {
+    true_y_sum_leaderboard = new Map()
+    true_y_sum_highest = null; true_y_sum_highest_seq = ""
+    const settings = true_y_analyzer_settings()
+    if (!settings.ok || settings.maxSum === null || !state || typeof state !== "object") return
+    if (state.leaderboard && typeof state.leaderboard === "object" && !Array.isArray(state.leaderboard)) {
+        for (const [sum, count] of Object.entries(state.leaderboard)) {
+            if (/^\d+$/.test(sum) && BigInt(sum) <= BigInt(settings.maxSum) &&
+                Number.isSafeInteger(count) && count > 0) true_y_sum_leaderboard.set(String(BigInt(sum)), count)
+        }
+    }
+    if (typeof state.highest === "string" && /^\d+$/.test(state.highest) && typeof state.sequence === "string") {
+        const parsed = true_y_parse(state.sequence, settings.maxSum)
+        if (parsed.ok && ordinal_sequence_sum(parsed.arr) === BigInt(state.highest)) {
+            true_y_sum_highest = BigInt(state.highest); true_y_sum_highest_seq = parsed.seq
+        }
+    }
+}
+function true_y_get_sorted_leaderboard() { return ordinal_sort_sum_leaderboard(true_y_sum_leaderboard) }
+function true_y_render_leaderboard() {
+    const settings = true_y_analyzer_settings()
+    ordinal_render_leaderboard_data(settings.ok && settings.maxSum !== null,
+        settings.ok ? settings.maxSum : null, true_y_get_sorted_leaderboard(), true_y_clicks, true)
+}
+function true_y_reset_sum_leaderboard(saveAfter = false) {
+    true_y_sum_leaderboard = new Map()
+    if (typeof ordinal_render_leaderboard === "function") ordinal_render_leaderboard()
+    if (saveAfter) true_y_save()
+}
+function true_y_reset_sum_run() {
+    true_y_sum_leaderboard = new Map()
+    true_y_sum_highest = null; true_y_sum_highest_seq = ""
+}
+function true_y_record_current_sum() {
+    const settings = true_y_analyzer_settings()
+    if (!settings.ok || settings.maxSum === null) return
+    const parsed = true_y_read_input(settings.maxSum)
+    if (!parsed.ok) return
+    const key = String(ordinal_sequence_sum(parsed.arr))
+    true_y_sum_leaderboard.set(key, (true_y_sum_leaderboard.get(key) || 0) + 1)
+    if (typeof ordinal_render_leaderboard === "function") ordinal_render_leaderboard()
+}
+function true_y_render_highest_sum(parsed, settings) {
+    const el = true_y_el("highest_sum_result")
+    if (!el) return
+    const isSum = true_y_el("limit_mode").value === "sum"
+    el.hidden = !isSum
+    if (!isSum) { el.textContent = ""; return }
+    if (settings.ok && parsed.ok) {
+        const sum = ordinal_sequence_sum(parsed.arr)
+        if (true_y_sum_highest === null || sum > true_y_sum_highest) {
+            true_y_sum_highest = sum; true_y_sum_highest_seq = parsed.seq
+        }
+    }
+    const bms = true_y_sum_highest !== null && true_y_is_bms() ? true_y_display_input(true_y_sum_highest_seq) : null
+    const displayed = bms === null ? true_y_sum_highest_seq : `${bms} (${true_y_sum_highest_seq})`
+    el.textContent = true_y_sum_highest === null ? "Highest sum: —" :
+        `Highest sum: ${ordinal_compare_format_bigint(true_y_sum_highest)} (sequence: ${displayed})`
+}
 function true_y_analyzer_settings() {
     return true_y_settings(true_y_el("max_terms").value, true_y_el("base").value,
         true_y_el("limit_mode").value, true_y_el("max_sum").value)
@@ -59,6 +125,8 @@ function true_y_limit_changed() {
     true_y_el("max_sum_wrap").hidden = !sum
     true_y_el("ceiling").textContent = settings.ok ? `Walk limit: ${settings.cap.join(",")}` : "Walk limit: invalid settings"
     true_y_analyzer_input_changed()
+    if (typeof update_page === "function") update_page()
+    if (typeof ordinal_limit_mode_update_ui === "function") ordinal_limit_mode_update_ui()
 }
 function true_y_compare_limit_changed() {
     const settings = true_y_compare_settings(), sum = true_y_el("compare_limit_mode").value === "sum"
@@ -91,6 +159,20 @@ function true_y_analyzer_cancel(message = false) {
     true_y_el("plus_one").disabled = false
     if (message) true_y_el("result").textContent = "Cancelled. The sequence was not changed."
 }
+// The ordinary DBMS converter is reversible only in its shared domain. Above
+// it (for example 1,3 versus 1,2), formatting its raw mountain would silently
+// report a different sequence. Do not substitute the ω-Y higher converter.
+function true_y_format_dbms(seq) {
+    const matrix = Y_to_DBMS(seq)
+    const decoded = dbms_to_wy_array(matrix)
+    if (!decoded || decoded.join(",") !== seq) return null
+    const option = typeof compress_BMS !== "undefined" && compress_BMS ? compress_BMS : document.getElementById("compress_bms")
+    return matrix.map(col => {
+        let end = col.length
+        if (option && option.checked) while (end > 0 && col[end - 1] === 0) end--
+        return `(${col.slice(0, end).join(",")})`
+    }).join("")
+}
 function true_y_analyze() {
     const settings = true_y_analyzer_settings()
     const parsed = settings.ok ? true_y_read_input(settings.maxSum) : { ok: false, reason: settings.reason }
@@ -101,6 +183,7 @@ function true_y_analyze() {
         (!true_y_restart_pending && Y_Sequence.cmp(parsed.arr, settings.cap) === 0 ? " The next +1 restarts at 1,1." : "")
     if (true_y_restart_pending) true_y_el("result").textContent += " The next +1 will restart at 1,1."
     true_y_el("sum_result").textContent = parsed.ok ? ordinal_format_sum(parsed.arr, settings.maxSum) : ""
+    true_y_render_highest_sum(parsed, settings)
     let notation = parsed.ok ? parsed.seq : "Invalid Y sequence"
     if (parsed.ok && true_y_el("notation").value === "BMS") {
         try {
@@ -108,8 +191,8 @@ function true_y_analyze() {
             notation = roundtrip.ok && roundtrip.seq === parsed.seq ? bms : "BMS unavailable for this sequence."
         } catch (_) { notation = "BMS unavailable for this sequence." }
     } else if (parsed.ok && true_y_el("notation").value === "DBMS") {
-        try { notation = Y_to_DBMS(parsed.seq).map(col => `(${col.join(",")})`).join("") }
-        catch (_) { notation = "DBMS unavailable for this sequence." }
+        try { notation = true_y_format_dbms(parsed.seq) || "DBMS unavailable for this Y sequence." }
+        catch (_) { notation = "DBMS unavailable for this Y sequence." }
     }
     true_y_el("analysis_content").textContent = notation
     return parsed.ok && settings.ok ? parsed : { ok: false, reason: parsed.ok ? settings.reason : parsed.reason }
@@ -119,9 +202,11 @@ function true_y_analyzer_input_changed(restart = false) {
     if (restart) true_y_restart_pending = true
     if (typeof visualizer_y_cancel === "function") visualizer_y_cancel()
     true_y_clicks = 0n
+    true_y_reset_sum_run()
     true_y_analyzer_copy_generation++
     true_y_el("copy_status").textContent = ""
     true_y_analyze()
+    if (typeof ordinal_render_leaderboard === "function") ordinal_render_leaderboard()
     true_y_save()
 }
 function true_y_analyzer_reset() {
@@ -132,7 +217,8 @@ function true_y_analyzer_reset() {
     true_y_el("input").value = true_y_display_input("1,1") || "1,1"
     true_y_clicks = 0n
     true_y_restart_pending = false
-    true_y_analyze(); true_y_save()
+    true_y_reset_sum_run()
+    true_y_analyze(); if (typeof ordinal_render_leaderboard === "function") ordinal_render_leaderboard(); true_y_save()
 }
 function true_y_analyzer_plus_one() {
     true_y_analyzer_cancel()
@@ -141,9 +227,11 @@ function true_y_analyzer_plus_one() {
     // Restart on the next click even if the newly entered sequence is invalid;
     // invalid settings must be corrected before a walk can start.
     if (true_y_restart_pending || (parsed.ok && Y_Sequence.cmp(parsed.arr, settings.cap) >= 0)) {
+        if (true_y_restart_pending) true_y_reset_sum_run()
         true_y_el("input").value = true_y_display_input("1,1") || "1,1"
         true_y_restart_pending = false
         true_y_clicks++
+        true_y_record_current_sum()
         true_y_analyzer_copy()
         true_y_analyze(); true_y_save()
         if (typeof sync_visualizer_with_analyzer === "function") sync_visualizer_with_analyzer()
@@ -172,6 +260,7 @@ function true_y_analyzer_plus_one() {
         else true_y_el("input").value = displayed
         true_y_analyzer_copy()
         true_y_clicks += tick.result.steps
+        true_y_record_current_sum()
         true_y_analyze(); true_y_save()
         if (typeof sync_visualizer_with_analyzer === "function") sync_visualizer_with_analyzer()
     }
@@ -222,13 +311,16 @@ function true_y_compare_open(seq) {
     true_y_analyzer_cancel()
     if (typeof visualizer_y_cancel === "function") visualizer_y_cancel()
     true_y_restart_pending = true
+    true_y_reset_sum_run()
     true_y_analyzer_copy_generation++
     true_y_el("copy_status").textContent = ""
     for (const name of ["max_terms", "base", "limit_mode", "max_sum"]) true_y_el(name).value = true_y_el(`compare_${name}`).value
     true_y_el("max_sum_wrap").hidden = true_y_el("limit_mode").value !== "sum"
     true_y_el("input").value = true_y_display_input(seq) || seq
     if (true_y_is_bms() && true_y_display_input(seq) === null) true_y_el("input_mode").value = "Y"
-    true_y_clicks = 0n; true_y_analyze(); true_y_save()
+    true_y_clicks = 0n; true_y_analyze()
+    if (typeof ordinal_render_leaderboard === "function") ordinal_render_leaderboard()
+    true_y_save()
     page = 13; update_page()
 }
 function true_y_compare_copy_status(array, copied, generation) {
@@ -257,6 +349,10 @@ function true_y_compare_array_html(array, copied) {
     return `<div class="compare-array-box"><div class="compare-help" id="true_y_compare_array_copy_status" role="status">${ordinal_compare_escape(status)}</div>` +
         `<pre class="compare-array-preview">${ordinal_compare_escape(preview)}</pre></div>`
 }
+function true_y_compare_speed() {
+    const value = Number(true_y_el("compare_speed").value)
+    return Number.isFinite(value) && value > 0 ? Math.max(0.25, Math.min(8, value)) : 1
+}
 function true_y_compare_run() {
     true_y_compare_cancel()
     true_y_compare_last_step_array = null
@@ -271,9 +367,10 @@ function true_y_compare_run() {
     true_y_el("compare_cancel").hidden = false
     function pump() {
         if (job !== true_y_compare_job) return
-        const tick = worker.step(64, ordinal_walk_now() + 8)
+        const speed = true_y_compare_speed()
+        const tick = worker.step(Math.max(1, Math.floor(64 * speed)), ordinal_walk_now() + 8 * speed)
         if (!tick.done) {
-            true_y_el("compare_result").textContent = `${ordinal_compare_format_bigint(tick.countedSteps)} exact Y steps resolved; current ${tick.current}. Calculating…`
+            true_y_el("compare_result").textContent = `${ordinal_compare_format_bigint(tick.countedSteps)} exact Y steps resolved; current ${tick.current}. Calculating… (work rate ×${speed}${worker.engine ? `; ${worker.engine}` : ""})`
             true_y_compare_timer = ordinal_compare_schedule(pump); return
         }
         true_y_compare_timer = null; true_y_el("compare_cancel").hidden = true
@@ -321,6 +418,12 @@ for (const id of ["compare_start", "compare_target", "compare_steps", "compare_m
     const el = true_y_el(id)
     if (el) el.addEventListener("input", () => { true_y_compare_limit_changed() })
 }
+const trueYCompareSpeed = true_y_el("compare_speed")
+if (trueYCompareSpeed) trueYCompareSpeed.addEventListener("input", true_y_save)
+const trueYCompression = document.getElementById("compress_bms")
+if (trueYCompression) trueYCompression.addEventListener("change", () => {
+    if (typeof sequence_system !== "function" || sequence_system() === "Y") true_y_analyze()
+})
 window.addEventListener("DOMContentLoaded", () => {
     const sum = true_y_el("limit_mode").value === "sum", settings = true_y_analyzer_settings()
     true_y_el("max_sum_wrap").hidden = !sum

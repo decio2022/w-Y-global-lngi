@@ -296,9 +296,9 @@ function ordinal_record_leaderboard_sum(seqSum, render = true) {
     if (render) ordinal_render_leaderboard()
 }
 
-function ordinal_get_sorted_leaderboard() {
+function ordinal_sort_sum_leaderboard(leaderboard) {
     const entries = []
-    for (const [sumStr, count] of ordinal_sum_leaderboard.entries()) {
+    for (const [sumStr, count] of leaderboard.entries()) {
         if (!/^\d+$/.test(sumStr) || typeof count !== "number" || !isFinite(count) || count <= 0) continue
         entries.push({ sum: BigInt(sumStr), count })
     }
@@ -308,27 +308,44 @@ function ordinal_get_sorted_leaderboard() {
     })
     return entries
 }
+function ordinal_get_sorted_leaderboard() { return ordinal_sort_sum_leaderboard(ordinal_sum_leaderboard) }
 
 function ordinal_render_leaderboard() {
+    const isY = typeof sequence_system === "function" && sequence_system() === "Y"
+    const title = document.getElementById("leaderboard-heading")
+    const help = document.getElementById("leaderboard_help")
+    if (title) title.textContent = isY ? "Y Sum Leaderboard" : "ω-Y Sum Leaderboard"
+    if (help) help.textContent = isY
+        ? "Counts term sums from Y Analyzer +1 clicks in the current Sum mode run. Editing the input starts a new run."
+        : "Counts term sums shown during the current ω-Y Analyzer Sum mode run when +1 clicks increase."
+    if (isY) {
+        if (typeof true_y_render_leaderboard === "function") true_y_render_leaderboard()
+        return
+    }
+    ordinal_render_leaderboard_data(ordinal_limit_mode() === "sum", ordinal_walk_max_sum(), ordinal_get_sorted_leaderboard(), clicks)
+}
+function sum_leaderboard_reset_active() {
+    if (typeof sequence_system === "function" && sequence_system() === "Y") {
+        if (typeof true_y_reset_sum_leaderboard === "function") true_y_reset_sum_leaderboard(true)
+    } else ordinal_reset_sum_leaderboard(true)
+}
+function ordinal_render_leaderboard_data(isSum, maxSum, entries, clickCount, isY = false) {
     const summaryEl = document.getElementById("leaderboard_summary")
     const listEl = document.getElementById("leaderboard_list")
     if (!summaryEl && !listEl) return
-    const isSum = ordinal_limit_mode() === "sum"
     if (!isSum) {
         if (summaryEl) summaryEl.textContent = ""
         if (listEl) listEl.innerHTML = ""
         return
     }
-    const maxSum = ordinal_walk_max_sum()
-    const entries = ordinal_get_sorted_leaderboard()
     let totalShown = 0
     for (const item of entries) totalShown += item.count
     if (summaryEl) {
-        summaryEl.textContent = `Max sum: ${maxSum} · +1 clicks: ${ordinal_compare_format_bigint(clicks)} · Total counted sums: ${ordinal_compare_format_bigint(totalShown)}`
+        summaryEl.textContent = `Max sum: ${maxSum} · +1 clicks: ${ordinal_compare_format_bigint(clickCount)} · Total counted sums: ${ordinal_compare_format_bigint(totalShown)}`
     }
     if (!listEl) return
     if (entries.length === 0) {
-        listEl.innerHTML = `<div class="leaderboard-empty">No sums counted yet in this run. Click +1 in Analyzer (or open a Compare result) to count sums.</div>`
+        listEl.innerHTML = `<div class="leaderboard-empty">No sums counted yet in this run. Click +1 in Analyzer${isY ? "" : " (or open a Compare result)"} to count sums.</div>`
         return
     }
     const topCount = entries[0].count
@@ -415,14 +432,17 @@ function ordinal_limit_mode_update_ui() {
     if (plusBtn) plusBtn.title = plusTitle
     if (visPlusBtn) visPlusBtn.title = typeof sequence_system === "function" && sequence_system() === "Y"
         ? "Advance using Y expansion rules and Y Analyzer settings. Restarts at 1,1 after 1,10." : plusTitle
+    const isY = typeof sequence_system === "function" && sequence_system() === "Y"
+    const yLimitMode = document.getElementById("true_y_limit_mode")
+    const activeSum = isY ? !!yLimitMode && yLimitMode.value === "sum" : isSum
     const leaderboardBtn = document.getElementById("btn_leaderboard")
     if (leaderboardBtn) {
-        const showLeaderboard = isSum && !(typeof sequence_system === "function" && sequence_system() === "Y")
+        const showLeaderboard = activeSum
         leaderboardBtn.hidden = !showLeaderboard
         leaderboardBtn.style.display = showLeaderboard ? "" : "none"
     }
-    if (!isSum && typeof page !== "undefined" && page === 12 && typeof update_page === "function") {
-        page = 2
+    if (!activeSum && typeof page !== "undefined" && page === 12 && typeof update_page === "function") {
+        page = isY ? 13 : 2
         update_page()
     }
     ordinal_render_highest_sum()

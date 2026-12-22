@@ -62,9 +62,9 @@
             <div class="leaderboard-header-row">
                 <div>
                     <h2 id="leaderboard-heading">Sum Leaderboard</h2>
-                    <p class="compare-help">Counts how many times each term sum has been shown during the current Analyzer Sum mode run (updates only when +1 clicks increase, not when editing the sequence input).</p>
+                    <p id="leaderboard_help" class="compare-help">Counts how many times each term sum has been shown during the current Analyzer Sum mode run (updates only when +1 clicks increase, not when editing the sequence input).</p>
                 </div>
-                <button type="button" id="leaderboard_reset" class="compare-helper-btn" onclick="ordinal_reset_sum_leaderboard(true)">Reset leaderboard</button>
+                <button type="button" id="leaderboard_reset" class="compare-helper-btn" onclick="sum_leaderboard_reset_active()">Reset leaderboard</button>
             </div>
             <div id="leaderboard_summary" class="compare-help" role="status" aria-live="polite"></div>
             <div id="leaderboard_list" class="leaderboard-list"></div>
@@ -289,7 +289,7 @@
                 <span id="true_y_copy_status" class="compare-help" role="status" aria-live="polite"></span>
             </div>
             <span id="true_y_result" role="status" aria-live="polite"></span>
-            <div class="ordinal-sum-row"><div id="true_y_sum_result" class="compare-help"></div></div>
+            <div class="ordinal-sum-row"><div id="true_y_sum_result" class="compare-help"></div><div id="true_y_highest_sum_result" class="compare-help ordinal-highest-sum" hidden aria-live="polite"></div></div>
             <p class="compare-help">Uses Y expansion rules. Enter infinity for no terms or base limit. BMS input uses the converter's shared domain below 1,3. Individual computations have resource limits.</p>
             <button type="button" class="compare-helper-btn" onclick="true_y_use_compare('start')">Use as Compare Start</button>
             <button type="button" class="compare-helper-btn" onclick="true_y_use_compare('target')">Use as Compare Target</button>
@@ -317,11 +317,12 @@
                 <span id="true_y_compare_max_sum_wrap" hidden><label for="true_y_compare_max_sum">Max sum (x):</label><input id="true_y_compare_max_sum" type="number" min="2" step="1" value="3"></span>
                 <label for="true_y_compare_max_terms">Maximum terms:</label><input id="true_y_compare_max_terms" type="text" value="10">
                 <label for="true_y_compare_base">Base:</label><input id="true_y_compare_base" type="text" value="3">
+                <label for="true_y_compare_speed">Work rate ×:</label><input id="true_y_compare_speed" type="number" min="0.25" max="8" step="0.25" value="1" aria-describedby="true_y_compare_speed_help">
                 <button type="button" class="compare-helper-btn" onclick="true_y_compare_sync()">Sync Analyzer</button>
                 <button type="button" id="true_y_compare_run" onclick="true_y_compare_run()">Compare</button>
                 <button type="button" id="true_y_compare_cancel" onclick="true_y_compare_cancel(true)" hidden>Cancel</button>
             </div>
-            <div class="compare-speed-help">Y calculations count exact steps incrementally and may take time; cancellation is available between steps. For up to 100,000 steps, an array including Start is shown and copied automatically.</div>
+            <div id="true_y_compare_speed_help" class="compare-speed-help">Work rate changes CPU time per slice, not the answer. Some Y intervals use an exact index; other calculations may take time. Cancellation is available between slices. For up to 100,000 steps, an array including Start is shown and copied automatically.</div>
             <div id="true_y_compare_result" class="compare-result" role="status" aria-live="polite">Enter a start and target sequence, then click Compare.</div>
         </div>
     </div>

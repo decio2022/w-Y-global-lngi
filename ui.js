@@ -83,7 +83,7 @@ function set_sequence_system(system, save = true) {
     if (typeof true_y_compare_cancel === "function") true_y_compare_cancel();
     if (typeof visualizer_y_cancel === "function") visualizer_y_cancel();
     if (next === "Y") {
-        if (page === 2 || page === 12 || page === 10) page = 13;
+        if (page === 2 || page === 10) page = 13;
         else if (page === 8 || page === 9) page = 14;
     } else {
         if (page === 10 || page === 13) page = 2;
@@ -110,7 +110,7 @@ btn_search.addEventListener("click", () => {
 const btn_leaderboard = document.getElementById("btn_leaderboard");
 if (btn_leaderboard) {
     btn_leaderboard.addEventListener("click", () => {
-        if (typeof ordinal_limit_mode === "function" && ordinal_limit_mode() !== "sum") return;
+        if (!active_sum_leaderboard_mode()) return;
         page = 12;
         update_page();
         if (typeof ordinal_render_leaderboard === "function") ordinal_render_leaderboard();
@@ -168,6 +168,13 @@ btn_mountain.addEventListener("click", () => {
 
 
 
+function active_sum_leaderboard_mode() {
+    if (sequence_system() === "Y") {
+        const mode = document.getElementById("true_y_limit_mode");
+        return !!mode && mode.value === "sum";
+    }
+    return typeof ordinal_limit_mode === "function" && ordinal_limit_mode() === "sum";
+}
 function update_page() {
     // The existing Y-specific controls remain available in the DOM for
     // compatibility; the primary navigation now follows the global selector.
@@ -175,8 +182,8 @@ function update_page() {
     const yNavAnalyzer = document.getElementById("btn_y_analyzer");
     if (yNavCompare) yNavCompare.style.display = "none";
     if (yNavAnalyzer) yNavAnalyzer.style.display = "none";
-    const isSumMode = sequence_system() !== "Y" && typeof ordinal_limit_mode === "function" ? ordinal_limit_mode() === "sum" : false
-    if (page == 12 && !isSumMode) page = 2
+    const isSumMode = active_sum_leaderboard_mode()
+    if (page == 12 && !isSumMode) page = sequence_system() === "Y" ? 13 : 2
     const leaderboard = document.getElementById("leaderboard-mode")
     if (leaderboard) {
         leaderboard.hidden = (page != 12)
@@ -282,12 +289,14 @@ function saveAllSettings() {
         true_y_base: document.getElementById("true_y_base")?.value ?? "3",
         true_y_clicks: typeof true_y_clicks === "bigint" ? String(true_y_clicks) : "0",
         true_y_restart_pending: typeof true_y_restart_pending === "boolean" ? true_y_restart_pending : false,
+        true_y_sum_state: typeof true_y_export_sum_state === "function" ? true_y_export_sum_state() : null,
         true_y_compare_mode: document.getElementById("true_y_compare_mode")?.value ?? "count",
         true_y_compare_start: document.getElementById("true_y_compare_start")?.value ?? "1,1",
         true_y_compare_target: document.getElementById("true_y_compare_target")?.value ?? "1,2",
         true_y_compare_steps: document.getElementById("true_y_compare_steps")?.value ?? "3",
         true_y_compare_max_terms: document.getElementById("true_y_compare_max_terms")?.value ?? "4",
         true_y_compare_base: document.getElementById("true_y_compare_base")?.value ?? "3",
+        true_y_compare_speed: normalizeCompareSpeed(document.getElementById("true_y_compare_speed")?.value ?? 1),
 
         // Performance Settings
         Y_Terms: Number(document.getElementById("Y_Terms").value),
@@ -386,11 +395,12 @@ function loadAllSettings() {
 
         // Apply values
         setVal("sequence_system", settings.sequence_system === "Y" ? "Y" : "wY");
-        for (const key of ["input", "input_mode", "notation", "limit_mode", "max_sum", "max_terms", "base", "compare_mode", "compare_start", "compare_target", "compare_steps", "compare_max_terms", "compare_base", "compare_limit_mode", "compare_max_sum"]) {
+        for (const key of ["input", "input_mode", "notation", "limit_mode", "max_sum", "max_terms", "base", "compare_mode", "compare_start", "compare_target", "compare_steps", "compare_max_terms", "compare_base", "compare_limit_mode", "compare_max_sum", "compare_speed"]) {
             setVal(`true_y_${key}`, settings[`true_y_${key}`]);
         }
         if (typeof true_y_restore_clicks === "function") true_y_restore_clicks(settings.true_y_clicks);
         if (typeof true_y_restart_pending === "boolean") true_y_restart_pending = settings.true_y_restart_pending === true;
+        if (typeof true_y_restore_sum_state === "function") true_y_restore_sum_state(settings.true_y_sum_state);
         setVal("font_family", settings.font_family);
         setVal("font_size", settings.font_size);
         setCheck("compress_bms", settings.compress_bms);
